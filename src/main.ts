@@ -67,6 +67,7 @@ const camFloatBar = $('cam-float-bar');
 const camFloatTiles = $('cam-float-tiles');
 const camsBtn = $<HTMLButtonElement>('cams-btn');
 const ccBtn = $<HTMLButtonElement>('cc-btn');
+const ccSize = $<HTMLSelectElement>('cc-size');
 const addCaptionsBtn = $('add-captions-btn');
 const captionsInput = $<HTMLInputElement>('captions-input');
 const everyoneRow = $('everyone-row');
@@ -915,6 +916,7 @@ function renderControls(): void {
   addCaptionsBtn.hidden = !control || !m;
   const caps = party.captions.get();
   ccBtn.hidden = !caps;
+  ccSize.hidden = !caps || !captionsOn;
   ccBtn.textContent = captionsOn ? 'Captions on' : 'Captions off';
   ccBtn.classList.toggle('on', captionsOn);
   camsBtn.textContent = floatOn ? 'Hide cameras on video' : 'Cameras on video';
@@ -1323,6 +1325,7 @@ async function togglePip(): Promise<void> {
     stage.before(placeholder);
     w.document.body.append(stage);
     pipWindow = w;
+    applyCaptionSize();
     resumeMedia();
     w.addEventListener('pagehide', () => {
       placeholder.replaceWith(stage);
@@ -1580,6 +1583,31 @@ captionsInput.addEventListener('change', async () => {
     toast(errorText(err), 'error');
   }
 });
+// ---------- Caption size ----------
+/** em of Chrome's caption box, which already grows with the video, so full screen scales too. */
+const CUE_SIZES: Record<string, number> = { s: 0.8, m: 1.15, l: 1.5, xl: 1.9 };
+
+function applyCaptionSize(): void {
+  const key = CUE_SIZES[ccSize.value] ? ccSize.value : 'm';
+  const css = `#player::cue { font-size: ${CUE_SIZES[key]}em; }`;
+  for (const doc of [document, pipWindow?.document]) {
+    if (!doc) continue;
+    let style = doc.getElementById('cue-size');
+    if (!style) {
+      style = doc.createElement('style');
+      style.id = 'cue-size';
+      doc.head.append(style);
+    }
+    style.textContent = css;
+  }
+}
+ccSize.value = CUE_SIZES[localStorage.getItem('wp-cue-size') ?? ''] ? (localStorage.getItem('wp-cue-size') as string) : 'm';
+applyCaptionSize();
+ccSize.addEventListener('change', () => {
+  localStorage.setItem('wp-cue-size', ccSize.value);
+  applyCaptionSize();
+});
+
 ccBtn.addEventListener('click', () => {
   captionsOn = !captionsOn;
   localStorage.setItem('wp-captions', captionsOn ? 'on' : 'off');

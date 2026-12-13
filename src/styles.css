@@ -386,8 +386,22 @@ body.pip-body .stage {
 
 /* Captions */
 #player::cue {
-  font-size: 1.15em;
+  font-size: 1.15em; /* overridden by the size picker (#cue-size style) */
   background: rgba(0, 0, 0, 0.7);
+}
+select.btn {
+  appearance: none;
+  padding-right: 28px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 15px) 55%, calc(100% - 10px) 55%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+select.btn option {
+  background: var(--panel, #1b1d24);
+  color: var(--text);
 }
 .btn.on {
   border-color: var(--accent);

@@ -201,6 +201,8 @@ try {
     15000,
   );
   check('captions reach the friend', !!capsOk);
+  await friend.selectOption('#cc-size', 'xl');
+  check('caption size can be changed', await friend.evaluate(() => document.getElementById('cue-size').textContent.includes('1.9em') && localStorage.getItem('wp-cue-size') === 'xl'));
   await friend.click('#cc-btn');
   check('friend can turn captions off', await friend.$eval('#player', (v) => v.textTracks[0].mode === 'hidden'));
 
