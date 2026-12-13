@@ -14,8 +14,8 @@ Finish line, all checkable on https://onepieceit.vercel.app after the last push:
 ## Stages
 1. done  Camera off releases the camera (tests/camera.mjs 9/9)
 2. done  Pop out fix (tests/popout.mjs 7/7; Chrome trigger itself unverified, automation cannot hide a tab)
-3. doing UI revamp, Ascend liquid glass
-4. todo  Pro codes and locks (tools/pro-codes.mjs, Make Pro codes.bat, private/pro-codes.csv)
+3. done  UI revamp, Ascend liquid glass (features 31/31, e2e 38/38, camera 9/9, popout 7/7, resume 3/3)
+4. doing Pro codes and locks (tools/pro-codes.mjs, Make Pro codes.bat, private/pro-codes.csv)
 5. todo  Sleep timer and privacy guard (MediaPipe face landmarker, lazy loaded)
 6. todo  Captain layout lock, switch on play, per person mute, mute all
 7. todo  Extras A: keyboard shortcuts + cheat sheet, push to talk, QR invite, recent rooms
@@ -24,7 +24,7 @@ Finish line, all checkable on https://onepieceit.vercel.app after the last push:
 10. todo Final: security review, full live test pass, README, report
 
 ## Now
-Stage 3: UI revamp. Read index.html and the class names main.ts creates, then rewrite styles.css in the Ascend liquid glass look, move call controls to a bottom dock, add fonts (fontsource) and lucide icons, lobby particle sphere, motion toggle.
+Stage 4: Pro codes. Build tools/pro-codes.mjs (new, list, revoke), public/pro-codes.json with hashed codes, private/pro-codes.csv (gitignored), unlock sheet in the app, locks on Pro features, crew limit 4 free / 12 Pro.
 
 ## Blocked
 Nothing yet.

@@ -1,4 +1,8 @@
+import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/jetbrains-mono';
 import { Party, fetchTurnServers, type Playback, type Profile } from './party';
+import { ICONS, installIconStyles } from './icons';
+import { startOrb } from './orb';
 import { cameraConstraints, getLocalMedia, setTrackEnabled } from './call';
 import {
   CHUNK_SIZE,
@@ -92,6 +96,28 @@ const shareBtn = $<HTMLButtonElement>('share-btn');
 const handBtn = $<HTMLButtonElement>('hand-btn');
 const popoutBtn = $<HTMLButtonElement>('popout-btn');
 const autoPipCheck = $<HTMLInputElement>('autopip-check');
+const calmCheck = $<HTMLInputElement>('calm-check');
+
+// ---------- Look: icons, calm motion, the lobby sphere ----------
+installIconStyles();
+// Calm motion slows and softens animation. It starts on when the system asks for
+// less motion, but nothing is ever frozen, and the switch in Settings wins.
+function calmMotion(): boolean {
+  const saved = localStorage.getItem('opi-calm');
+  if (saved) return saved === 'on';
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+function applyCalm(): void {
+  const calm = calmMotion();
+  document.body.classList.toggle('calm', calm);
+  calmCheck.checked = calm;
+}
+applyCalm();
+calmCheck.addEventListener('change', () => {
+  localStorage.setItem('opi-calm', calmCheck.checked ? 'on' : 'off');
+  applyCalm();
+});
+startOrb($<HTMLCanvasElement>('orb'), () => document.body.classList.contains('calm'));
 const autoLeaveSelect = $<HTMLSelectElement>('autoleave-select');
 const sitesBlock = $('sites-block');
 const sitesEl = $('sites');
@@ -100,15 +126,6 @@ const pageReactions = $('page-reactions');
 const siteForm = $<HTMLFormElement>('site-form');
 const screensEl = $('screens');
 
-const ICONS = {
-  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
-  micOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 10V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 5 2.2M5 11a7 7 0 0 0 11.6 5.3M19 11a7 7 0 0 1-.6 2.8M12 18v3M3 3l18 18"/></svg>',
-  cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>',
-  camOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16v1a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1M10 6h5a1 1 0 0 1 1 1v3l5-3v10M3 3l18 18"/></svg>',
-  speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7" stroke-linecap="round"/></svg>',
-  screen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M12 13V7M9 10l3-3 3 3"/></svg>',
-  speakerOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>',
-};
 
 // ---------- Small helpers ----------
 function toast(text: string, kind: 'info' | 'error' | 'ok' = 'info', ms = 6000): void {
@@ -1504,6 +1521,7 @@ function renderTiles(): void {
       eye.className = 'make-host hide-cam';
       eye.type = 'button';
       eye.textContent = hidden ? 'Show video' : 'Hide video';
+      eye.dataset.icon = hidden ? 'eye' : 'eyeOff';
       eye.title = hidden ? 'Show this camera again' : 'Hide this camera on your screen only. Sound is not affected.';
       eye.addEventListener('click', () => {
         if (hidden) hiddenCams.delete(userId);
@@ -1851,6 +1869,8 @@ async function togglePip(auto = false): Promise<void> {
     const w = await docPip.requestWindow(mode === 'movie' ? { width: 640, height: 380 } : { width: 520, height: 360 });
     for (const sheet of Array.from(document.styleSheets)) {
       try {
+        // A linked sheet is linked again by its full address, so its fonts load from the right place.
+        if (sheet.href) throw new Error('linked');
         const style = w.document.createElement('style');
         style.textContent = Array.from(sheet.cssRules, (r) => r.cssText).join('\n');
         w.document.head.append(style);
