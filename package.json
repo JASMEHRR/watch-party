@@ -1,0 +1,24 @@
+{
+    "name": "watch-party",
+    "version": "1.0.0",
+    "description": "Free peer-to-peer watch party: host-controlled playback, chat and video call in the browser",
+    "main": "index.js",
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "preview": "vite preview",
+        "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "type": "module",
+    "dependencies": {
+        "trystero": "^0.27.0"
+    },
+    "devDependencies": {
+        "playwright-core": "^1.66.0",
+        "typescript": "^7.0.2",
+        "vite": "^8.4.2"
+    }
+}

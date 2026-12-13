@@ -1,0 +1,317 @@
+// Sending the movie ahead: pieces are fetched from any device that has them,
+// saved in browser storage, and handed to the player as it asks for them.
+
+import type { MovieMeta } from './sources';
+
+export type Range = [number, number]; // inclusive chunk indexes
+
+class StorageClient {
+  private worker = new Worker(new URL('./storage.worker.ts', import.meta.url), { type: 'module' });
+  private nextId = 1;
+  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+
+  constructor() {
+    this.worker.onmessage = (e: MessageEvent<{ id: number; ok: boolean; data?: unknown; error?: string }>) => {
+      const p = this.pending.get(e.data.id);
+      if (!p) return;
+      this.pending.delete(e.data.id);
+      if (e.data.ok) p.resolve(e.data.data);
+      else p.reject(new Error(e.data.error ?? 'Storage error'));
+    };
+    this.worker.onerror = (e) => {
+      const err = new Error(`Storage worker crashed: ${e.message}`);
+      for (const p of this.pending.values()) p.reject(err);
+      this.pending.clear();
+    };
+  }
+
+  call<T>(msg: Record<string, unknown>, transfer: Transferable[] = []): Promise<T> {
+    const id = this.nextId++;
+    return new Promise<T>((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      this.worker.postMessage({ ...msg, id }, transfer);
+    });
+  }
+}
+
+const storage = new StorageClient();
+
+function bitsKey(id: string): string {
+  return `wp-bits-${id}`;
+}
+
+function encodeBits(bits: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bits.length; i += 0x8000) s += String.fromCharCode(...bits.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+function decodeBits(text: string, length: number): Uint8Array | null {
+  try {
+    const raw = atob(text);
+    if (raw.length !== length) return null;
+    const out = new Uint8Array(length);
+    for (let i = 0; i < length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+export class ChunkStore {
+  readonly count: number;
+  private bits: Uint8Array;
+  private haveCount = 0;
+  private saveTimer: number | null = null;
+  private closed = false;
+
+  private constructor(readonly meta: MovieMeta) {
+    this.count = Math.ceil(meta.size / meta.chunkSize);
+    this.bits = new Uint8Array(Math.ceil(this.count / 8));
+  }
+
+  static async open(meta: MovieMeta): Promise<ChunkStore> {
+    const store = new ChunkStore(meta);
+    await storage.call({ op: 'prune', keep: meta.id });
+    const { size } = await storage.call<{ size: number }>({ op: 'open', name: meta.id });
+    const saved = size > 0 ? localStorage.getItem(bitsKey(meta.id)) : null;
+    const bits = saved ? decodeBits(saved, store.bits.length) : null;
+    if (bits) {
+      store.bits = bits;
+      for (let i = 0; i < store.count; i++) if (store.has(i)) store.haveCount++;
+    }
+    // Drop saved progress for other movies.
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key?.startsWith('wp-bits-') && key !== bitsKey(meta.id)) localStorage.removeItem(key);
+    }
+    return store;
+  }
+
+  chunkLength(i: number): number {
+    return Math.min(this.meta.chunkSize, this.meta.size - i * this.meta.chunkSize);
+  }
+
+  has(i: number): boolean {
+    return (this.bits[i >> 3] & (1 << (i & 7))) !== 0;
+  }
+
+  get complete(): boolean {
+    return this.haveCount === this.count;
+  }
+
+  get fraction(): number {
+    return this.count ? this.haveCount / this.count : 0;
+  }
+
+  async put(i: number, data: ArrayBuffer): Promise<void> {
+    if (this.closed || this.has(i)) return;
+    if (data.byteLength !== this.chunkLength(i)) throw new Error(`Piece ${i} has the wrong size`);
+    await storage.call({ op: 'write', offset: i * this.meta.chunkSize, data }, [data]);
+    if (this.closed || this.has(i)) return;
+    this.bits[i >> 3] |= 1 << (i & 7);
+    this.haveCount++;
+    this.scheduleSave();
+  }
+
+  /** Reads bytes that are already saved. Caller makes sure the pieces are present. */
+  read(offset: number, length: number): Promise<ArrayBuffer> {
+    return storage.call<ArrayBuffer>({ op: 'read', offset, length });
+  }
+
+  /** Contiguous chunks present starting at chunk i. */
+  runFrom(i: number): number {
+    let n = 0;
+    while (i + n < this.count && this.has(i + n)) n++;
+    return n;
+  }
+
+  ranges(limit = 200): Range[] {
+    const out: Range[] = [];
+    let start = -1;
+    for (let i = 0; i <= this.count; i++) {
+      const present = i < this.count && this.has(i);
+      if (present && start < 0) start = i;
+      if (!present && start >= 0) {
+        out.push([start, i - 1]);
+        start = -1;
+        if (out.length >= limit) break;
+      }
+    }
+    return out;
+  }
+
+  private scheduleSave(): void {
+    if (this.saveTimer !== null) return;
+    this.saveTimer = window.setTimeout(() => {
+      this.saveTimer = null;
+      this.saveNow();
+    }, 2000);
+  }
+
+  saveNow(): void {
+    if (this.closed) return;
+    try {
+      localStorage.setItem(bitsKey(this.meta.id), encodeBits(this.bits));
+    } catch {
+      // Progress just won't survive a reload; the pieces themselves are safe.
+    }
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.saveNow();
+    this.closed = true;
+    if (this.saveTimer !== null) clearTimeout(this.saveTimer);
+    await storage.call({ op: 'close' }).catch(() => undefined);
+  }
+}
+
+export interface Holder {
+  peerId: string;
+  full: boolean;
+}
+
+export type FetchPiece = (peerId: string, index: number) => Promise<ArrayBuffer>;
+
+const MAX_TOTAL = 8;
+const MAX_PER_PEER = 4;
+const RETRY_AFTER_MS = 4000;
+
+export class Downloader {
+  private inflight = new Map<number, string>();
+  private perPeer = new Map<string, number>();
+  private urgent: number[] = [];
+  private waiters = new Map<number, Array<{ resolve: () => void; reject: (e: Error) => void }>>();
+  private failed = new Map<string, number>(); // `${peer}:${index}` -> time
+  private cursor = 0;
+  private stopped = false;
+  private bytesLog: Array<[number, number]> = [];
+  onProgress: () => void = () => undefined;
+  onError: (message: string) => void = () => undefined;
+
+  constructor(
+    readonly store: ChunkStore,
+    private readonly holders: (index: number) => Holder[],
+    private readonly fetchPiece: FetchPiece,
+  ) {}
+
+  /** Bytes per second over the last few seconds. */
+  get rate(): number {
+    const now = performance.now();
+    this.bytesLog = this.bytesLog.filter(([t]) => now - t < 5000);
+    const total = this.bytesLog.reduce((n, [, b]) => n + b, 0);
+    return total / 5;
+  }
+
+  ensure(i: number): Promise<void> {
+    if (this.store.has(i)) return Promise.resolve();
+    if (this.stopped) return Promise.reject(new Error('Download stopped'));
+    this.urgent = [i, ...this.urgent.filter((u) => u !== i)].slice(0, 24);
+    const p = new Promise<void>((resolve, reject) => {
+      const list = this.waiters.get(i) ?? [];
+      list.push({ resolve, reject });
+      this.waiters.set(i, list);
+    });
+    this.pump();
+    return p;
+  }
+
+  /** Bytes for the player. Waits for missing pieces and moves read-ahead here. */
+  async readRange(offset: number, length: number): Promise<ArrayBuffer> {
+    const cs = this.store.meta.chunkSize;
+    const first = Math.floor(offset / cs);
+    const last = Math.floor((offset + length - 1) / cs);
+    this.cursor = first;
+    const need: Promise<void>[] = [];
+    for (let i = last; i >= first; i--) need.push(this.ensure(i));
+    await Promise.all(need);
+    return this.store.read(offset, length);
+  }
+
+  pump(): void {
+    if (this.stopped || this.store.complete) return;
+    let scanned = 0;
+    while (this.inflight.size < MAX_TOTAL && scanned < 64) {
+      const next = this.pickNext(scanned);
+      if (next === null) return;
+      scanned = next.scanned + 1;
+      const peer = this.pickPeer(next.index);
+      if (!peer) continue;
+      this.start(next.index, peer);
+    }
+  }
+
+  private candidates(): number[] {
+    const out: number[] = [];
+    for (const u of this.urgent) if (!this.store.has(u)) out.push(u);
+    const n = this.store.count;
+    for (let k = 0; k < n && out.length < 96; k++) {
+      const i = (this.cursor + k) % n;
+      if (!this.store.has(i) && !out.includes(i)) out.push(i);
+    }
+    return out;
+  }
+
+  private pickNext(skip: number): { index: number; scanned: number } | null {
+    const list = this.candidates();
+    for (let s = skip; s < list.length; s++) {
+      if (!this.inflight.has(list[s])) return { index: list[s], scanned: s };
+    }
+    return null;
+  }
+
+  private pickPeer(index: number): string | null {
+    const now = Date.now();
+    let best: Holder | null = null;
+    let bestLoad = Infinity;
+    for (const h of this.holders(index)) {
+      const load = this.perPeer.get(h.peerId) ?? 0;
+      if (load >= MAX_PER_PEER) continue;
+      const failedAt = this.failed.get(`${h.peerId}:${index}`);
+      if (failedAt && now - failedAt < RETRY_AFTER_MS) continue;
+      const score = load - (h.full ? 0.5 : 0);
+      if (score < bestLoad) {
+        best = h;
+        bestLoad = score;
+      }
+    }
+    return best?.peerId ?? null;
+  }
+
+  private start(index: number, peerId: string): void {
+    this.inflight.set(index, peerId);
+    this.perPeer.set(peerId, (this.perPeer.get(peerId) ?? 0) + 1);
+    this.fetchPiece(peerId, index)
+      .then(async (data) => {
+        const size = data.byteLength;
+        await this.store.put(index, data);
+        this.bytesLog.push([performance.now(), size]);
+        this.failed.delete(`${peerId}:${index}`);
+        const list = this.waiters.get(index);
+        this.waiters.delete(index);
+        list?.forEach((w) => w.resolve());
+        this.onProgress();
+      })
+      .catch((err: unknown) => {
+        this.failed.set(`${peerId}:${index}`, Date.now());
+        if (err instanceof Error && /storage|space|quota|write/i.test(err.message)) {
+          this.onError(`Couldn't save the movie: ${err.message}`);
+        }
+        // Try again shortly, maybe from someone else.
+        window.setTimeout(() => this.pump(), 500);
+      })
+      .finally(() => {
+        this.inflight.delete(index);
+        this.perPeer.set(peerId, Math.max(0, (this.perPeer.get(peerId) ?? 1) - 1));
+        this.pump();
+      });
+  }
+
+  stop(): void {
+    this.stopped = true;
+    const err = new Error('Download stopped');
+    for (const list of this.waiters.values()) list.forEach((w) => w.reject(err));
+    this.waiters.clear();
+  }
+}

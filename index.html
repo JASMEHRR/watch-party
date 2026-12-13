@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c0d10" />
+    <title>Watch Party</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23f2b544'/><path d='M12 9l12 7-12 7z' fill='%230c0d10'/></svg>" />
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <main id="lobby" class="lobby" hidden>
+      <div class="lobby-card">
+        <div class="brand"><span class="logo" aria-hidden="true"></span>Watch Party</div>
+        <h1 id="lobby-title">Watch together, from anywhere</h1>
+        <p class="lead" id="lobby-lead">
+          One person adds a movie. Everyone gets the same picture, the host controls play and pause, and you can see and talk to each other.
+        </p>
+        <form id="lobby-form" class="lobby-form">
+          <label class="field">
+            <span>Your name</span>
+            <input id="name-input" name="name" maxlength="24" autocomplete="nickname" required placeholder="e.g. JasMehr" />
+          </label>
+          <div class="toggles">
+            <label class="check"><input type="checkbox" id="cam-check" checked /> Camera on</label>
+            <label class="check"><input type="checkbox" id="mic-check" checked /> Mic on</label>
+          </div>
+          <button class="btn primary big" id="lobby-btn" type="submit">Create a room</button>
+        </form>
+        <p class="fine">Free and private: the movie, video and chat go straight between your browsers. Nothing is uploaded to a server.</p>
+      </div>
+    </main>
+
+    <div id="app" class="app" hidden>
+      <header class="topbar">
+        <div class="brand"><span class="logo" aria-hidden="true"></span><span class="brand-text">Watch Party</span></div>
+        <div class="status" id="status">Connecting…</div>
+        <div class="top-actions">
+          <button class="btn" id="invite-btn" type="button">Copy invite link</button>
+          <button class="btn ghost" id="leave-btn" type="button">Leave</button>
+        </div>
+      </header>
+
+      <section class="stage-col">
+        <div class="stage" id="stage">
+          <video id="player" playsinline preload="auto"></video>
+
+          <div class="stage-overlay" id="empty" hidden>
+            <div class="empty-card" id="add-card">
+              <h2 id="add-title">Add a movie</h2>
+              <p id="add-lead">It plays from this device and gets sent ahead to everyone, so nobody buffers.</p>
+              <div class="add-options">
+                <label class="option">
+                  <input type="file" id="file-input" accept="video/*,.mkv,.mov,.m4v" hidden />
+                  <span class="option-title">Pick a file</span>
+                  <span class="option-sub">From this computer. Any size.</span>
+                </label>
+                <form class="option link-option" id="link-form">
+                  <span class="option-title">Paste a link</span>
+                  <span class="option-sub">A local link (localhost / 127.0.0.1) or an https:// video link.</span>
+                  <div class="link-row">
+                    <input id="link-input" type="url" inputmode="url" placeholder="http://localhost:8080/movie.mp4" required />
+                    <button class="btn primary" type="submit">Use link</button>
+                  </div>
+                </form>
+              </div>
+              <p class="waiting" id="waiting-note" hidden>Waiting for the host to add a movie.</p>
+            </div>
+          </div>
+
+          <div class="stage-overlay dim" id="tap-overlay" hidden>
+            <button class="btn primary big" id="tap-btn" type="button">Tap to start watching</button>
+          </div>
+          <div class="buffering" id="buffering" hidden>Getting the next part of the movie…</div>
+        </div>
+
+        <div class="moviebar" id="moviebar" hidden>
+          <div class="movie-info">
+            <div class="movie-name" id="movie-name"></div>
+            <div class="movie-sub" id="movie-sub"></div>
+            <div class="progress" id="progress-wrap"><div class="progress-fill" id="progress-fill"></div></div>
+          </div>
+          <div class="movie-actions">
+            <div class="viewer-controls" id="viewer-controls">
+              <button class="btn icon" id="mute-movie-btn" type="button" aria-label="Mute movie">🔊</button>
+              <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Movie volume" />
+              <button class="btn" id="sync-btn" type="button">Sync</button>
+            </div>
+            <button class="btn" id="fullscreen-btn" type="button">Full screen</button>
+            <label class="btn" id="add-device-btn" hidden>
+              Send from this device too
+              <input type="file" id="file-input-2" accept="video/*,.mkv,.mov,.m4v" hidden />
+            </label>
+            <button class="btn ghost" id="change-movie-btn" type="button" hidden>Change movie</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side">
+        <section class="panel people-panel">
+          <div class="panel-head">
+            <h3>People <span class="count" id="people-count"></span></h3>
+            <div class="me-controls">
+              <button class="btn icon" id="mic-btn" type="button" aria-label="Mic">🎙️</button>
+              <button class="btn icon" id="cam-btn" type="button" aria-label="Camera">📷</button>
+            </div>
+          </div>
+          <div class="host-banner" id="host-banner" hidden>
+            <span>The host left.</span>
+            <button class="btn primary" id="claim-btn" type="button">Become host</button>
+          </div>
+          <div class="tiles" id="tiles"></div>
+          <p class="hint" id="media-note" hidden></p>
+        </section>
+
+        <section class="panel chat-panel">
+          <div class="panel-head"><h3>Chat</h3></div>
+          <ol class="messages" id="messages" aria-live="polite"></ol>
+          <form class="chat-form" id="chat-form">
+            <input id="chat-input" maxlength="500" autocomplete="off" placeholder="Say something…" />
+            <button class="btn primary" type="submit">Send</button>
+          </form>
+        </section>
+      </aside>
+    </div>
+
+    <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

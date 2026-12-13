@@ -1,0 +1,193 @@
+// End-to-end check with real Chrome windows talking to each other.
+// Usage: node tests/e2e.mjs <siteUrl> <videoPath> [file|link]
+import { chromium } from 'playwright-core';
+import http from 'node:http';
+import fs from 'node:fs';
+
+const [siteUrl = 'http://localhost:4173/', videoPath, mode = 'file'] = process.argv.slice(2);
+if (!videoPath || !fs.existsSync(videoPath)) {
+  console.error('Give a path to a test video');
+  process.exit(2);
+}
+const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(fn, timeout = 30000, every = 250) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    try {
+      const v = await fn();
+      if (v) return v;
+    } catch {
+      // keep waiting
+    }
+    await sleep(every);
+  }
+  return null;
+}
+
+// A local link server with range + CORS, like a home media server that allows it.
+let linkServer = null;
+if (mode === 'link') {
+  const size = fs.statSync(videoPath).size;
+  linkServer = http
+    .createServer((req, res) => {
+      const headers = {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Expose-Headers': 'Content-Range, Content-Length',
+        'Access-Control-Allow-Headers': 'Range',
+        'Access-Control-Allow-Private-Network': 'true',
+        'Accept-Ranges': 'bytes',
+        'Content-Type': 'video/mp4',
+      };
+      if (req.method === 'OPTIONS') return res.writeHead(204, headers).end();
+      const m = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? '');
+      if (!m) {
+        res.writeHead(200, { ...headers, 'Content-Length': size });
+        return req.method === 'HEAD' ? res.end() : fs.createReadStream(videoPath).pipe(res);
+      }
+      const start = Number(m[1]);
+      const end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      res.writeHead(206, { ...headers, 'Content-Length': end - start + 1, 'Content-Range': `bytes ${start}-${end}/${size}` });
+      fs.createReadStream(videoPath, { start, end }).pipe(res);
+    })
+    .listen(8099);
+}
+
+const browser = await chromium.launch({
+  executablePath: CHROME,
+  headless: true,
+  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+});
+
+async function newPerson(label) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log(`[${label} pageerror] ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.log(`[${label} console] ${m.text()}`);
+  });
+  return page;
+}
+
+const toasts = (page) => page.$$eval('.toast', (els) => els.map((e) => e.textContent));
+
+try {
+  // Host creates a room
+  const host = await newPerson('host');
+  await host.goto(siteUrl);
+  await host.fill('#name-input', 'Host');
+  await host.click('#lobby-btn');
+  await host.waitForSelector('#app:not([hidden])');
+  const roomUrl = host.url();
+  check('room link created', /#room=[a-z0-9]{8,}/.test(roomUrl), roomUrl);
+  check('creator becomes host', !!(await waitFor(() => host.$eval('#status', (e) => e.textContent.includes('you are the host')))));
+
+  // Friend joins
+  const friend = await newPerson('friend');
+  await friend.goto(roomUrl);
+  await friend.fill('#name-input', 'Friend');
+  await friend.click('#lobby-btn');
+  const connected = await waitFor(() => host.$eval('#status', (e) => e.textContent.startsWith('2 people')), 45000);
+  check('friend connects to host', !!connected);
+  check('friend sees host', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('host: Host')), 20000)));
+
+  // Host adds the movie
+  if (mode === 'link') {
+    await host.fill('#link-input', 'http://localhost:8099/test.mp4');
+    await host.click('#link-form button[type=submit]');
+  } else {
+    await host.setInputFiles('#file-input', videoPath);
+  }
+  const hostReady = await waitFor(() => host.$eval('#player', (v) => v.readyState >= 2), 20000);
+  check(`host loads movie from ${mode}`, !!hostReady, (await toasts(host)).join(' | '));
+
+  // Friend gets pieces and can play
+  const friendReady = await waitFor(() => friend.$eval('#player', (v) => v.readyState >= 2), 45000);
+  check('friend player streams the movie', !!friendReady, await friend.$eval('#movie-sub', (e) => e.textContent));
+
+  // Host plays, friend follows
+  await host.$eval('#player', (v) => v.play());
+  await sleep(6000);
+  const [ht, ft, fPaused] = await Promise.all([
+    host.$eval('#player', (v) => v.currentTime),
+    friend.$eval('#player', (v) => v.currentTime),
+    friend.$eval('#player', (v) => v.paused),
+  ]);
+  check('friend plays when host plays', !fPaused);
+  check('friend in sync (under 1.5 s)', Math.abs(ht - ft) < 1.5, `host ${ht.toFixed(2)} friend ${ft.toFixed(2)}`);
+
+  // Host seeks
+  await host.$eval('#player', (v) => (v.currentTime = 60));
+  await sleep(4000);
+  const [hs, fs2] = await Promise.all([host.$eval('#player', (v) => v.currentTime), friend.$eval('#player', (v) => v.currentTime)]);
+  check('friend follows a seek', Math.abs(hs - fs2) < 1.5, `host ${hs.toFixed(2)} friend ${fs2.toFixed(2)}`);
+
+  // Host pauses
+  await host.$eval('#player', (v) => v.pause());
+  const paused = await waitFor(() => friend.$eval('#player', (v) => v.paused), 5000);
+  check('friend pauses when host pauses', !!paused);
+
+  // Chat
+  await friend.fill('#chat-input', 'hello from friend');
+  await friend.click('#chat-form button');
+  check('chat reaches host', !!(await waitFor(() => host.$eval('#messages', (e) => e.textContent.includes('hello from friend')), 8000)));
+
+  // Cameras
+  const camOk = await waitFor(
+    () => host.$$eval('.tile video', (vs) => vs.filter((v) => !v.hidden && v.srcObject && v.videoWidth > 0).length >= 2),
+    20000,
+  );
+  check('host sees both cameras', !!camOk);
+
+  // Whole movie arrives
+  const full = await waitFor(() => friend.$eval('#movie-sub', (e) => e.textContent.includes('Saved on this device')), 60000);
+  check('friend finishes downloading', !!full, await friend.$eval('#movie-sub', (e) => e.textContent));
+
+  // A third person gets pieces even though the host leaves (friend shares)
+  const third = await newPerson('third');
+  await third.goto(roomUrl);
+  await third.fill('#name-input', 'Third');
+  await third.click('#lobby-btn');
+  await waitFor(() => third.$eval('#status', (e) => e.textContent.startsWith('3 people')), 45000);
+  await host.close();
+  const thirdReady = await waitFor(() => third.$eval('#movie-sub', (e) => e.textContent.includes('Saved on this device')), 60000);
+  check('third gets the movie from the friend after host leaves', !!thirdReady, await third.$eval('#movie-sub', (e) => e.textContent));
+  check('host-left banner shows', !!(await waitFor(() => third.$eval('#host-banner', (e) => !e.hidden), 15000)));
+  await third.click('#claim-btn');
+  check('someone else can become host', !!(await waitFor(() => third.$eval('#status', (e) => e.textContent.includes('you are the host')), 10000)));
+
+  // Switching devices: a new device adds the same file and starts sending it
+  const laptop = await newPerson('laptop');
+  await laptop.goto(roomUrl);
+  await laptop.fill('#name-input', 'Laptop');
+  await laptop.click('#lobby-btn');
+  await waitFor(() => laptop.$eval('#moviebar', (e) => !e.hidden), 45000);
+  await laptop.setInputFiles('#file-input-2', videoPath);
+  const matched = await waitFor(() => laptop.$eval('#movie-sub', (e) => e.textContent.includes('Playing from this device')), 15000);
+  check('second device with the same file becomes a sender', !!matched, (await toasts(laptop)).join(' | '));
+
+  // Phone layout screenshot for a visual check
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, permissions: ['camera', 'microphone'] });
+  const pp = await phone.newPage();
+  await pp.goto(siteUrl);
+  await pp.screenshot({ path: 'E:/imp/scratch/watch-party/phone-lobby.png' });
+  await friend.screenshot({ path: 'E:/imp/scratch/watch-party/desktop-room.png' });
+  await third.setViewportSize({ width: 390, height: 844 });
+  await sleep(500);
+  await third.screenshot({ path: 'E:/imp/scratch/watch-party/phone-room.png', fullPage: true });
+} catch (err) {
+  console.error('Test crashed:', err);
+  results.push({ name: 'no crash', ok: false });
+} finally {
+  await browser.close();
+  linkServer?.close();
+}
+
+const failed = results.filter((r) => !r.ok).length;
+console.log(`\n${results.length - failed}/${results.length} passed`);
+process.exit(failed ? 1 : 0);
