@@ -136,9 +136,10 @@ input[name='name'] {
   position: absolute;
   left: 10px;
   top: 7px;
-  border-left: 9px solid var(--bg);
-  border-top: 6px solid transparent;
-  border-bottom: 6px solid transparent;
+  width: 9px;
+  height: 12px;
+  background: var(--bg);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
 /* Lobby */
@@ -568,8 +569,7 @@ label.option:hover {
 }
 .toast {
   background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-left: 4px solid var(--accent);
+  border: 1px solid #4a3f22;
   padding: 12px 14px;
   border-radius: 10px;
   font-size: 15px;
@@ -577,10 +577,12 @@ label.option:hover {
   pointer-events: auto;
 }
 .toast.error {
-  border-left-color: var(--danger);
+  background: #2a1719;
+  border-color: #6b2c30;
 }
 .toast.ok {
-  border-left-color: var(--ok);
+  background: #13261d;
+  border-color: #2c5e45;
 }
 
 /* Phones and narrow windows */
