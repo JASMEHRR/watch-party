@@ -218,6 +218,7 @@ try {
   await friend.click('#cam-float .mini:not(.self) .mini-hide', { force: true });
   const allHidden = await waitFor(() => friend.$eval('#cam-float', (f) => f.querySelectorAll('.mini').length === 0 && !f.querySelector('#show-hidden-btn').hidden), 5000);
   check('hide your own and others from the camera box', !!allHidden);
+  check('People panel still shows the cameras taken out of the box', await friend.evaluate(() => [...document.querySelectorAll('#tiles .tile video')].filter((v) => !v.hidden).length === 2));
   await friend.click('#show-hidden-btn');
   check('show hidden brings them back', !!(await waitFor(() => friend.$$eval('#cam-float .mini', (els) => els.length === 2), 5000)));
   check('native full screen is off (site full screen keeps cameras)', await friend.$eval('#player', (v) => v.controlsList.contains('nofullscreen')));

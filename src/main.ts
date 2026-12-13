@@ -154,6 +154,8 @@ let captionLoadToken = 0;
 let floatOn = localStorage.getItem('wp-cams-float') !== 'off';
 let resumeHandle: FileHandle | null = null; // a remembered file this device can send again after a reload
 const hiddenCams = new Set<string>(JSON.parse(sessionStorage.getItem('wp-hidden-cams') ?? '[]') as string[]);
+/** Cameras taken out of the camera box on the movie only; the People panel still shows them. */
+const boxHidden = new Set<string>(JSON.parse(sessionStorage.getItem('wp-box-hidden') ?? '[]') as string[]);
 const remoteStreams = new Map<string, MediaStream>(); // userId -> stream
 const nameCache = new Map<string, string>();
 const failedPeers = new Set<string>(); // people we already warned about a failed direct connection
@@ -1150,12 +1152,13 @@ function renderFloat(): void {
   camFloat.hidden = !show;
   if (!show) return;
   const online = party.online();
-  const order = [party.selfId, ...[...online].filter((id) => id !== party.selfId)].filter((id) => !hiddenCams.has(id));
-  const hiddenHere = [...online].filter((id) => hiddenCams.has(id)).length;
+  const offBox = (id: string) => hiddenCams.has(id) || boxHidden.has(id);
+  const order = [party.selfId, ...[...online].filter((id) => id !== party.selfId)].filter((id) => !offBox(id));
+  const hiddenHere = [...online].filter((id) => boxHidden.has(id)).length;
   showHiddenBtn.hidden = hiddenHere === 0;
   showHiddenBtn.textContent = `Show ${hiddenHere} hidden`;
   for (const [id, t] of minis) {
-    if (!online.has(id) || hiddenCams.has(id)) {
+    if (!online.has(id) || offBox(id)) {
       t.el.remove();
       minis.delete(id);
     }
@@ -1177,12 +1180,15 @@ function renderFloat(): void {
       close.type = 'button';
       close.className = 'mini-hide';
       close.textContent = '×';
-      close.title = self ? 'Hide your own camera on your screen' : 'Hide this camera on your screen';
+      close.title = self
+        ? 'Take your camera out of this box (the People panel still shows it)'
+        : 'Take this camera out of this box (the People panel still shows it)';
       close.setAttribute('aria-label', close.title);
       close.addEventListener('click', () => {
-        hiddenCams.add(userId);
-        saveHiddenCams();
-        renderTiles();
+        boxHidden.add(userId);
+        sessionStorage.setItem('wp-box-hidden', JSON.stringify([...boxHidden]));
+        renderFloat();
+        repaintMovie();
       });
       el.append(video, initial, name, close);
       t = { el, video, name, initial, stream: null };
@@ -1238,6 +1244,7 @@ function initFloat(): void {
     const s = stage.getBoundingClientRect();
     const r = camFloat.getBoundingClientRect();
     localStorage.setItem('wp-cams-pos', JSON.stringify({ x: (r.left - s.left) / s.width, y: (r.top - s.top) / s.height }));
+    repaintMovie();
   };
   camFloatBar.addEventListener('pointerup', end);
   camFloatBar.addEventListener('pointercancel', end);
@@ -1248,8 +1255,26 @@ function initFloat(): void {
     if (sizeTimer !== null) clearTimeout(sizeTimer);
     sizeTimer = window.setTimeout(() => {
       localStorage.setItem('wp-cams-size', JSON.stringify({ w: camFloat.offsetWidth, h: camFloat.offsetHeight }));
+      repaintMovie();
     }, 300);
   }).observe(camFloat);
+}
+
+/**
+ * Chrome on some Windows PCs leaves part of a paused movie frame black after something
+ * on top of it moves or resizes. Re-composite the video, and if it is paused, redraw the
+ * same frame by seeking to where it already is (marked as our own seek, so nobody else moves).
+ */
+function repaintMovie(): void {
+  if (!player.dataset.movie) return;
+  player.style.transform = 'translateZ(0)';
+  requestAnimationFrame(() => {
+    player.style.transform = '';
+    if (player.paused && player.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !player.seeking) {
+      expectOwn('seeked', 2000);
+      player.currentTime = player.currentTime;
+    }
+  });
 }
 
 /** x and y are fractions of the video area, kept inside it. */
@@ -1566,12 +1591,14 @@ camsBtn.addEventListener('click', () => {
   localStorage.setItem('wp-cams-float', floatOn ? 'on' : 'off');
   renderFloat();
   renderControls();
+  repaintMovie();
 });
 $('cam-float-close').addEventListener('click', () => {
   floatOn = false;
   localStorage.setItem('wp-cams-float', 'off');
   renderFloat();
   renderControls();
+  repaintMovie();
   toast('Cameras hidden from the video. Turn them back on with "Cameras on video".');
 });
 everyoneCheck.addEventListener('change', () => {
@@ -1580,10 +1607,12 @@ everyoneCheck.addEventListener('change', () => {
 });
 
 showHiddenBtn.addEventListener('click', () => {
-  hiddenCams.clear();
-  saveHiddenCams();
-  renderTiles();
+  boxHidden.clear();
+  sessionStorage.setItem('wp-box-hidden', '[]');
+  renderFloat();
+  repaintMovie();
 });
+document.addEventListener('fullscreenchange', () => setTimeout(repaintMovie, 150));
 // Double-click goes to the site's full screen, which keeps the cameras and captions.
 player.addEventListener('dblclick', (e) => {
   e.preventDefault();
