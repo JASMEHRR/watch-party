@@ -3,6 +3,7 @@ import '@fontsource-variable/jetbrains-mono';
 import { Party, fetchTurnServers, type Playback, type Profile } from './party';
 import { ICONS, installIconStyles } from './icons';
 import { startOrb } from './orb';
+import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
 import { cameraConstraints, getLocalMedia, setTrackEnabled } from './call';
 import {
   CHUNK_SIZE,
@@ -97,6 +98,14 @@ const handBtn = $<HTMLButtonElement>('hand-btn');
 const popoutBtn = $<HTMLButtonElement>('popout-btn');
 const autoPipCheck = $<HTMLInputElement>('autopip-check');
 const calmCheck = $<HTMLInputElement>('calm-check');
+const hdCheck = $<HTMLInputElement>('hd-check');
+const proBtn = $<HTMLButtonElement>('pro-btn');
+const proSheet = $<HTMLDialogElement>('pro-sheet');
+const proForm = $<HTMLFormElement>('pro-form');
+const proInput = $<HTMLInputElement>('pro-input');
+const proError = $('pro-error');
+const proUnlockBtn = $<HTMLButtonElement>('pro-unlock-btn');
+const proRemoveBtn = $<HTMLButtonElement>('pro-remove-btn');
 
 // ---------- Look: icons, calm motion, the lobby sphere ----------
 installIconStyles();
@@ -214,6 +223,20 @@ let deletedFor: string | null = null;
 let userVolume = 1;
 let duckLevel = 1;
 let kicked = false;
+// Pro and seats. Free rooms fit FREE_SEATS people; if anyone in the room has Pro, PRO_SEATS.
+const FREE_SEATS = 4;
+const PRO_SEATS = 12;
+const SEAT_WAIT_MS = 6000; // how long a newcomer looks around before taking a seat
+const SEAT_MAX_MS = 25000; // the longest a newcomer waits to see who else is here
+let roomProOn = false;
+let seatTimer: number | null = null;
+let seatStarted = 0;
+const seatSeen = new Set<string>();
+let proLostTimer: number | null = null;
+let myProActive = false;
+let seat = { joined: 0, seated: false };
+let turnedAwayNow = false;
+const turnedAwaySeen = new Set<string>();
 let handUp: number | null = null;
 const handSeen = new Map<string, number>(); // userId -> when we last announced their hand
 
@@ -360,6 +383,11 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
     await kickedOut();
     return;
   }
+  seat = loadSeat(roomId);
+  if (!seat.seated) {
+    seatStarted = Date.now();
+    seatTimer = window.setTimeout(checkSeat, SEAT_WAIT_MS);
+  }
 
   const createdKey = `wp-created-${roomId}`;
   if (sessionStorage.getItem(createdKey) && !party.host.get()) {
@@ -487,10 +515,22 @@ function wireRoom(): void {
       systemMessage(`✋ ${value.name} raised their hand`);
       if (party.isHost()) toast(`✋ ${value.name} raised their hand`);
     } else if (!value?.hand) handSeen.delete(ctx.userId);
-    if (value && !ctx.self && !announced.has(ctx.userId) && ctx.online) {
+    if (value && !ctx.self && ctx.online && !seat.seated && !seatSeen.has(ctx.userId)) {
+      seatSeen.add(ctx.userId);
+      nudgeSeatCheck();
+    }
+    if (value && !ctx.self && ctx.online && value.away === 'full' && !turnedAwaySeen.has(ctx.userId)) {
+      turnedAwaySeen.add(ctx.userId);
+      const why = roomProOn
+        ? `the room has ${PRO_SEATS} people, the most it fits`
+        : `free rooms fit ${FREE_SEATS} people. With Pro a room fits ${PRO_SEATS}`;
+      systemMessage(`${value.name} couldn't join: ${why}.`);
+      if (party.isHost()) toast(`${value.name} couldn't join because the room is full.`, 'info', 9000);
+    } else if (value && !ctx.self && !announced.has(ctx.userId) && ctx.online && value.seated !== false && !value.away) {
       announced.add(ctx.userId);
       systemMessage(`${value.name} joined`);
     }
+    updateRoomPro();
     renderTiles();
     renderStatus();
     downloader?.pump();
@@ -568,6 +608,10 @@ function myProfile(): Profile {
     mic: micOn,
     screen: !!screenStream,
     hand: handUp,
+    pro: myProActive,
+    joined: seat.joined || undefined,
+    seated: seat.seated,
+    away: turnedAwayNow ? 'full' : undefined,
   };
 }
 
@@ -872,6 +916,7 @@ function nameFromUrl(url: URL): string {
 
 /** YouTube and normal web links play straight from the web for everyone; local links are sent peer to peer. */
 async function addLink(raw: string): Promise<void> {
+  if (!requirePro('Watching from a link (YouTube, the web or a local one) is part of Pro.')) return;
   const text = raw.trim();
   const ytId = youtubeId(text);
   let url: URL | null = null;
@@ -1177,6 +1222,7 @@ function tick(): void {
 
 // ---------- Rendering ----------
 function renderAll(): void {
+  updateRoomPro();
   renderStatus();
   renderControls();
   renderStage();
@@ -1201,7 +1247,8 @@ function renderStatus(): void {
       : party.canControl()
         ? ' · you can control playback'
         : '';
-  statusEl.textContent = `${online.size} aboard · ${hostText}${controlText}`;
+  const aboard = roomProOn ? `${online.size} aboard` : `${online.size} of ${FREE_SEATS} aboard`;
+  statusEl.textContent = `${aboard} · ${hostText}${controlText}`;
   const hands = [...online].filter((id) => (id === party.selfId ? handUp : party.profiles.get(id)?.hand)).length;
   peopleCount.textContent = hands ? `${online.size} · ✋${hands}` : String(online.size);
   hostBanner.hidden = party.isHost() || party.hostOnline();
@@ -1491,6 +1538,13 @@ function renderTiles(): void {
     nameEl.className = 'name';
     nameEl.textContent = name;
     label.append(nameEl);
+    if (profile?.pro) {
+      const pill = document.createElement('span');
+      pill.className = 'pro-pill';
+      pill.textContent = 'PRO';
+      pill.title = 'Has Pro, which covers the whole room';
+      label.append(pill);
+    }
     if (userId === hostId) {
       const badge = document.createElement('span');
       badge.className = 'badge';
@@ -1637,7 +1691,7 @@ function stopShare(): void {
 
 shareBtn.addEventListener('click', () => {
   if (screenStream) stopShare();
-  else void startShare();
+  else if (requirePro('Screen share is part of Pro.')) void startShare();
 });
 
 // ---------- Cameras on the video ----------
@@ -2219,7 +2273,7 @@ function liveCamTrack(): MediaStreamTrack | null {
 }
 
 function hdCamera(): boolean {
-  return localStorage.getItem('wp-hd-cam') === 'on';
+  return roomProOn && localStorage.getItem('wp-hd-cam') === 'on';
 }
 
 /** Puts a new video track into the call for everyone, in place of the current one. */
@@ -2431,6 +2485,7 @@ player.addEventListener('dblclick', (e) => {
   toggleFullscreen();
 });
 $('pip-btn').addEventListener('click', () => {
+  if (!pipWindow && !requirePro('Pop out is part of Pro.')) return;
   togglePip().catch((err) => toast(`Couldn't open the pop-out: ${errorText(err)}`, 'error'));
 });
 resumeBtn.addEventListener('click', () => {
@@ -2494,7 +2549,7 @@ function checkVoices(): void {
     pipCallItems.get(userId)?.el.classList.toggle('speaking', talking);
     if (talking && !self) someoneTalking = true;
   }
-  const target = duckCheck.checked && someoneTalking ? 0.3 : 1;
+  const target = duckCheck.checked && roomProOn && someoneTalking ? 0.3 : 1;
   // Drop quickly when someone starts, come back up slowly after they stop.
   duckLevel += (target - duckLevel) * (target < duckLevel ? 0.5 : 0.12);
   if (Math.abs(duckLevel - target) < 0.01) duckLevel = target;
@@ -2578,24 +2633,47 @@ async function kickedOut(): Promise<void> {
 const LAYOUTS = ['big', 'classic', 'row', 'split', 'meet'] as const;
 type Layout = (typeof LAYOUTS)[number];
 
-function setLayout(layout: Layout): void {
+function setLayout(layout: Layout, remember = true): void {
   app.dataset.layout = layout;
   layoutSelect.value = layout;
-  localStorage.setItem('wp-layout', layout);
+  if (remember) localStorage.setItem('wp-layout', layout);
   app.classList.remove('crew-open');
   crewBtn.classList.remove('on');
   window.setTimeout(repaintMovie, 150);
 }
+const FREE_LAYOUTS: readonly Layout[] = ['big', 'meet'];
 const savedLayout = localStorage.getItem('wp-layout') as Layout | null;
-setLayout(savedLayout && LAYOUTS.includes(savedLayout) ? savedLayout : 'big');
-layoutSelect.addEventListener('change', () => setLayout(layoutSelect.value as Layout));
+let wantedLayout: Layout = savedLayout && LAYOUTS.includes(savedLayout) ? savedLayout : 'big';
+/** The layout you picked, or Big screen while you picked a Pro layout and nobody in the room has Pro. */
+function applyLayout(): void {
+  const layout = roomProOn || FREE_LAYOUTS.includes(wantedLayout) ? wantedLayout : 'big';
+  if (app.dataset.layout !== layout) setLayout(layout, false);
+}
+applyLayout();
+layoutSelect.addEventListener('change', () => {
+  const layout = layoutSelect.value as Layout;
+  if (!roomProOn && !FREE_LAYOUTS.includes(layout)) {
+    layoutSelect.value = app.dataset.layout ?? 'big';
+    openProSheet('This layout is part of Pro. Big screen and Cameras only are free.');
+    return;
+  }
+  wantedLayout = layout;
+  setLayout(layout);
+});
 crewBtn.addEventListener('click', () => {
   const open = app.classList.toggle('crew-open');
   crewBtn.classList.toggle('on', open);
 });
 
-duckCheck.checked = localStorage.getItem('wp-duck') !== 'off';
-duckCheck.addEventListener('change', () => localStorage.setItem('wp-duck', duckCheck.checked ? 'on' : 'off'));
+duckCheck.addEventListener('change', () => {
+  if (!lockedSwitch(duckCheck, 'Lowering the movie when someone talks is part of Pro.')) return;
+  localStorage.setItem('wp-duck', duckCheck.checked ? 'on' : 'off');
+});
+hdCheck.addEventListener('change', () => {
+  if (!lockedSwitch(hdCheck, 'The HD camera is part of Pro.')) return;
+  localStorage.setItem('wp-hd-cam', hdCheck.checked ? 'on' : 'off');
+  void applyCameraQuality();
+});
 autoDeleteCheck.checked = localStorage.getItem('wp-autodelete') !== 'off';
 autoDeleteCheck.addEventListener('change', () => localStorage.setItem('wp-autodelete', autoDeleteCheck.checked ? 'on' : 'off'));
 // Close the settings menu when clicking elsewhere.
@@ -2616,6 +2694,7 @@ handBtn.addEventListener('click', () => {
 
 // ---------- Emoji reactions ----------
 const REACTIONS = ['👍', '😂', '😮', '❤️', '👏', '🔥', '🎉', '😢'];
+const FREE_REACTIONS = REACTIONS.slice(0, 4);
 let lastReaction = 0;
 
 for (const emoji of REACTIONS) {
@@ -2624,11 +2703,16 @@ for (const emoji of REACTIONS) {
   b.className = 'react-btn';
   b.textContent = emoji;
   b.setAttribute('aria-label', `React ${emoji}`);
+  if (!FREE_REACTIONS.includes(emoji)) b.dataset.proReaction = '1';
   b.addEventListener('click', () => sendReaction(emoji));
   $('react-pop').append(b);
 }
 
 function sendReaction(emoji: string): void {
+  if (!roomProOn && !FREE_REACTIONS.includes(emoji)) {
+    openProSheet(`All the reactions are part of Pro. ${FREE_REACTIONS.join(' ')} are free.`);
+    return;
+  }
   if (!party?.selfId || performance.now() - lastReaction < 300) return;
   lastReaction = performance.now();
   showReaction(party.selfId, emoji);
@@ -2726,6 +2810,11 @@ function cancelCountdown(): void {
 autoLeaveSelect.value = localStorage.getItem('wp-autoleave') ?? 'off';
 if (!autoLeaveSelect.value) autoLeaveSelect.value = 'off';
 autoLeaveSelect.addEventListener('change', () => {
+  if (!roomProOn && autoLeaveSelect.value !== 'off') {
+    autoLeaveSelect.value = 'off';
+    openProSheet('Leaving the room automatically is part of Pro.');
+    return;
+  }
   localStorage.setItem('wp-autoleave', autoLeaveSelect.value);
   cancelCountdown();
   scheduleAutoLeave();
@@ -2740,8 +2829,10 @@ autoLeaveSelect.addEventListener('change', () => {
 });
 
 // ---------- Pop out when switching tabs ----------
-autoPipCheck.checked = localStorage.getItem('wp-autopip') !== 'off';
-autoPipCheck.addEventListener('change', () => localStorage.setItem('wp-autopip', autoPipCheck.checked ? 'on' : 'off'));
+autoPipCheck.addEventListener('change', () => {
+  if (!lockedSwitch(autoPipCheck, 'Popping out by itself when you switch tabs is part of Pro.')) return;
+  localStorage.setItem('wp-autopip', autoPipCheck.checked ? 'on' : 'off');
+});
 let autoPipFired = false;
 let hiddenAt = 0;
 let autoPipTipShown = false;
@@ -2751,7 +2842,7 @@ try {
   // mic or camera is in use, and for plain video only on sites the person allowed or uses a lot.
   navigator.mediaSession?.setActionHandler('enterpictureinpicture' as MediaSessionAction, () => {
     autoPipFired = true;
-    if (!autoPipCheck.checked || pipWindow) return;
+    if (!autoPipCheck.checked || pipWindow || !roomProOn) return;
     togglePip(true).catch((err) => console.warn('auto pop-out failed', err));
   });
   autoPipSupported = !!navigator.mediaSession;
@@ -2789,6 +2880,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 popoutBtn.addEventListener('click', () => {
+  if (!pipWindow && !requirePro('Pop out is part of Pro.')) return;
   togglePip().catch((err) => toast(`Couldn't open the pop-out: ${errorText(err)}`, 'error'));
 });
 
@@ -2848,6 +2940,7 @@ function hueOf(text: string): number {
 }
 
 function openSite(site: Site, note?: string): void {
+  if (!requirePro('Your sites are part of Pro.')) return;
   if (playableLink(site.url)) {
     linkInput.value = site.url;
     void addLink(site.url);
@@ -2916,6 +3009,7 @@ function renderSites(): void {
   label.textContent = 'Add';
   add.append(plus, label);
   add.addEventListener('click', () => {
+    if (!requirePro('Your sites are part of Pro.')) return;
     siteForm.hidden = false;
     const url = $<HTMLInputElement>('site-url');
     if (!url.value && /^https?:\/\//i.test(linkInput.value)) url.value = linkInput.value;
@@ -2954,8 +3048,346 @@ $('site-cancel').addEventListener('click', () => (siteForm.hidden = true));
 renderSites();
 
 hookFilePicker(fileInput);
+// ---------- Pro ----------
+/** Whoever's Pro covers this room (you first), or null. */
+function proHolder(): string | null {
+  if (myProActive) return party?.selfId ?? 'self';
+  if (!party?.selfId) return null;
+  for (const id of party.online()) {
+    if (id !== party.selfId && party.profiles.get(id)?.pro) return id;
+  }
+  return null;
+}
+
+/**
+ * Pro is on while anyone in the room has it. When the last person with Pro drops out it stays on
+ * for half a minute, so a moment of bad internet doesn't flip everything off and on again.
+ */
+function updateRoomPro(now = false): void {
+  const holder = proHolder();
+  if (holder) {
+    if (proLostTimer !== null) {
+      clearTimeout(proLostTimer);
+      proLostTimer = null;
+    }
+    if (!roomProOn) setRoomPro(true, holder);
+    return;
+  }
+  if (!roomProOn) return;
+  if (now) {
+    setRoomPro(false, null);
+    return;
+  }
+  if (proLostTimer !== null) return;
+  proLostTimer = window.setTimeout(() => {
+    proLostTimer = null;
+    if (!proHolder()) setRoomPro(false, null);
+  }, 30000);
+}
+
+function setRoomPro(on: boolean, holder: string | null): void {
+  roomProOn = on;
+  renderProUi();
+  if (!party?.selfId || kicked) return;
+  if (on && holder && holder !== party.selfId) toast(`Pro is on in this room, thanks to ${nameOf(holder)}.`, 'ok');
+  if (!on) toast('Pro is off: nobody in the room has a Pro code now.', 'info', 8000);
+  renderStatus();
+  renderTiles();
+}
+
+/** True when the room has Pro; otherwise shows the Pro sheet saying why. */
+function requirePro(why: string): boolean {
+  if (roomProOn) return true;
+  openProSheet(why);
+  return false;
+}
+
+/** A Pro switch turned on without Pro flips back off and shows the Pro sheet. */
+function lockedSwitch(input: HTMLInputElement, why: string): boolean {
+  if (roomProOn || !input.checked) return true;
+  input.checked = false;
+  openProSheet(why);
+  return false;
+}
+
+/** Shows what Pro unlocks right now. Pro switches read off while nobody has Pro; your choice comes back with it. */
+function renderProUi(): void {
+  document.body.classList.toggle('has-pro', roomProOn);
+  const holder = proHolder();
+  proBtn.classList.toggle('on', roomProOn);
+  $('pro-btn-label').textContent = roomProOn ? 'Pro' : 'Get Pro';
+  proBtn.title = !roomProOn
+    ? 'Unlock Pro with a code'
+    : holder && !myProActive && party?.selfId && holder !== party.selfId
+      ? `Pro is on, thanks to ${nameOf(holder)}`
+      : 'Pro is on';
+  $('lobby-pro-btn').textContent = myProActive ? 'Pro is on for this device' : 'Have a Pro code?';
+
+  duckCheck.checked = roomProOn && localStorage.getItem('wp-duck') !== 'off';
+  autoPipCheck.checked = roomProOn && localStorage.getItem('wp-autopip') !== 'off';
+  const hdWas = hdCheck.checked;
+  hdCheck.checked = roomProOn && localStorage.getItem('wp-hd-cam') === 'on';
+  if (hdWas !== hdCheck.checked) void applyCameraQuality();
+  const leave = roomProOn ? localStorage.getItem('wp-autoleave') || 'off' : 'off';
+  if (autoLeaveSelect.value !== leave) {
+    autoLeaveSelect.value = leave;
+    if (!autoLeaveSelect.value) autoLeaveSelect.value = 'off';
+    if (party?.selfId) {
+      cancelCountdown();
+      scheduleAutoLeave();
+    }
+  }
+  for (const opt of Array.from(layoutSelect.options)) {
+    opt.dataset.label ??= opt.textContent ?? '';
+    const locked = !roomProOn && !FREE_LAYOUTS.includes(opt.value as Layout);
+    opt.textContent = locked ? `${opt.dataset.label} · Pro` : opt.dataset.label;
+  }
+  applyLayout();
+  document
+    .querySelectorAll<HTMLElement>('.react-btn[data-pro-reaction]')
+    .forEach((b) => b.classList.toggle('locked', !roomProOn));
+}
+
+async function applyCameraQuality(): Promise<void> {
+  const cam = liveCamTrack();
+  if (!cam) return;
+  try {
+    await cam.applyConstraints(cameraConstraints(hdCamera()));
+  } catch (err) {
+    toast(`Couldn't change the camera quality: ${errorText(err)}`, 'error');
+  }
+}
+
+function openProSheet(why?: string): void {
+  document.querySelectorAll<HTMLDetailsElement>('details[open]').forEach((d) => (d.open = false));
+  const whyEl = $('pro-why');
+  whyEl.textContent = why ?? '';
+  whyEl.hidden = !why;
+  proError.hidden = true;
+  renderProSheet();
+  if (!proSheet.open) proSheet.showModal();
+  if (!proForm.hidden) proInput.focus();
+}
+
+function renderProSheet(): void {
+  const mine = proState();
+  const holder = proHolder();
+  const box = $('pro-status');
+  const text = $('pro-status-text');
+  if (mine.active && mine.code) {
+    const until = mine.until
+      ? `until ${new Date(mine.until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
+      : 'for good';
+    text.textContent = `Pro is on for this device, ${until}. Your code: ${formatCode(mine.code)}`;
+    box.hidden = false;
+    proRemoveBtn.hidden = false;
+    proForm.hidden = true;
+  } else if (holder && party?.selfId && holder !== party.selfId) {
+    text.textContent = `Pro is on in this room, thanks to ${nameOf(holder)}. Add your own code to have it in every room.`;
+    box.hidden = false;
+    proRemoveBtn.hidden = true;
+    proForm.hidden = false;
+  } else {
+    box.hidden = true;
+    proForm.hidden = false;
+  }
+  if (mine.expired) {
+    proError.textContent = 'Your code has run out. Enter a new one.';
+    proError.hidden = false;
+  }
+  disarmRemove();
+}
+
+let removeArmed: number | null = null;
+function disarmRemove(): void {
+  if (removeArmed !== null) clearTimeout(removeArmed);
+  removeArmed = null;
+  proRemoveBtn.textContent = 'Remove my code from this device';
+}
+
+async function tryCode(raw: string): Promise<void> {
+  if (proUnlockBtn.disabled) return;
+  proUnlockBtn.disabled = true;
+  proUnlockBtn.textContent = 'Checking…';
+  proError.hidden = true;
+  let problem: string | null;
+  try {
+    problem = await redeemCode(raw);
+  } catch (err) {
+    problem = `Couldn't check the code: ${errorText(err)}`;
+  }
+  proUnlockBtn.disabled = false;
+  proUnlockBtn.textContent = 'Unlock Pro';
+  if (problem) {
+    proError.textContent = problem;
+    proError.hidden = false;
+    proInput.focus();
+    return;
+  }
+  proInput.value = '';
+  toast(party?.selfId && !kicked ? 'Pro is on. Everyone in this room gets it too.' : 'Pro is on for this device.', 'ok');
+  if (turnedAwayNow) {
+    toast('Getting you back in…', 'ok');
+    window.setTimeout(() => location.reload(), 1200);
+  }
+}
+
+function initPro(): void {
+  myProActive = proState().active;
+  proBtn.addEventListener('click', () => openProSheet());
+  $('lobby-pro-btn').addEventListener('click', () => openProSheet());
+  proSheet.addEventListener('click', (e) => {
+    if (e.target === proSheet) proSheet.close();
+  });
+  proForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void tryCode(proInput.value);
+  });
+  proRemoveBtn.addEventListener('click', () => {
+    if (removeArmed === null) {
+      proRemoveBtn.textContent = 'Tap again to remove it';
+      removeArmed = window.setTimeout(disarmRemove, 4000);
+      return;
+    }
+    disarmRemove();
+    removeCode();
+    toast('Your code is removed from this device.');
+  });
+  $('retry-btn').addEventListener('click', () => location.reload());
+  onProChange(() => {
+    myProActive = proState().active;
+    publishProfileNow();
+    updateRoomPro(true);
+    renderProUi();
+    if (proSheet.open) renderProSheet();
+  });
+  // A code with a number of days runs out on its own.
+  window.setInterval(() => {
+    if (proState().active === myProActive) return;
+    myProActive = !myProActive;
+    publishProfileNow();
+    updateRoomPro(true);
+    renderProUi();
+    if (!myProActive) toast('Your Pro code has run out.', 'info', 9000);
+  }, 60000);
+  updateRoomPro(true);
+  renderProUi();
+
+  // A #pro=CODE link fills the code in and checks it. The code leaves the address bar right away.
+  const params = new URLSearchParams(location.hash.slice(1));
+  const linkCode = params.get('pro');
+  if (linkCode) {
+    params.delete('pro');
+    const rest = params.toString();
+    history.replaceState(null, '', rest ? `#${rest}` : location.pathname + location.search);
+    openProSheet();
+    const body = normalizeCode(linkCode);
+    proInput.value = body ? formatCode(body) : linkCode.slice(0, 30);
+    void tryCode(linkCode);
+  } else if (proState().code) {
+    void recheckCode().then((r) => {
+      if (r === 'revoked') toast('Your Pro code was taken back, so Pro is off on this device.', 'error', 9000);
+    });
+  }
+}
+
+// ---------- Seats ----------
+let seatKey = '';
+function loadSeat(roomId: string): { joined: number; seated: boolean } {
+  seatKey = `opi-seat-${roomId}`;
+  try {
+    const s = JSON.parse(sessionStorage.getItem(seatKey) ?? 'null') as { joined?: unknown; seated?: unknown } | null;
+    if (s && typeof s.joined === 'number' && typeof s.seated === 'boolean') return { joined: s.joined, seated: s.seated };
+  } catch {
+    // A fresh seat below.
+  }
+  // Whoever made the room has the first seat.
+  const fresh = { joined: Date.now(), seated: !!sessionStorage.getItem(`wp-created-${roomId}`) };
+  saveSeat(fresh);
+  return fresh;
+}
+
+function saveSeat(s = seat): void {
+  try {
+    sessionStorage.setItem(seatKey, JSON.stringify(s));
+  } catch {
+    // Not saved; a reload asks for a seat again.
+  }
+}
+
+/** Someone new showed up while this device waits for a seat: look again a little later. */
+function nudgeSeatCheck(): void {
+  if (seat.seated || !seatStarted) return;
+  const now = Date.now();
+  const at = Math.min(seatStarted + SEAT_MAX_MS, Math.max(seatStarted + SEAT_WAIT_MS, now + 3000));
+  if (seatTimer !== null) clearTimeout(seatTimer);
+  seatTimer = window.setTimeout(checkSeat, Math.max(0, at - now));
+}
+
+/**
+ * A newcomer takes a seat if the room has space, or is turned away. People who already have a
+ * seat never lose it, even when the person with Pro leaves. Everyone sees the same join times,
+ * so two people arriving together agree on who came first.
+ */
+function checkSeat(): void {
+  seatTimer = null;
+  if (!party?.selfId || seat.seated || kicked) return;
+  const others = [...party.online()].filter((id) => id !== party.selfId && party.profiles.get(id));
+  if (!others.length && Date.now() - seatStarted < SEAT_MAX_MS) {
+    // Invited, but nobody showed up yet: wait a little longer before taking a seat.
+    seatTimer = window.setTimeout(checkSeat, 2000);
+    return;
+  }
+  const limit = roomProOn ? PRO_SEATS : FREE_SEATS;
+  let ahead = 0;
+  for (const id of others) {
+    const p = party.profiles.get(id);
+    if (!p || p.away) continue;
+    const joined = p.joined ?? 0;
+    if (p.seated !== false || joined < seat.joined || (joined === seat.joined && id < party.selfId)) ahead++;
+  }
+  if (ahead >= limit) {
+    void turnedAway();
+    return;
+  }
+  seat.seated = true;
+  saveSeat();
+  publishProfileNow();
+}
+
+async function turnedAway(): Promise<void> {
+  if (kicked) return;
+  kicked = true;
+  turnedAwayNow = true;
+  const free = !roomProOn;
+  publishProfileNow(); // tells the others why this person leaves
+  await new Promise((resolve) => window.setTimeout(resolve, 700));
+  stopShare();
+  localStream?.getTracks().forEach((t) => t.stop());
+  await party?.leave().catch(() => undefined);
+  await stopDownload().catch(() => undefined);
+  await deleteSavedMovies().catch(() => undefined);
+  useVideo();
+  clearPlayer();
+  try {
+    sessionStorage.removeItem(seatKey);
+  } catch {
+    // Nothing saved.
+  }
+  app.hidden = true;
+  lobby.hidden = false;
+  lobbyForm.hidden = true;
+  $('lobby-title').textContent = 'This room is full';
+  $('lobby-lead').textContent = free
+    ? `Free rooms fit ${FREE_SEATS} people. If anyone in the room has Pro, or you do, it fits ${PRO_SEATS}.`
+    : `It already has ${PRO_SEATS} people, the most a room fits.`;
+  $('retry-btn').hidden = false;
+  $('new-room-link').hidden = false;
+}
+
 hookFilePicker(fileInput2);
 
 initFloat();
 initSplitter();
+initPro();
 initLobby();

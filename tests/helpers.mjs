@@ -1,5 +1,16 @@
 // Shared helpers for the OnePieceIt browser tests (Chrome through playwright-core).
+import { existsSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+
+/** The code reserved for tests in private/pro-codes.csv (note "test"), or null when there is none. */
+export function testProCode() {
+  const file = new URL('../private/pro-codes.csv', import.meta.url);
+  if (!existsSync(file)) return null;
+  const row = readFileSync(file, 'utf8')
+    .split(/\r?\n/)
+    .find((l) => /,test,/.test(l) && /,active\s*$/.test(l));
+  return row ? row.split(',')[0] : null;
+}
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -42,9 +53,20 @@ export async function launch(extraArgs = [], headless = true) {
   });
 }
 
+/** Saves the test code in a browser profile before any page loads, as if it was typed in. */
+export async function givePro(ctx) {
+  const code = testProCode();
+  if (!code) throw new Error('No test Pro code. Make one: node tools/pro-codes.mjs new 1 --lifetime --note test');
+  await ctx.addInitScript((body) => {
+    if (!localStorage.getItem('opi-pro')) localStorage.setItem('opi-pro', JSON.stringify({ code: body, since: Date.now(), terms: {} }));
+  }, code.replace(/^OPI-/, '').replace(/-/g, ''));
+}
+
 /** A new person in their own browser profile. init runs before the page's own scripts. */
-export async function person(browser, label, { viewport = { width: 1280, height: 800 }, init } = {}) {
+export async function person(browser, label, { viewport = { width: 1280, height: 800 }, init, pro = true } = {}) {
   const ctx = await browser.newContext({ viewport, permissions: ['camera', 'microphone'] });
+  // Most tests use Pro features, so people get the test code unless a test says pro: false.
+  if (pro) await givePro(ctx);
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${label} pageerror] ${e.message}`));

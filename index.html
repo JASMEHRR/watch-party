@@ -41,7 +41,9 @@
             </div>
             <button class="btn primary big" id="lobby-btn" type="submit">Set sail: create a room</button>
           </form>
-          <a class="btn primary big" id="new-room-link" href="./" hidden>Start a new room</a>
+          <button class="btn primary big" id="retry-btn" type="button" hidden>Try again</button>
+          <a class="btn ghost big" id="new-room-link" href="./" hidden>Start a new room</a>
+          <button class="link-btn" id="lobby-pro-btn" type="button" data-icon="ticket">Have a Pro code?</button>
           <p class="fine">Free and private: the movie, video and chat go straight between your browsers.</p>
           <details class="pun">
             <summary>Why &ldquo;OnePieceIt&rdquo;?</summary>
@@ -72,14 +74,14 @@
             <summary class="btn icon" data-icon="settings" aria-label="Settings" title="Settings"></summary>
             <div class="settings-menu">
               <p class="eyebrow">Movie</p>
-              <label class="switch-line"><span>Lower the movie when someone talks</span><input type="checkbox" role="switch" id="duck-check" checked /></label>
+              <label class="switch-line"><span>Lower the movie when someone talks <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="duck-check" checked /></label>
               <label class="switch-line"><span>Delete the movie from this device when it ends</span><input type="checkbox" role="switch" id="autodelete-check" checked /></label>
               <p class="eyebrow">Pop out</p>
-              <label class="switch-line"><span>Pop out when I switch tabs</span><input type="checkbox" role="switch" id="autopip-check" checked /></label>
+              <label class="switch-line"><span>Pop out when I switch tabs <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="autopip-check" checked /></label>
               <p class="hint" id="autopip-hint">Chrome or Edge on a computer. Chrome does it by itself while your mic or camera is on. Otherwise allow "Automatic picture-in-picture" in the site settings (the icon left of the web address).</p>
               <p class="eyebrow">Room</p>
               <label class="field-row">
-                <span>Leave the room automatically</span>
+                <span>Leave the room automatically <span class="pro-tag">Pro</span></span>
                 <select class="btn select" id="autoleave-select">
                   <option value="off">Never</option>
                   <option value="30">After 30 minutes</option>
@@ -89,12 +91,15 @@
                   <option value="end">When the movie ends</option>
                 </select>
               </label>
+              <p class="eyebrow">Camera</p>
+              <label class="switch-line"><span>HD camera (720p) <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="hd-check" /></label>
               <p class="eyebrow">Look</p>
               <label class="switch-line"><span>Calm motion</span><input type="checkbox" role="switch" id="calm-check" /></label>
               <button class="btn" id="delete-now-btn" type="button" disabled>Delete the movie from this device now</button>
               <p class="hint">Leaving the room also deletes it. Anything left behind is cleared 6 hours later.</p>
             </div>
           </details>
+          <button class="btn pro-chip" id="pro-btn" type="button" data-icon="sparkles"><span class="btn-label" id="pro-btn-label">Get Pro</span></button>
           <button class="btn primary" id="invite-btn" type="button" data-icon="link"><span class="btn-label">Invite</span></button>
         </div>
       </header>
@@ -134,7 +139,7 @@
                 </label>
                 <form class="option link-option" id="link-form">
                   <span class="option-icon" data-icon="link" aria-hidden="true"></span>
-                  <span class="option-title">Paste a link</span>
+                  <span class="option-title">Paste a link <span class="pro-tag">Pro</span></span>
                   <span class="option-sub">A YouTube link, a video link from the web, or a local one (localhost, 192.168...).</span>
                   <div class="link-row">
                     <input id="link-input" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=..." required />
@@ -143,7 +148,7 @@
                 </form>
               </div>
               <div class="sites-block" id="sites-block">
-                <div class="sites-head eyebrow">Your sites</div>
+                <div class="sites-head eyebrow">Your sites <span class="pro-tag">Pro</span></div>
                 <div class="sites" id="sites"></div>
                 <form class="site-form" id="site-form" hidden>
                   <input id="site-name" maxlength="30" placeholder="Name (optional)" aria-label="Bookmark name" />
@@ -197,7 +202,7 @@
               <input type="file" id="captions-input" accept=".srt,.vtt" hidden />
             </label>
             <button class="btn" id="cams-btn" type="button" data-icon="cam">Cameras on video</button>
-            <button class="btn" id="pip-btn" type="button" data-icon="popout" title="Keep the movie and cameras in a small window on top of other apps">Pop out</button>
+            <button class="btn" id="pip-btn" type="button" data-pro data-icon="popout" title="Keep the movie and cameras in a small window on top of other apps">Pop out</button>
             <button class="btn" id="fullscreen-btn" type="button" data-icon="maximize">Full screen</button>
             <label class="btn" id="add-device-btn" data-icon="upload" hidden>
               Send from this device too
@@ -241,8 +246,8 @@
         <div class="dock-group">
           <button class="btn icon" id="mic-btn" type="button" aria-label="Mic"></button>
           <button class="btn icon" id="cam-btn" type="button" aria-label="Camera"></button>
-          <button class="btn icon" id="share-btn" type="button" aria-label="Share your screen" title="Share your screen"></button>
-          <button class="btn icon" id="popout-btn" type="button" data-icon="popout" aria-label="Pop out" title="Pop out: keep the movie or the call in a small window on top"></button>
+          <button class="btn icon" id="share-btn" type="button" data-pro aria-label="Share your screen" title="Share your screen"></button>
+          <button class="btn icon" id="popout-btn" type="button" data-pro data-icon="popout" aria-label="Pop out" title="Pop out: keep the movie or the call in a small window on top"></button>
           <button class="btn icon" id="hand-btn" type="button" data-icon="hand" aria-label="Raise your hand" title="Raise your hand"></button>
           <details class="react-menu" id="react-menu">
             <summary class="btn icon" data-icon="smile" aria-label="Send a reaction" title="Send a reaction"></summary>
@@ -253,6 +258,41 @@
         <button class="btn danger" id="leave-btn" type="button" data-icon="leave"><span class="btn-label">Leave</span></button>
       </nav>
     </div>
+
+    <dialog class="sheet" id="pro-sheet" aria-labelledby="pro-title">
+      <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close"></button></form>
+      <div class="sheet-head">
+        <span class="pro-mark" data-icon="sparkles" aria-hidden="true"></span>
+        <p class="eyebrow">OnePieceIt Pro</p>
+        <h2 id="pro-title">Make it a proper movie night</h2>
+        <p class="sheet-lead">One code covers the whole party: if anyone in your crew has Pro, everyone gets it.</p>
+      </div>
+      <p class="pro-why" id="pro-why" hidden></p>
+      <ul class="pro-list" id="pro-list">
+        <li data-icon="users">Up to 12 people instead of 4</li>
+        <li data-icon="link">YouTube, web and local links, and your sites</li>
+        <li data-icon="screen">Screen share</li>
+        <li data-icon="popout">Pop out, and pop out by itself when you switch tabs</li>
+        <li data-icon="layout">Every layout: side panel, cameras below, side by side</li>
+        <li data-icon="speaker">The movie gets quieter when someone talks</li>
+        <li data-icon="timer">Leave the room automatically</li>
+        <li data-icon="smile">All the reactions</li>
+        <li data-icon="cam">HD camera</li>
+      </ul>
+      <div class="pro-status" id="pro-status" hidden>
+        <p id="pro-status-text"></p>
+        <button class="btn ghost" id="pro-remove-btn" type="button">Remove my code from this device</button>
+      </div>
+      <form class="pro-form" id="pro-form">
+        <label class="field">
+          <span class="field-label">Your code</span>
+          <input id="pro-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="OPI-XXXX-XXXX-XXXX" />
+        </label>
+        <p class="pro-error" id="pro-error" role="alert" hidden></p>
+        <button class="btn primary big" id="pro-unlock-btn" type="submit">Unlock Pro</button>
+      </form>
+      <p class="fine">No payments happen on this site. No code yet? Ask the person who shared OnePieceIt with you.</p>
+    </dialog>
 
     <div class="reaction-layer page" id="page-reactions" aria-hidden="true"></div>
     <div class="toasts" id="toasts" role="status" aria-live="polite"></div>

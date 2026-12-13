@@ -17,6 +17,10 @@ export interface Profile {
   mic: boolean;
   screen?: boolean;
   hand?: number | null; // when they raised their hand (ms), or null
+  pro?: boolean; // has an active Pro code, which covers the whole room
+  joined?: number; // when they first joined this room (their clock, ms), for seat order
+  seated?: boolean; // false while a newcomer waits to see if the room has space
+  away?: 'full'; // set just before leaving because the room was full
 }
 
 export interface Playback {

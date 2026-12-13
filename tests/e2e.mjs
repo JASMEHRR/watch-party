@@ -1,6 +1,7 @@
 // End-to-end check with real Chrome windows talking to each other.
 // Usage: node tests/e2e.mjs <siteUrl> <videoPath> [file|link]
 import { chromium } from 'playwright-core';
+import { givePro } from './helpers.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -77,6 +78,7 @@ const browser = await chromium.launch({
 
 async function newPerson(label) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
+  await givePro(ctx);
   await ctx.addInitScript(() => { if (!localStorage.getItem('wp-layout')) localStorage.setItem('wp-layout', 'classic'); });
   const page = await ctx.newPage();
   // Note: on an https site, Chrome asks before it reads a localhost link.
@@ -274,6 +276,7 @@ try {
 
   // Phone layout screenshot for a visual check
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, permissions: ['camera', 'microphone'] });
+  await givePro(phone);
   const pp = await phone.newPage();
   await pp.goto(siteUrl);
   await pp.screenshot({ path: 'E:/imp/scratch/watch-party/phone-lobby.png' });
