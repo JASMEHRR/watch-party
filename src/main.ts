@@ -417,7 +417,7 @@ function wireRoom(): void {
       const who = userId ? nameOf(userId) : 'someone';
       toast(
         `Couldn't connect your browser directly to ${who}. Many Wi-Fi routers (even one you share) block devices from reaching each other. ` +
-          `You may not see their camera or chat, but the movie still comes from others. A relay server fixes this (see the setup note).`,
+          `You may not see their camera or chat, but the movie still reaches you through the others.`,
         'error',
         10000,
       );
