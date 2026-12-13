@@ -72,6 +72,7 @@ const captionsInput = $<HTMLInputElement>('captions-input');
 const everyoneRow = $('everyone-row');
 const everyoneCheck = $<HTMLInputElement>('everyone-check');
 const splitter = $('splitter');
+const showHiddenBtn = $<HTMLButtonElement>('show-hidden-btn');
 const resumeBtn = $<HTMLButtonElement>('resume-btn');
 
 const ICONS = {
@@ -1117,17 +1118,17 @@ function renderTiles(): void {
       muted.textContent = 'muted';
       label.append(muted);
     }
-    if (!self) {
+    {
       const hidden = hiddenCams.has(userId);
       const eye = document.createElement('button');
       eye.className = 'make-host hide-cam';
       eye.type = 'button';
       eye.textContent = hidden ? 'Show video' : 'Hide video';
-      eye.title = hidden ? 'Show their camera again' : 'Hide their camera on your screen only. You still hear them.';
+      eye.title = hidden ? 'Show this camera again' : 'Hide this camera on your screen only. Sound is not affected.';
       eye.addEventListener('click', () => {
         if (hidden) hiddenCams.delete(userId);
         else hiddenCams.add(userId);
-        sessionStorage.setItem('wp-hidden-cams', JSON.stringify([...hiddenCams]));
+        saveHiddenCams();
         renderTiles();
       });
       label.append(eye);
@@ -1138,6 +1139,10 @@ function renderTiles(): void {
 }
 
 // ---------- Cameras on the video ----------
+function saveHiddenCams(): void {
+  sessionStorage.setItem('wp-hidden-cams', JSON.stringify([...hiddenCams]));
+}
+
 const minis = new Map<string, { el: HTMLElement; video: HTMLVideoElement; name: HTMLElement; initial: HTMLElement; stream: MediaStream | null }>();
 
 function renderFloat(): void {
@@ -1145,7 +1150,10 @@ function renderFloat(): void {
   camFloat.hidden = !show;
   if (!show) return;
   const online = party.online();
-  const order = [party.selfId, ...[...online].filter((id) => id !== party.selfId && !hiddenCams.has(id))];
+  const order = [party.selfId, ...[...online].filter((id) => id !== party.selfId)].filter((id) => !hiddenCams.has(id));
+  const hiddenHere = [...online].filter((id) => hiddenCams.has(id)).length;
+  showHiddenBtn.hidden = hiddenHere === 0;
+  showHiddenBtn.textContent = `Show ${hiddenHere} hidden`;
   for (const [id, t] of minis) {
     if (!online.has(id) || hiddenCams.has(id)) {
       t.el.remove();
@@ -1165,7 +1173,18 @@ function renderFloat(): void {
       const initial = document.createElement('span');
       initial.className = 'initial';
       const name = document.createElement('span');
-      el.append(video, initial, name);
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'mini-hide';
+      close.textContent = '×';
+      close.title = self ? 'Hide your own camera on your screen' : 'Hide this camera on your screen';
+      close.setAttribute('aria-label', close.title);
+      close.addEventListener('click', () => {
+        hiddenCams.add(userId);
+        saveHiddenCams();
+        renderTiles();
+      });
+      el.append(video, initial, name, close);
       t = { el, video, name, initial, stream: null };
       minis.set(userId, t);
     }
@@ -1481,10 +1500,12 @@ $('sync-btn').addEventListener('click', async () => {
   await refreshClock();
   syncViewer(true);
 });
-$('fullscreen-btn').addEventListener('click', () => {
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+function toggleFullscreen(): void {
+  const doc = stage.ownerDocument; // the pop-out window has its own document
+  if (doc.fullscreenElement) doc.exitFullscreen().catch(() => undefined);
   else stage.requestFullscreen().catch(() => toast('Full screen is not available here.', 'error'));
-});
+}
+$('fullscreen-btn').addEventListener('click', toggleFullscreen);
 $('tap-btn').addEventListener('click', () => {
   tapOverlay.hidden = true;
   player.play().catch(() => undefined);
@@ -1558,6 +1579,16 @@ everyoneCheck.addEventListener('change', () => {
   party.control.set({ everyone: everyoneCheck.checked, users: c.users }).catch((e) => toast(errorText(e), 'error'));
 });
 
+showHiddenBtn.addEventListener('click', () => {
+  hiddenCams.clear();
+  saveHiddenCams();
+  renderTiles();
+});
+// Double-click goes to the site's full screen, which keeps the cameras and captions.
+player.addEventListener('dblclick', (e) => {
+  e.preventDefault();
+  toggleFullscreen();
+});
 $('pip-btn').addEventListener('click', () => {
   togglePip().catch((err) => toast(`Couldn't open the pop-out: ${errorText(err)}`, 'error'));
 });

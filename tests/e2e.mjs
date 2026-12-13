@@ -212,6 +212,15 @@ try {
   );
   check('friend can hide one camera', !!hiddenOk);
   await friend.click('.tile:not(.self) .hide-cam');
+  // Hide from the floating box (works in full screen), including your own camera, then bring them back
+  await friend.waitForFunction(() => document.querySelectorAll('#cam-float .mini').length === 2);
+  await friend.click('#cam-float .mini.self .mini-hide', { force: true });
+  await friend.click('#cam-float .mini:not(.self) .mini-hide', { force: true });
+  const allHidden = await waitFor(() => friend.$eval('#cam-float', (f) => f.querySelectorAll('.mini').length === 0 && !f.querySelector('#show-hidden-btn').hidden), 5000);
+  check('hide your own and others from the camera box', !!allHidden);
+  await friend.click('#show-hidden-btn');
+  check('show hidden brings them back', !!(await waitFor(() => friend.$$eval('#cam-float .mini', (els) => els.length === 2), 5000)));
+  check('native full screen is off (site full screen keeps cameras)', await friend.$eval('#player', (v) => v.controlsList.contains('nofullscreen')));
 
   // Everyone can control by default; host can turn that off and give control to one person
   check('everyone can control by default', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('everyone can control')), 10000)));

@@ -43,11 +43,12 @@
 
       <section class="stage-col">
         <div class="stage" id="stage">
-          <video id="player" playsinline preload="auto"></video>
+          <video id="player" playsinline preload="auto" controlslist="nofullscreen"></video>
 
           <div class="cam-float" id="cam-float" hidden>
             <div class="cam-float-bar" id="cam-float-bar" title="Drag to move. Drag the bottom-right corner to resize.">
               <span>Cameras</span>
+              <button class="cam-float-show" id="show-hidden-btn" type="button" hidden></button>
               <button class="cam-float-x" id="cam-float-close" type="button" aria-label="Hide cameras on the video">×</button>
             </div>
             <div class="cam-float-tiles" id="cam-float-tiles"></div>
