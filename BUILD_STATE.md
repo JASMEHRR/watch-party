@@ -1,0 +1,41 @@
+# OnePieceIt overnight build (started 14 Dec 2026, night)
+
+## Goal
+Finish line, all checkable on https://onepieceit.vercel.app after the last push:
+1. Camera off really releases the camera (light goes off); on again works for everyone.
+2. Pop out on tab switch works (movie, YouTube and the call), with a clear hint when Chrome blocks it.
+3. Whole UI revamped in the Ascend look (dark liquid glass, cyan accent, Plus Jakarta Sans + JetBrains Mono labels, pill buttons, lucide icons, no green, explicit motion toggle).
+4. Pro tier unlocked by codes JasMehr generates (no payments on the site). Many features locked. Captain's Pro covers the whole room.
+5. Sleep timer (eyes closed for N minutes, leaves the call) and privacy guard (second face, camera off and screen blurred). Local only, Pro.
+6. Captain can lock everyone's layout, auto switch layout when the movie starts; mute one person just for me; captain mute everyone.
+7. Extra features for a great watch party (see stages 7 to 9).
+8. All test suites pass locally and on the live site.
+
+## Stages
+1. done  Camera off releases the camera (tests/camera.mjs 9/9)
+2. doing Pop out fix (YouTube and call pop out, eligibility hint)
+3. todo  UI revamp, Ascend liquid glass
+4. todo  Pro codes and locks (tools/pro-codes.mjs, Make Pro codes.bat, private/pro-codes.csv)
+5. todo  Sleep timer and privacy guard (MediaPipe face landmarker, lazy loaded)
+6. todo  Captain layout lock, switch on play, per person mute, mute all
+7. todo  Extras A: keyboard shortcuts + cheat sheet, push to talk, QR invite, recent rooms
+8. todo  Extras B: ready check + 3 2 1 countdown, moments + reaction timeline
+9. todo  Extras C: ambient glow + accent themes, up next queue, knock to join, subtitle offset
+10. todo Final: security review, full live test pass, README, report
+
+## Now
+Stage 2: pop out. Make the media session handler robust, YouTube in the pop out, call pop out with no movie, hint when Chrome blocks it.
+
+## Blocked
+Nothing yet.
+
+## How to run and test
+- Build: `npm run build` (typecheck: `npm run typecheck`)
+- Local server: `node node_modules/vite/bin/vite.js preview --port 4173 --strictPort` (Bash, background)
+- Tests (Chrome headless via playwright-core):
+  - `node tests/features.mjs <url> E:/imp/scratch/watch-party/test.mp4`
+  - `node tests/e2e.mjs <url> E:/imp/scratch/watch-party/test.mp4 file`
+  - `node tests/resume.mjs <url> E:/imp/scratch/watch-party/test.mp4`
+  - `node tests/blackscreen.mjs <url> E:/imp/scratch/watch-party/test.mp4`
+- Deploy: push to main. Vercel and GitHub Pages both build by themselves. Check Vercel with `npx vercel ls onepieceit` in the terminal panel (run_in_terminal), not the Bash tool (its login is invisible there).
+- Known flake: the ducking check sometimes fails when the fake mic audio never reaches the other side (remote track muted). Rerun.

@@ -29,3 +29,4 @@
 - Auto leave is a per-device setting (Never, 30 min to 3 h, or when the movie ends) with a 60 s warning and a Stay button. Leaving goes through the normal Leave path, so the movie is deleted too.
 - Pop out on tab switch uses Chrome's automatic picture-in-picture (mediaSession 'enterpictureinpicture'). Browsers block opening a pop-out without a click, so this is the only way; it does nothing where unsupported. On by default, switch in Settings.
 - Your sites: bookmarks are kept in this browser only (localStorage, max 24). A video or YouTube link plays on click; any other site opens in a new tab to find a link. Built-in icons: YouTube and the Internet Archive feature films collection (free, legal).
+- Camera off now stops the camera track and sends a blank 1 fps canvas picture in its place (room.replaceTrack), so the camera light goes off; on opens a new camera track. Joining with the camera off never opens it. Undo: revert setCamera in src/main.ts.

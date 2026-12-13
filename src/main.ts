@@ -1,5 +1,5 @@
 import { Party, fetchTurnServers, type Playback, type Profile } from './party';
-import { getLocalMedia, setTrackEnabled } from './call';
+import { cameraConstraints, getLocalMedia, setTrackEnabled } from './call';
 import {
   CHUNK_SIZE,
   FileSource,
@@ -319,16 +319,20 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   swReady = registerServiceWorker();
 
   if (wantCam || wantMic) {
-    const media = await getLocalMedia();
-    localStream = media.stream;
-    if (media.note) {
-      mediaNote.textContent = media.note;
+    const got = await getLocalMedia(wantCam, hdCamera());
+    localStream = got.stream;
+    if (got.note) {
+      mediaNote.textContent = got.note;
       mediaNote.hidden = false;
     }
   }
-  camOn = wantCam && setTrackEnabled(localStream, 'video', wantCam);
-  micOn = wantMic && setTrackEnabled(localStream, 'audio', wantMic);
-  if (!wantCam) setTrackEnabled(localStream, 'video', false);
+  // The call always carries a video slot. While the camera is off it holds a blank picture,
+  // so turning the camera on later swaps the real one in without reconnecting anyone.
+  if (!localStream) localStream = new MediaStream();
+  if (!localStream.getVideoTracks().length) localStream.addTrack(blankVideoTrack());
+  camOn = !!liveCamTrack();
+  if (camOn) camCounts.opened++;
+  micOn = wantMic && setTrackEnabled(localStream, 'audio', true);
   if (!wantMic) setTrackEnabled(localStream, 'audio', false);
 
   party = new Party(roomId, await fetchTurnServers());
@@ -1222,7 +1226,7 @@ function renderControls(): void {
   shareBtn.setAttribute('aria-label', screenStream ? 'Stop sharing your screen' : 'Share your screen');
   shareBtn.title = screenStream ? 'Stop sharing your screen' : 'Share your screen';
   shareBtn.hidden = !navigator.mediaDevices?.getDisplayMedia;
-  camBtn.disabled = !localStream?.getVideoTracks().length;
+  camBtn.disabled = !navigator.mediaDevices?.getUserMedia || camBusy;
   muteMovieBtn.innerHTML = media.muted ? ICONS.speakerOff : ICONS.speaker;
 }
 
@@ -2056,13 +2060,100 @@ micBtn.addEventListener('click', () => {
   renderTiles();
   publishProfileNow();
 });
-camBtn.addEventListener('click', () => {
-  camOn = !camOn;
-  setTrackEnabled(localStream, 'video', camOn);
-  renderControls();
-  renderTiles();
-  publishProfileNow();
+camBtn.addEventListener('click', () => void setCamera(!camOn));
+
+// ---------- Camera: off really closes the camera, so its light goes off ----------
+let blankTrack: MediaStreamTrack | null = null;
+let camBusy = false;
+const camCounts = { opened: 0, stopped: 0 };
+// Debug readout for tests: is the real camera open right now?
+(window as unknown as { opiCamera: () => unknown }).opiCamera = () => ({
+  live: !!liveCamTrack(),
+  video: localStream?.getVideoTracks().map((t) => `${t.readyState}:${t === blankTrack ? 'blank' : 'cam'}`) ?? [],
+  ...camCounts,
 });
+
+/** A tiny black picture that stands in for the camera while it is off. */
+function blankVideoTrack(): MediaStreamTrack {
+  if (blankTrack?.readyState === 'live') return blankTrack;
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 180;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  blankTrack = canvas.captureStream(1).getVideoTracks()[0];
+  return blankTrack;
+}
+
+/** The real camera track, if the camera is open. */
+function liveCamTrack(): MediaStreamTrack | null {
+  return localStream?.getVideoTracks().find((t) => t !== blankTrack && t.readyState === 'live') ?? null;
+}
+
+function hdCamera(): boolean {
+  return localStorage.getItem('wp-hd-cam') === 'on';
+}
+
+/** Puts a new video track into the call for everyone, in place of the current one. */
+async function swapVideoTrack(next: MediaStreamTrack): Promise<void> {
+  if (!localStream) localStream = new MediaStream();
+  const prev = localStream.getVideoTracks()[0] ?? null;
+  if (prev === next) return;
+  if (prev && party) await party.room.replaceTrack(prev, next).catch(() => undefined);
+  if (prev) localStream.removeTrack(prev);
+  localStream.addTrack(next);
+  // Make this device's own previews attach the new track.
+  const selfId = party?.selfId;
+  if (selfId) {
+    const tile = tiles.get(selfId);
+    if (tile) tile.stream = null;
+    const mini = minis.get(selfId);
+    if (mini) mini.stream = null;
+  }
+}
+
+/** Turns the camera on (opens it again) or off (closes it, the light goes off). */
+async function setCamera(on: boolean): Promise<void> {
+  if (camBusy || on === camOn) return;
+  camBusy = true;
+  renderControls();
+  try {
+    if (on) {
+      const s = await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(hdCamera()) });
+      const track = s.getVideoTracks()[0];
+      if (!track) throw new Error('No camera was found.');
+      camCounts.opened++;
+      await swapVideoTrack(track);
+      camOn = true;
+    } else {
+      camOn = false;
+      publishProfileNow();
+      const cam = liveCamTrack();
+      await swapVideoTrack(blankVideoTrack());
+      if (cam) {
+        cam.stop();
+        camCounts.stopped++;
+      }
+    }
+  } catch (err) {
+    camOn = !!liveCamTrack();
+    const denied = err instanceof DOMException && err.name === 'NotAllowedError';
+    toast(
+      denied
+        ? 'The camera is blocked. Allow it in the address bar, then try again.'
+        : `Couldn't turn on the camera: ${errorText(err)}`,
+      'error',
+    );
+  } finally {
+    camBusy = false;
+    renderControls();
+    renderTiles();
+    publishProfileNow();
+  }
+}
 
 muteMovieBtn.addEventListener('click', () => {
   media.muted = !media.muted;
