@@ -51,6 +51,7 @@
             <button class="btn icon" id="mic-btn" type="button" aria-label="Mic">🎙️</button>
             <button class="btn icon" id="cam-btn" type="button" aria-label="Camera">📷</button>
             <button class="btn icon" id="share-btn" type="button" aria-label="Share your screen" title="Share your screen">🖥️</button>
+            <button class="btn icon" id="popout-btn" type="button" aria-label="Pop out" title="Pop out: keep the movie or the call in a small window on top">⧉</button>
             <button class="btn icon" id="hand-btn" type="button" aria-label="Raise your hand" title="Raise your hand">✋</button>
             <details class="react-menu" id="react-menu">
               <summary class="btn icon" aria-label="Send a reaction" title="Send a reaction">😊</summary>
@@ -70,7 +71,8 @@
             <div class="settings-menu">
               <label class="check"><input type="checkbox" id="duck-check" checked /> Lower the movie when someone talks</label>
               <label class="check"><input type="checkbox" id="autodelete-check" checked /> Delete the movie from this device when it ends</label>
-              <label class="check"><input type="checkbox" id="autopip-check" checked /> Pop the movie out when I switch tabs</label>
+              <label class="check"><input type="checkbox" id="autopip-check" checked /> Pop out when I switch tabs</label>
+              <p class="hint" id="autopip-hint">Chrome or Edge on a computer. Chrome does it by itself while your mic or camera is on. Otherwise allow "Automatic picture-in-picture" in the site settings (the icon left of the web address).</p>
               <label class="field-row">
                 <span>Leave the room automatically</span>
                 <select class="btn select" id="autoleave-select">

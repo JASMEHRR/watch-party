@@ -90,6 +90,7 @@ const deleteNowBtn = $<HTMLButtonElement>('delete-now-btn');
 const deletedNote = $('deleted-note');
 const shareBtn = $<HTMLButtonElement>('share-btn');
 const handBtn = $<HTMLButtonElement>('hand-btn');
+const popoutBtn = $<HTMLButtonElement>('popout-btn');
 const autoPipCheck = $<HTMLInputElement>('autopip-check');
 const autoLeaveSelect = $<HTMLSelectElement>('autoleave-select');
 const sitesBlock = $('sites-block');
@@ -1138,6 +1139,8 @@ player.addEventListener('error', () => {
 });
 
 let tickCount = 0;
+let lastSessionKey = '';
+
 function tick(): void {
   tickCount++;
   syncViewer();
@@ -1148,6 +1151,11 @@ function tick(): void {
   }
   if (tickCount % 6 === 0) renderTiles();
   checkForEnd();
+  const sessionKey = `${party?.movie.get()?.id ?? ''}|${media.paused}`;
+  if (sessionKey !== lastSessionKey) {
+    lastSessionKey = sessionKey;
+    updateMediaSession();
+  }
 }
 
 // ---------- Rendering ----------
@@ -1193,6 +1201,9 @@ function renderControls(): void {
   changeMovieBtn.hidden = !host || !m;
   everyoneRow.hidden = !host;
   $('pip-btn').textContent = pipWindow ? 'Bring back' : 'Pop out';
+  popoutBtn.classList.toggle('on', !!pipWindow);
+  popoutBtn.title = pipWindow ? 'Bring it back from the pop-out' : 'Pop out: keep the movie or the call in a small window on top';
+  popoutBtn.setAttribute('aria-label', pipWindow ? 'Close the pop-out' : 'Pop out');
   resumeBtn.hidden = !resumeHandle || !m || (!!localSource && localSourceId === m.id);
   everyoneCheck.checked = party.control.get().everyone;
   addCaptionsBtn.hidden = !control || !m || m.kind === 'youtube';
@@ -1506,6 +1517,7 @@ function renderTiles(): void {
   });
   renderScreens();
   renderFloat();
+  renderPipCall();
 }
 
 // ---------- Screen sharing ----------
@@ -1805,19 +1817,38 @@ let pipWindow: Window | null = null;
 
 let pipWasAuto = false;
 
+// Debug readout for tests: what the movie player is doing.
+(window as unknown as { opiMedia: () => unknown }).opiMedia = () => ({
+  kind: yt ? 'youtube' : 'video',
+  paused: media.paused,
+  t: Math.round(media.currentTime * 10) / 10,
+  ready: media.readyState,
+  inPip: !!pipWindow,
+  room: party?.playback.get() ?? null,
+  ytError: yt?.lastError ?? null,
+});
+
+/** What a pop-out would show right now: the movie, the call, or nothing worth popping out. */
+function pipMode(): 'movie' | 'call' | null {
+  if (!party || app.hidden) return null;
+  if (player.dataset.movie || yt) return 'movie';
+  return party.online().size > 1 || screenStream ? 'call' : null;
+}
+
 async function togglePip(auto = false): Promise<void> {
   if (pipWindow) {
     pipWindow.close();
     return;
   }
-  pipWasAuto = auto;
-  if (yt) {
-    toast("Pop-out doesn't work with YouTube links. Right-click the YouTube video twice and pick Picture in picture instead.", 'error');
+  const mode = pipMode();
+  if (!mode) {
+    if (!auto) toast('Nothing to pop out yet. Add a movie or wait for your crew to join.');
     return;
   }
   const docPip = (window as unknown as { documentPictureInPicture?: DocumentPip }).documentPictureInPicture;
   if (docPip) {
-    const w = await docPip.requestWindow({ width: 640, height: 380 });
+    pipWasAuto = auto;
+    const w = await docPip.requestWindow(mode === 'movie' ? { width: 640, height: 380 } : { width: 520, height: 360 });
     for (const sheet of Array.from(document.styleSheets)) {
       try {
         const style = w.document.createElement('style');
@@ -1833,17 +1864,35 @@ async function togglePip(auto = false): Promise<void> {
       }
     }
     w.document.title = 'OnePieceIt';
-    w.document.body.className = 'pip-body';
+    w.document.body.className = `pip-body pip-mode-${mode}`;
+    pipWindow = w;
+    if (mode === 'call') {
+      pipCall = w.document.createElement('div');
+      pipCall.className = 'pip-call';
+      w.document.body.append(pipCall);
+      renderPipCall();
+      w.addEventListener('pagehide', () => {
+        pipCall = null;
+        pipCallItems.clear();
+        pipWindow = null;
+        renderControls();
+      });
+      renderControls();
+      return;
+    }
+    const before = yt?.snapshot();
     const placeholder = document.createElement('div');
     placeholder.className = 'pip-placeholder';
     placeholder.textContent = 'Playing in the pop-out window. Close it to bring the movie back here.';
     stage.before(placeholder);
     w.document.body.append(stage);
-    pipWindow = w;
+    if (yt && before) yt.rebuild(before); // YouTube has to be rebuilt in the new window
     applyCaptionSize();
     resumeMedia();
     w.addEventListener('pagehide', () => {
+      const back = yt?.snapshot();
       placeholder.replaceWith(stage);
+      if (yt && back) yt.rebuild(back);
       pipWindow = null;
       resumeMedia();
       renderControls();
@@ -1851,12 +1900,68 @@ async function togglePip(auto = false): Promise<void> {
     renderControls();
     return;
   }
-  if (document.pictureInPictureEnabled && player.dataset.movie) {
+  if (mode === 'movie' && !yt && document.pictureInPictureEnabled && player.dataset.movie) {
     if (document.pictureInPictureElement) await document.exitPictureInPicture();
     else await player.requestPictureInPicture();
     return;
   }
-  toast('Pop-out is not available in this browser.', 'error');
+  if (!auto) toast('Pop-out needs Chrome or Edge on a computer.', 'error');
+}
+
+// ---------- Call pop-out: everyone's camera in a small window when no movie is on ----------
+let pipCall: HTMLElement | null = null;
+const pipCallItems = new Map<string, { el: HTMLElement; video: HTMLVideoElement; name: HTMLElement; initial: HTMLElement; stream: MediaStream | null }>();
+
+function renderPipCall(): void {
+  if (!pipCall || !party) return;
+  const doc = pipCall.ownerDocument;
+  const online = party.online();
+  const people = [party.selfId, ...[...online].filter((id) => id !== party.selfId)];
+  const share = sharers()[0];
+  const keys = share ? [`screen:${share[0]}`, ...people] : people;
+  pipCall.classList.toggle('has-share', !!share);
+  pipCall.dataset.count = String(people.length);
+  for (const [key, t] of pipCallItems) {
+    if (!keys.includes(key)) {
+      t.el.remove();
+      pipCallItems.delete(key);
+    }
+  }
+  keys.forEach((key, i) => {
+    const isScreen = key.startsWith('screen:');
+    const userId = isScreen ? key.slice(7) : key;
+    const self = userId === party.selfId;
+    let t = pipCallItems.get(key);
+    if (!t) {
+      const el = doc.createElement('div');
+      el.className = `pip-person${isScreen ? ' screen' : ''}`;
+      const video = doc.createElement('video');
+      video.autoplay = true;
+      video.playsInline = true;
+      video.muted = true; // the sound keeps playing from the page
+      const initial = doc.createElement('div');
+      initial.className = 'pip-initial';
+      const name = doc.createElement('span');
+      name.className = 'pip-name';
+      el.append(video, initial, name);
+      t = { el, video, name, initial, stream: null };
+      pipCallItems.set(key, t);
+    }
+    const stream = isScreen ? (share?.[1] ?? null) : self ? localStream : (remoteStreams.get(userId) ?? null);
+    if (t.stream !== stream) {
+      t.stream = stream;
+      t.video.srcObject = stream;
+      t.video.play().catch(() => undefined);
+    }
+    const profile = self ? myProfile() : party.profiles.get(userId);
+    const showVideo = !!stream && stream.getVideoTracks().length > 0 && (isScreen || (profile?.cam ?? true));
+    t.video.hidden = !showVideo;
+    t.initial.hidden = showVideo;
+    const name = isScreen ? `${nameOf(userId)}'s screen` : self ? 'You' : nameOf(userId);
+    t.name.textContent = name;
+    t.initial.textContent = name.slice(0, 1).toUpperCase();
+    if (pipCall!.children[i] !== t.el) pipCall!.insertBefore(t.el, pipCall!.children[i] ?? null);
+  });
 }
 
 /** Moving the video area between windows can pause videos; start the camera ones again and re-sync the movie. */
@@ -2366,6 +2471,7 @@ function checkVoices(): void {
     const talking = now - m.lastLoud < 700;
     tiles.get(userId)?.el.classList.toggle('speaking', talking);
     minis.get(userId)?.el.classList.toggle('speaking', talking);
+    pipCallItems.get(userId)?.el.classList.toggle('speaking', talking);
     if (talking && !self) someoneTalking = true;
   }
   const target = duckCheck.checked && someoneTalking ? 0.3 : 1;
@@ -2616,18 +2722,64 @@ autoLeaveSelect.addEventListener('change', () => {
 // ---------- Pop out when switching tabs ----------
 autoPipCheck.checked = localStorage.getItem('wp-autopip') !== 'off';
 autoPipCheck.addEventListener('change', () => localStorage.setItem('wp-autopip', autoPipCheck.checked ? 'on' : 'off'));
+let autoPipFired = false;
+let hiddenAt = 0;
+let autoPipTipShown = false;
+let autoPipSupported = false;
 try {
-  // Chrome calls this when you switch tabs while the movie plays (automatic picture-in-picture).
+  // Chrome calls this when you switch tabs (automatic picture-in-picture): always while the
+  // mic or camera is in use, and for plain video only on sites the person allowed or uses a lot.
   navigator.mediaSession?.setActionHandler('enterpictureinpicture' as MediaSessionAction, () => {
-    if (!autoPipCheck.checked || pipWindow || !player.dataset.movie || yt) return;
-    togglePip(true).catch(() => undefined);
+    autoPipFired = true;
+    if (!autoPipCheck.checked || pipWindow) return;
+    togglePip(true).catch((err) => console.warn('auto pop-out failed', err));
   });
+  autoPipSupported = !!navigator.mediaSession;
 } catch {
   // This browser has no automatic picture-in-picture; the Pop out button still works.
 }
+
+/** Is the mic or camera actually open? Chrome only auto pops out calls while one is. */
+function capturing(): boolean {
+  return !!localStream?.getTracks().some((t) => t !== blankTrack && t.readyState === 'live');
+}
+
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && pipWindow && pipWasAuto) pipWindow.close();
+  if (document.hidden) {
+    autoPipFired = false;
+    hiddenAt = performance.now();
+    return;
+  }
+  if (pipWindow && pipWasAuto) pipWindow.close();
+  // Tell people once why nothing popped out, so they can fix it.
+  const worth = pipMode() !== null && (pipMode() === 'call' || !media.paused);
+  if (!autoPipCheck.checked || autoPipFired || autoPipTipShown || !worth || performance.now() - hiddenAt < 1500) return;
+  autoPipTipShown = true;
+  if (!autoPipSupported || !('documentPictureInPicture' in window)) {
+    toast("This browser can't pop out by itself when you switch tabs. Use the Pop out button, or use Chrome or Edge on a computer.", 'info', 10000);
+  } else if (!capturing()) {
+    toast(
+      'Chrome only pops out by itself while your mic or camera is on. Turn one on, or allow it: click the icon left of the web address, Site settings, Automatic picture-in-picture, Allow.',
+      'info',
+      12000,
+    );
+  } else {
+    toast('Chrome blocked the pop-out. Allow it: click the icon left of the web address, Site settings, Automatic picture-in-picture, Allow.', 'info', 12000);
+  }
 });
+
+popoutBtn.addEventListener('click', () => {
+  togglePip().catch((err) => toast(`Couldn't open the pop-out: ${errorText(err)}`, 'error'));
+});
+
+/** Shows the movie name in Chrome's media controls and keeps its play state right. */
+function updateMediaSession(): void {
+  const ms = navigator.mediaSession;
+  if (!ms || typeof MediaMetadata === 'undefined') return;
+  const m = party?.movie.get();
+  ms.metadata = m ? new MediaMetadata({ title: m.name, artist: 'OnePieceIt' }) : null;
+  ms.playbackState = m ? (media.paused ? 'paused' : 'playing') : 'none';
+}
 
 // ---------- Your sites (bookmarks as app icons) ----------
 interface Site {

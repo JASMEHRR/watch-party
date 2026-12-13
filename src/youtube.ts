@@ -95,26 +95,31 @@ export async function youtubeTitle(id: string): Promise<string | null> {
   }
 }
 
-let apiPromise: Promise<YTNamespace> | null = null;
+const apiPromises = new WeakMap<Window, Promise<YTNamespace>>();
 
-function loadApi(): Promise<YTNamespace> {
-  if (window.YT?.Player) return Promise.resolve(window.YT);
-  apiPromise ??= new Promise<YTNamespace>((resolve, reject) => {
-    const previous = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
-      previous?.();
-      if (window.YT) resolve(window.YT);
-    };
-    const script = document.createElement('script');
-    script.src = 'https://www.youtube.com/iframe_api';
-    script.onerror = () => {
-      apiPromise = null;
-      script.remove();
-      reject(new Error("Couldn't load YouTube. Check your internet and try again."));
-    };
-    document.head.append(script);
-  });
-  return apiPromise;
+/** Loads YouTube's player script into a window: the page itself, or a pop-out window. */
+function loadApi(win: Window = window): Promise<YTNamespace> {
+  if (win.YT?.Player) return Promise.resolve(win.YT);
+  let promise = apiPromises.get(win);
+  if (!promise) {
+    promise = new Promise<YTNamespace>((resolve, reject) => {
+      const previous = win.onYouTubeIframeAPIReady;
+      win.onYouTubeIframeAPIReady = () => {
+        previous?.();
+        if (win.YT) resolve(win.YT);
+      };
+      const script = win.document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.onerror = () => {
+        apiPromises.delete(win);
+        script.remove();
+        reject(new Error("Couldn't load YouTube. Check your internet and try again."));
+      };
+      win.document.head.append(script);
+    });
+    apiPromises.set(win, promise);
+  }
+  return promise;
 }
 
 export const YT_ERRORS: Record<number, string> = {
@@ -136,39 +141,121 @@ export class YTMedia extends EventTarget implements MediaLike {
   private lastWall = 0;
   private quietSeekUntil = 0;
   private poll: number | null = null;
-  private readonly box: HTMLDivElement;
+  private box: HTMLDivElement;
+  private build = 0;
+  lastError: number | null = null;
   readonly seeking = false;
 
-  constructor(container: HTMLElement, readonly videoId: string) {
+  constructor(
+    private container: HTMLElement,
+    readonly videoId: string,
+  ) {
     super();
-    this.box = document.createElement('div');
-    this.box.className = 'yt-box';
-    container.append(this.box);
-    loadApi()
+    this.box = this.makeBox();
+    this.start(0, false);
+  }
+
+  private makeBox(): HTMLDivElement {
+    const box = this.container.ownerDocument.createElement('div');
+    box.className = 'yt-box';
+    this.container.append(box);
+    return box;
+  }
+
+  /** Creates the YouTube player in whatever window the container is in, from a time, playing or not. */
+  private start(at: number, playing: boolean): void {
+    const build = ++this.build;
+    const doc = this.container.ownerDocument;
+    if ((doc.defaultView ?? window) === window) {
+      const inner = doc.createElement('div'); // YouTube swaps this for its iframe
+      this.box.append(inner);
+      this.createPlayer(window, inner, build, at, playing);
+      return;
+    }
+    // In a pop-out window YouTube refuses to play (error 153: the window has no web address to
+    // vouch for it), so the player goes inside a small page from this site.
+    const frame = doc.createElement('iframe');
+    frame.className = 'yt-frame';
+    frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    frame.src = new URL('yt-host.html', document.baseURI).href;
+    frame.addEventListener(
+      'load',
+      () => {
+        const win = frame.contentWindow;
+        const el = frame.contentDocument?.getElementById('player');
+        if (build === this.build && win && el) this.createPlayer(win, el, build, at, playing);
+      },
+      { once: true },
+    );
+    this.box.append(frame);
+  }
+
+  private createPlayer(win: Window, el: HTMLElement, build: number, at: number, playing: boolean): void {
+    loadApi(win)
       .then((YT) => {
-        if (!this.box.isConnected) return;
-        const inner = document.createElement('div'); // YouTube swaps this for its iframe
-        this.box.append(inner);
-        this.player = new YT.Player(inner, {
-          videoId,
+        if (build !== this.build || !this.box.isConnected) return;
+        this.player = new YT.Player(el, {
+          videoId: this.videoId,
           width: '100%',
           height: '100%',
-          playerVars: { playsinline: 1, rel: 0, origin: location.origin },
+          playerVars: { playsinline: 1, rel: 0, origin: location.origin, ...(at > 1 ? { start: Math.floor(at) } : {}) },
           events: {
             onReady: () => {
+              if (build !== this.build) return;
               this.ready = true;
               this.player?.setVolume(Math.round(this.vol * 100));
               if (this.mutedNow) this.player?.mute();
+              if (this.rate !== 1) this.player?.setPlaybackRate(this.rate);
+              if (at > 1) {
+                this.quietSeekUntil = performance.now() + 2500;
+                this.player?.seekTo(at, true);
+              }
+              if (playing) this.player?.playVideo();
+              this.mark();
               this.emit('loadedmetadata');
               this.emit('canplay');
             },
-            onStateChange: (e) => this.onState(e.data),
-            onError: (e) => this.dispatchEvent(new CustomEvent('yterror', { detail: e.data })),
+            onStateChange: (e) => {
+              if (build === this.build) this.onState(e.data);
+            },
+            onError: (e) => {
+              if (build !== this.build) return;
+              this.lastError = e.data;
+              this.dispatchEvent(new CustomEvent('yterror', { detail: e.data }));
+            },
           },
         });
-        this.poll = window.setInterval(() => this.watchForSeeks(), 500);
+        if (this.poll === null) this.poll = window.setInterval(() => this.watchForSeeks(), 500);
       })
       .catch((err: unknown) => this.dispatchEvent(new CustomEvent('yterror', { detail: err instanceof Error ? err.message : 5 })));
+  }
+
+  /** Where the video is and whether it plays, to carry over when the player moves. */
+  snapshot(): { at: number; playing: boolean } {
+    return { at: this.currentTime, playing: this.moving };
+  }
+
+  /**
+   * Moving an iframe to another window reloads it and cuts YouTube's link to this page,
+   * so the player is rebuilt wherever its container now is (the pop-out window or back here).
+   */
+  rebuild(snap: { at: number; playing: boolean }): void {
+    this.teardown();
+    this.box.remove();
+    this.box = this.makeBox();
+    this.quietSeekUntil = performance.now() + 4000;
+    this.start(snap.at, snap.playing);
+  }
+
+  private teardown(): void {
+    try {
+      this.player?.destroy();
+    } catch {
+      // the iframe is already gone
+    }
+    this.player = null;
+    this.ready = false;
+    this.state = -1;
   }
 
   private emit(type: string): void {
@@ -290,13 +377,8 @@ export class YTMedia extends EventTarget implements MediaLike {
   destroy(): void {
     if (this.poll !== null) clearInterval(this.poll);
     this.poll = null;
-    try {
-      this.player?.destroy();
-    } catch {
-      // already gone
-    }
-    this.player = null;
-    this.ready = false;
+    this.build++;
+    this.teardown();
     this.box.remove();
   }
 }

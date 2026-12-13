@@ -13,8 +13,8 @@ Finish line, all checkable on https://onepieceit.vercel.app after the last push:
 
 ## Stages
 1. done  Camera off releases the camera (tests/camera.mjs 9/9)
-2. doing Pop out fix (YouTube and call pop out, eligibility hint)
-3. todo  UI revamp, Ascend liquid glass
+2. done  Pop out fix (tests/popout.mjs 7/7; Chrome trigger itself unverified, automation cannot hide a tab)
+3. doing UI revamp, Ascend liquid glass
 4. todo  Pro codes and locks (tools/pro-codes.mjs, Make Pro codes.bat, private/pro-codes.csv)
 5. todo  Sleep timer and privacy guard (MediaPipe face landmarker, lazy loaded)
 6. todo  Captain layout lock, switch on play, per person mute, mute all
@@ -24,7 +24,7 @@ Finish line, all checkable on https://onepieceit.vercel.app after the last push:
 10. todo Final: security review, full live test pass, README, report
 
 ## Now
-Stage 2: pop out. Make the media session handler robust, YouTube in the pop out, call pop out with no movie, hint when Chrome blocks it.
+Stage 3: UI revamp. Read index.html and the class names main.ts creates, then rewrite styles.css in the Ascend liquid glass look, move call controls to a bottom dock, add fonts (fontsource) and lucide icons, lobby particle sphere, motion toggle.
 
 ## Blocked
 Nothing yet.
