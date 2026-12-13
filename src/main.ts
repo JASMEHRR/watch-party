@@ -12,6 +12,7 @@ import {
 } from './sources';
 import { ChunkStore, Downloader, cleanupSavedMovies, deleteSavedMovies, type Holder } from './transfer';
 import { readCaptionFile } from './captions';
+import { canRememberFiles, pickVideoFile, recallFile, recallLink, rememberFile, rememberLink, type FileHandle } from './remember';
 
 // ---------- DOM ----------
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -71,6 +72,7 @@ const captionsInput = $<HTMLInputElement>('captions-input');
 const everyoneRow = $('everyone-row');
 const everyoneCheck = $<HTMLInputElement>('everyone-check');
 const splitter = $('splitter');
+const resumeBtn = $<HTMLButtonElement>('resume-btn');
 
 const ICONS = {
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
@@ -125,6 +127,9 @@ function toArrayBuffer(data: unknown): ArrayBuffer {
 
 // ---------- State ----------
 let party: Party;
+let markReady: () => void = () => undefined;
+/** Resolves once the room is joined; anything that needs the room waits for this. */
+const roomReady = new Promise<void>((resolve) => (markReady = resolve));
 let myName = '';
 let localStream: MediaStream | null = null;
 let camOn = true;
@@ -146,8 +151,11 @@ let captionUrl: string | null = null;
 let captionCache: { id: string; name: string; vtt: string } | null = null;
 let captionLoadToken = 0;
 let floatOn = localStorage.getItem('wp-cams-float') !== 'off';
+let resumeHandle: FileHandle | null = null; // a remembered file this device can send again after a reload
+const hiddenCams = new Set<string>(JSON.parse(sessionStorage.getItem('wp-hidden-cams') ?? '[]') as string[]);
 const remoteStreams = new Map<string, MediaStream>(); // userId -> stream
 const nameCache = new Map<string, string>();
+const failedPeers = new Set<string>(); // people we already warned about a failed direct connection
 const announced = new Set<string>();
 const servedLog: Array<[number, number]> = [];
 
@@ -168,8 +176,8 @@ let cleanupDone: Promise<void> = Promise.resolve();
 
 function initLobby(): void {
   const room = roomFromHash();
-  // Delete movies left from earlier parties (kept 6 hours only for rejoining the same room).
-  cleanupDone = cleanupSavedMovies(room).catch(() => undefined);
+  // Delete movies left from earlier parties (the latest is kept 6 hours for rejoining).
+  cleanupDone = cleanupSavedMovies().catch(() => undefined);
   nameInput.value = localStorage.getItem('wp-name') ?? '';
   if (room) {
     $('lobby-title').textContent = 'You are invited to a watch party';
@@ -292,6 +300,7 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   }
   sessionStorage.removeItem(createdKey);
 
+  markReady();
   publishProfileNow();
   loadCaptions(party.captions.get());
   refreshClock();
@@ -393,14 +402,24 @@ function wireRoom(): void {
     else if (store && store.meta.id === movieId && store.has(index)) data = await store.read(offset, length);
     else throw new Error('Missing piece');
     servedLog.push([performance.now(), data.byteLength]);
+    // Test hook: simulate a slow uploader. Off unless this localStorage key is set.
+    const delay = Number(localStorage.getItem('wp-debug-piece-delay') ?? 0);
+    if (delay > 0) await new Promise((r) => setTimeout(r, Math.min(delay, 10000)));
     return data;
   });
 
   room.onError((err) => {
     if (err.code === 'peer-connect-failed') {
+      const userId = party.userOfPeer(err.peerId);
+      const key = userId ?? err.peerId;
+      if (failedPeers.has(key)) return;
+      failedPeers.add(key);
+      const who = userId ? nameOf(userId) : 'someone';
       toast(
-        "Couldn't connect to someone directly. Strict networks (some college Wi-Fi or mobile data) can block it. Try another network.",
+        `Couldn't connect your browser directly to ${who}. Many Wi-Fi routers (even one you share) block devices from reaching each other. ` +
+          `You may not see their camera or chat, but the movie still comes from others. A relay server fixes this (see the setup note).`,
         'error',
+        10000,
       );
     } else if (err.code === 'relay-failed') {
       toast("Couldn't reach the free matchmaking servers. Check your internet and reload.", 'error');
@@ -526,6 +545,7 @@ async function applyMovie(m: MovieMeta | null): Promise<void> {
       d.onError = (message) => toast(message, 'error');
       downloader = d;
       d.pump();
+      restoreSource(m);
     }
     const ok = await swReady;
     if (!ok) {
@@ -594,10 +614,14 @@ function clearPlayer(): void {
   player.load();
 }
 
-async function addSource(make: () => ByteSource | Promise<ByteSource>): Promise<void> {
+async function addSource(
+  make: () => ByteSource | Promise<ByteSource>,
+  remember?: (movieId: string) => void,
+): Promise<void> {
   if (busy) return;
   busy = true;
   setBusy(true);
+  await roomReady;
   let src: ByteSource | null = null;
   let kept = false;
   try {
@@ -606,6 +630,7 @@ async function addSource(make: () => ByteSource | Promise<ByteSource>): Promise<
     const current = party.movie.get();
     if (current && current.id === id) {
       useLocalSource(src, id);
+      remember?.(id);
       kept = true;
       toast('That matches the movie that is playing. This device is now sending it too.', 'ok');
       queueMovie(current);
@@ -621,6 +646,7 @@ async function addSource(make: () => ByteSource | Promise<ByteSource>): Promise<
       return;
     }
     useLocalSource(src, id);
+    remember?.(id);
     kept = true;
     const meta: MovieMeta = { id, name: src.name.slice(0, 120), size: src.size, mime: src.mime, chunkSize: CHUNK_SIZE };
     await party.playback.set({
@@ -642,7 +668,78 @@ async function addSource(make: () => ByteSource | Promise<ByteSource>): Promise<
   }
 }
 
+const restoreTried = new Set<string>();
+
+/** After a reload: reconnect a remembered link on its own, or offer the remembered file. */
+async function restoreSource(m: MovieMeta): Promise<void> {
+  if (restoreTried.has(m.id)) return;
+  restoreTried.add(m.id);
+  const link = recallLink(m.id);
+  if (link) {
+    try {
+      const src = await LinkSource.open(link);
+      const id = await fingerprint(src);
+      if (id === m.id && party.movie.get()?.id === m.id && !localSource) {
+        useLocalSource(src, id);
+        toast('Reconnected to your movie link. This device is sending it again.', 'ok');
+        queueMovie(m);
+        return;
+      }
+      src.dispose();
+    } catch {
+      // Link not reachable right now; maybe a remembered file works.
+    }
+  }
+  const handle = await recallFile(m.id);
+  if (!handle || localSource) return;
+  try {
+    if ((await handle.queryPermission({ mode: 'read' })) === 'granted') {
+      await useHandle(handle, m.id, false);
+      return;
+    }
+  } catch {
+    // fall back to the button
+  }
+  resumeHandle = handle;
+  renderControls();
+  toast('This device has the movie file. Click "Keep sending from this device" so it is not downloaded again.');
+}
+
+async function useHandle(handle: FileHandle, movieId: string, ask: boolean): Promise<void> {
+  if (ask && (await handle.requestPermission({ mode: 'read' })) !== 'granted') {
+    throw new Error('The browser was not allowed to open the file. Pick it again instead.');
+  }
+  let file: File;
+  try {
+    file = await handle.getFile();
+  } catch {
+    resumeHandle = null;
+    renderControls();
+    throw new Error("Couldn't find the movie file anymore (moved or renamed?). Pick it again instead.");
+  }
+  await addSource(
+    () => new FileSource(file),
+    (id) => {
+      if (id === movieId) rememberFile(id, handle);
+    },
+  );
+}
+
+/** Uses the system file dialog where available so the file can be remembered across reloads. */
+function hookFilePicker(input: HTMLInputElement): void {
+  input.closest('label')?.addEventListener('click', (e) => {
+    if (!canRememberFiles() || busy || e.target === input) return;
+    e.preventDefault();
+    pickVideoFile()
+      .then((picked) => {
+        if (picked) addSource(() => new FileSource(picked.file), (id) => rememberFile(id, picked.handle));
+      })
+      .catch((err) => toast(errorText(err), 'error'));
+  });
+}
+
 function useLocalSource(src: ByteSource, id: string): void {
+  resumeHandle = null;
   if (localSource && localSource !== src) localSource.dispose();
   localSource = src;
   localSourceId = id;
@@ -762,7 +859,10 @@ function tick(): void {
   tickCount++;
   syncViewer();
   if (tickCount % 4 === 0) leaderDriftCheck();
-  if (tickCount % 2 === 0) renderMovieBar();
+  if (tickCount % 2 === 0) {
+    renderMovieBar();
+    renderBuffering();
+  }
   if (tickCount % 6 === 0) renderTiles();
 }
 
@@ -806,6 +906,8 @@ function renderControls(): void {
   viewerControls.hidden = control;
   changeMovieBtn.hidden = !host || !m;
   everyoneRow.hidden = !host;
+  $('pip-btn').textContent = pipWindow ? 'Bring back' : 'Pop out';
+  resumeBtn.hidden = !resumeHandle || !m || (!!localSource && localSourceId === m.id);
   everyoneCheck.checked = party.control.get().everyone;
   addCaptionsBtn.hidden = !control || !m;
   const caps = party.captions.get();
@@ -842,7 +944,12 @@ function renderStage(): void {
 
 function renderBuffering(): void {
   const pb = party?.playback.get();
-  bufferingEl.hidden = !(waiting && player.dataset.movie && (pb?.playing || !player.paused));
+  const blank = !!player.dataset.movie && player.readyState < HTMLMediaElement.HAVE_CURRENT_DATA;
+  const stalled = waiting && !!player.dataset.movie && (pb?.playing || !player.paused);
+  bufferingEl.hidden = !(blank || stalled);
+  bufferingEl.textContent = blank
+    ? `Getting this part of the movie${pb ? ` (${formatDuration(pb.pos)})` : ''}…`
+    : 'Getting the next part of the movie…';
 }
 
 function renderMovieBar(): void {
@@ -929,7 +1036,7 @@ function renderTiles(): void {
       t.video.srcObject = stream;
       if (stream) t.video.play().catch(() => undefined);
     }
-    const showVideo = !!stream && stream.getVideoTracks().length > 0 && (profile?.cam ?? true);
+    const showVideo = !!stream && stream.getVideoTracks().length > 0 && (profile?.cam ?? true) && !hiddenCams.has(userId);
     t.video.hidden = !showVideo;
 
     const name = self ? `${myName} (you)` : nameOf(userId);
@@ -1010,6 +1117,21 @@ function renderTiles(): void {
       muted.textContent = 'muted';
       label.append(muted);
     }
+    if (!self) {
+      const hidden = hiddenCams.has(userId);
+      const eye = document.createElement('button');
+      eye.className = 'make-host hide-cam';
+      eye.type = 'button';
+      eye.textContent = hidden ? 'Show video' : 'Hide video';
+      eye.title = hidden ? 'Show their camera again' : 'Hide their camera on your screen only. You still hear them.';
+      eye.addEventListener('click', () => {
+        if (hidden) hiddenCams.delete(userId);
+        else hiddenCams.add(userId);
+        sessionStorage.setItem('wp-hidden-cams', JSON.stringify([...hiddenCams]));
+        renderTiles();
+      });
+      label.append(eye);
+    }
     t.el.append(sub, label);
   });
   renderFloat();
@@ -1023,9 +1145,9 @@ function renderFloat(): void {
   camFloat.hidden = !show;
   if (!show) return;
   const online = party.online();
-  const order = [party.selfId, ...[...online].filter((id) => id !== party.selfId)];
+  const order = [party.selfId, ...[...online].filter((id) => id !== party.selfId && !hiddenCams.has(id))];
   for (const [id, t] of minis) {
-    if (!online.has(id)) {
+    if (!online.has(id) || hiddenCams.has(id)) {
       t.el.remove();
       minis.delete(id);
     }
@@ -1055,7 +1177,7 @@ function renderFloat(): void {
       if (stream) t.video.play().catch(() => undefined);
     }
     const profile = self ? myProfile() : party.profiles.get(userId);
-    const showVideo = !!stream && stream.getVideoTracks().length > 0 && (profile?.cam ?? true);
+    const showVideo = !!stream && stream.getVideoTracks().length > 0 && (profile?.cam ?? true) && !hiddenCams.has(userId);
     t.video.hidden = !showVideo;
     t.initial.hidden = showVideo;
     const name = self ? 'You' : nameOf(userId);
@@ -1119,6 +1241,70 @@ function placeFloat(x: number, y: number): void {
   camFloat.style.left = `${Math.min(Math.max(0, x), maxX) * 100}%`;
   camFloat.style.top = `${Math.min(Math.max(0, y), maxY) * 100}%`;
   camFloat.style.right = 'auto';
+}
+
+// ---------- Pop out (picture-in-picture) ----------
+interface DocumentPip {
+  requestWindow(opts: { width: number; height: number }): Promise<Window>;
+}
+let pipWindow: Window | null = null;
+
+async function togglePip(): Promise<void> {
+  if (pipWindow) {
+    pipWindow.close();
+    return;
+  }
+  const docPip = (window as unknown as { documentPictureInPicture?: DocumentPip }).documentPictureInPicture;
+  if (docPip) {
+    const w = await docPip.requestWindow({ width: 640, height: 380 });
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        const style = w.document.createElement('style');
+        style.textContent = Array.from(sheet.cssRules, (r) => r.cssText).join('\n');
+        w.document.head.append(style);
+      } catch {
+        if (sheet.href) {
+          const link = w.document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = sheet.href;
+          w.document.head.append(link);
+        }
+      }
+    }
+    w.document.title = 'Watch Party';
+    w.document.body.className = 'pip-body';
+    const placeholder = document.createElement('div');
+    placeholder.className = 'pip-placeholder';
+    placeholder.textContent = 'Playing in the pop-out window. Close it to bring the movie back here.';
+    stage.before(placeholder);
+    w.document.body.append(stage);
+    pipWindow = w;
+    resumeMedia();
+    w.addEventListener('pagehide', () => {
+      placeholder.replaceWith(stage);
+      pipWindow = null;
+      resumeMedia();
+      renderControls();
+    });
+    renderControls();
+    return;
+  }
+  if (document.pictureInPictureEnabled && player.dataset.movie) {
+    if (document.pictureInPictureElement) await document.exitPictureInPicture();
+    else await player.requestPictureInPicture();
+    return;
+  }
+  toast('Pop-out is not available in this browser.', 'error');
+}
+
+/** Moving the video area between windows can pause videos; start the camera ones again and re-sync the movie. */
+function resumeMedia(): void {
+  stage.querySelectorAll<HTMLVideoElement>('.cam-float video').forEach((v) => v.play().catch(() => undefined));
+  const pb = party?.playback.get();
+  if (pb?.playing && player.paused && player.dataset.movie) {
+    expectOwn('play', 3000);
+    player.play().catch(() => (ownEvent.play = 0));
+  }
 }
 
 // ---------- Side panel resize ----------
@@ -1255,7 +1441,7 @@ fileInput2.addEventListener('change', () => {
 linkForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const url = linkInput.value;
-  addSource(() => LinkSource.open(url));
+  addSource(() => LinkSource.open(url), (id) => rememberLink(id, url));
 });
 
 chatForm.addEventListener('submit', (e) => {
@@ -1371,6 +1557,18 @@ everyoneCheck.addEventListener('change', () => {
   const c = party.control.get();
   party.control.set({ everyone: everyoneCheck.checked, users: c.users }).catch((e) => toast(errorText(e), 'error'));
 });
+
+$('pip-btn').addEventListener('click', () => {
+  togglePip().catch((err) => toast(`Couldn't open the pop-out: ${errorText(err)}`, 'error'));
+});
+resumeBtn.addEventListener('click', () => {
+  const handle = resumeHandle;
+  const m = party?.movie.get();
+  if (!handle || !m) return;
+  useHandle(handle, m.id, true).catch((err) => toast(errorText(err), 'error'));
+});
+hookFilePicker(fileInput);
+hookFilePicker(fileInput2);
 
 initFloat();
 initSplitter();

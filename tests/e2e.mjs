@@ -172,6 +172,16 @@ try {
   const moved = await friend.$eval('#cam-float', (e) => e.style.left !== '' && e.style.right === 'auto');
   check('camera box can be dragged', moved);
 
+  // Pop out: the video area moves to a small always-on-top window and comes back
+  await friend.click('#pip-btn');
+  const popped = await waitFor(() => friend.evaluate(() => !document.getElementById('stage') && !!document.querySelector('.pip-placeholder')), 5000);
+  const pipNote = popped ? '' : (await toasts(friend)).join(' | ');
+  check('pop-out window opens', !!popped, pipNote);
+  if (popped) {
+    await friend.click('#pip-btn');
+    check('pop-out comes back', !!(await waitFor(() => friend.evaluate(() => !!document.getElementById('stage')), 5000)));
+  }
+
   // Side panel resize
   const sideBefore = await friend.$eval('.side', (e) => e.getBoundingClientRect().width);
   const sp = await (await friend.$('#splitter')).boundingBox();
@@ -194,7 +204,19 @@ try {
   await friend.click('#cc-btn');
   check('friend can turn captions off', await friend.$eval('#player', (v) => v.textTracks[0].mode === 'hidden'));
 
-  // Host gives control to the friend; the friend pauses and plays for everyone
+  // Hide one person's camera on your own screen
+  await friend.click('.tile:not(.self) .hide-cam');
+  const hiddenOk = await waitFor(
+    () => friend.$$eval('#cam-float .mini', (els) => els.length === 1) && friend.$eval('.tile:not(.self) video', (v) => v.hidden),
+    5000,
+  );
+  check('friend can hide one camera', !!hiddenOk);
+  await friend.click('.tile:not(.self) .hide-cam');
+
+  // Everyone can control by default; host can turn that off and give control to one person
+  check('everyone can control by default', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('everyone can control')), 10000)));
+  await host.uncheck('#everyone-check');
+  check('host can limit control', !!(await waitFor(() => friend.$eval('#player', (v) => !v.controls), 10000)));
   await host.click('.tile:not(.self) .make-host:text("Give control")');
   check('friend gets control', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('you can control')), 10000)));
   await friend.$eval('#player', (v) => v.play());

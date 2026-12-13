@@ -73,12 +73,16 @@ export class Party {
   selfId = '';
 
   constructor(readonly roomId: string) {
-    this.room = joinRoom({ appId: APP_ID, password: roomId, turnConfig: turnConfig() }, roomId);
+    this.room = joinRoom(
+      // identity 'local': the same browser keeps the same id after a reload, so a host stays host.
+      { appId: APP_ID, password: roomId, turnConfig: turnConfig(), identity: 'local' },
+      roomId,
+    );
     this.host = this.room.makeState<string | null>('host', null);
     this.movie = this.room.makeState<MovieMeta | null>('movie', null, { maxBytes: 4096 });
     this.playback = this.room.makeState<Playback | null>('playback', null);
     this.profiles = this.room.makeUserState<Profile | null>('profile', null, { maxBytes: 16384 });
-    this.control = this.room.makeState<Control>('control', { everyone: false, users: [] });
+    this.control = this.room.makeState<Control>('control', { everyone: true, users: [] });
     this.captions = this.room.makeState<CaptionsRef | null>('captions', null);
     this.captionText = this.room.makeAction<{ id: string }, string>('caption-text', { kind: 'request' });
     this.chat = this.room.makeAction<ChatMessage>('chat');

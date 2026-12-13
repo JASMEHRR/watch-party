@@ -89,6 +89,7 @@
             <div class="progress" id="progress-wrap"><div class="progress-fill" id="progress-fill"></div></div>
           </div>
           <div class="movie-actions">
+            <button class="btn primary" id="resume-btn" type="button" hidden>Keep sending from this device</button>
             <div class="viewer-controls" id="viewer-controls">
               <button class="btn icon" id="mute-movie-btn" type="button" aria-label="Mute movie">🔊</button>
               <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Movie volume" />
@@ -100,6 +101,7 @@
               <input type="file" id="captions-input" accept=".srt,.vtt" hidden />
             </label>
             <button class="btn" id="cams-btn" type="button">Cameras on video</button>
+            <button class="btn" id="pip-btn" type="button" title="Keep the movie and cameras in a small window on top of other apps">Pop out</button>
             <button class="btn" id="fullscreen-btn" type="button">Full screen</button>
             <label class="btn" id="add-device-btn" hidden>
               Send from this device too

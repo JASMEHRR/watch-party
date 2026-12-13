@@ -68,17 +68,18 @@ export async function deleteSavedMovies(): Promise<void> {
 }
 
 /**
- * Run when the site opens. A movie saved for this same room in the last
- * 6 hours is kept (rejoining after a crash); anything else is deleted.
+ * Run when the site opens. The latest movie is kept for 6 hours after it was
+ * last used, in any room (a new room playing the same movie picks it back up,
+ * because movies are recognised by their content). Older ones are deleted.
  */
-export async function cleanupSavedMovies(currentRoom: string | null): Promise<void> {
+export async function cleanupSavedMovies(): Promise<void> {
   let saved: SavedInfo | null = null;
   try {
     saved = JSON.parse(localStorage.getItem(SAVED_KEY) ?? 'null') as SavedInfo | null;
   } catch {
     saved = null;
   }
-  if (saved && saved.room === currentRoom && Date.now() - saved.t < KEEP_FOR_MS) return;
+  if (saved && Date.now() - saved.t < KEEP_FOR_MS) return;
   await deleteSavedMovies();
 }
 
@@ -222,6 +223,8 @@ export interface Holder {
 export type FetchPiece = (peerId: string, index: number) => Promise<ArrayBuffer>;
 
 const MAX_TOTAL = 8;
+/** Background read-ahead never takes every slot, so the part on screen can always jump the queue. */
+const MAX_BACKGROUND = 4;
 const MAX_PER_PEER = 4;
 const RETRY_AFTER_MS = 4000;
 
@@ -283,10 +286,18 @@ export class Downloader {
       const next = this.pickNext(scanned);
       if (next === null) return;
       scanned = next.scanned + 1;
+      const isUrgent = this.urgent.includes(next.index);
+      if (!isUrgent && this.backgroundInflight() >= MAX_BACKGROUND) continue;
       const peer = this.pickPeer(next.index);
       if (!peer) continue;
       this.start(next.index, peer);
     }
+  }
+
+  private backgroundInflight(): number {
+    let n = 0;
+    for (const i of this.inflight.keys()) if (!this.urgent.includes(i)) n++;
+    return n;
   }
 
   private candidates(): number[] {
