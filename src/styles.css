@@ -451,6 +451,12 @@ body.pip-body .stage {
   object-fit: contain;
   background: #000;
 }
+/* Keeps Chrome from drawing the movie on a separate hardware video layer. On some
+   Windows PCs that layer goes black (except under the camera box) when the box
+   on top is moved or resized. 0.999 opacity looks identical and avoids it. */
+#player {
+  opacity: 0.999;
+}
 .stage:fullscreen {
   border-radius: 0;
 }
