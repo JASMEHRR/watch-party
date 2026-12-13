@@ -25,7 +25,7 @@ try {
   await host.evaluate((d) => localStorage.setItem('wp-debug-piece-delay', d), delay);
   await host.fill('#name-input', 'Host');
   await host.click('#lobby-btn');
-  await host.waitForFunction(() => document.querySelector('#status').textContent.includes('you are the host'));
+  await host.waitForFunction(() => document.querySelector('#status').textContent.includes('you are the captain'));
   await host.setInputFiles('#file-input', videoPath);
   await host.waitForFunction(() => document.querySelector('#player').readyState >= 2);
   await host.$eval('#player', (v) => (v.currentTime = 180));

@@ -9,6 +9,10 @@ export interface MovieMeta {
   size: number;
   mime: string;
   chunkSize: number;
+  /** file: sent peer to peer (default). web: everyone streams the link directly. youtube: embedded player. */
+  kind?: 'file' | 'web' | 'youtube';
+  url?: string;
+  ytId?: string;
 }
 
 export interface ByteSource {

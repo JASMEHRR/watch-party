@@ -3,18 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0c0d10" />
-    <title>Watch Party</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23f2b544'/><path d='M12 9l12 7-12 7z' fill='%230c0d10'/></svg>" />
+    <meta name="theme-color" content="#081320" />
+    <meta name="description" content="OnePieceIt: free watch parties. The movie sails to every browser in pieces, so nobody buffers. Chat, cameras and synced play." />
+    <title>OnePieceIt</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%23d8432f'/><path d='M8 11h5a3 3 0 0 1 6 0h5v5a3 3 0 0 1 0 6v4H8z' fill='%23f5c247'/></svg>" />
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
     <main id="lobby" class="lobby" hidden>
       <div class="lobby-card">
-        <div class="brand"><span class="logo" aria-hidden="true"></span>Watch Party</div>
-        <h1 id="lobby-title">Watch together, from anywhere</h1>
+        <div class="brand"><span class="logo" aria-hidden="true"></span><span class="wordmark">One<b>Piece</b>It</span></div>
+        <h1 id="lobby-title">Gather the crew. Watch together.</h1>
         <p class="lead" id="lobby-lead">
-          One person adds a movie. Everyone gets the same picture, the host controls play and pause, and you can see and talk to each other.
+          One person brings the movie. Everyone sees the same moment, the captain calls play and pause, and you can see and talk to each other.
         </p>
         <form id="lobby-form" class="lobby-form">
           <label class="field">
@@ -25,17 +26,47 @@
             <label class="check"><input type="checkbox" id="cam-check" checked /> Camera on</label>
             <label class="check"><input type="checkbox" id="mic-check" checked /> Mic on</label>
           </div>
-          <button class="btn primary big" id="lobby-btn" type="submit">Create a room</button>
+          <button class="btn primary big" id="lobby-btn" type="submit">Set sail: create a room</button>
         </form>
+        <a class="btn primary big" id="new-room-link" href="./" hidden>Start a new room</a>
         <p class="fine">Free and private: the movie, video and chat go straight between your browsers. Nothing is uploaded to a server.</p>
+        <details class="pun">
+          <summary>Why “OnePieceIt”?</summary>
+          <p>
+            The movie never travels in one go. It sails to every browser in 1 MB pieces, and each one pieces it back together into a single film,
+            so nobody buffers. Many pieces, one movie: One Piece it.
+          </p>
+          <p>And yes, we get the pun. It tips its straw hat to a certain pirate crew. The real treasure is the movie night.</p>
+        </details>
       </div>
+      <div class="sea" aria-hidden="true"></div>
     </main>
 
-    <div id="app" class="app" hidden>
+    <div id="app" class="app" data-layout="big" hidden>
       <header class="topbar">
-        <div class="brand"><span class="logo" aria-hidden="true"></span><span class="brand-text">Watch Party</span></div>
+        <div class="brand"><span class="logo" aria-hidden="true"></span><span class="brand-text wordmark">One<b>Piece</b>It</span></div>
         <div class="status" id="status">Connecting…</div>
         <div class="top-actions">
+          <div class="me-controls">
+            <button class="btn icon" id="mic-btn" type="button" aria-label="Mic">🎙️</button>
+            <button class="btn icon" id="cam-btn" type="button" aria-label="Camera">📷</button>
+          </div>
+          <select class="btn select" id="layout-select" aria-label="Layout" title="Layout">
+            <option value="big">Big screen</option>
+            <option value="classic">Movie and side panel</option>
+            <option value="row">Cameras below</option>
+            <option value="split">Side by side</option>
+          </select>
+          <button class="btn" id="crew-btn" type="button">Crew <span class="count" id="people-count"></span></button>
+          <details class="settings" id="settings">
+            <summary class="btn">Settings</summary>
+            <div class="settings-menu">
+              <label class="check"><input type="checkbox" id="duck-check" checked /> Lower the movie when someone talks</label>
+              <label class="check"><input type="checkbox" id="autodelete-check" checked /> Delete the movie from this device when it ends</label>
+              <button class="btn" id="delete-now-btn" type="button" disabled>Delete the movie from this device now</button>
+              <p class="hint">Leaving the room also deletes it. Anything left behind is cleared 6 hours later.</p>
+            </div>
+          </details>
           <button class="btn" id="invite-btn" type="button">Copy invite link</button>
           <button class="btn ghost" id="leave-btn" type="button">Leave</button>
         </div>
@@ -44,6 +75,7 @@
       <section class="stage-col">
         <div class="stage" id="stage">
           <video id="player" playsinline preload="auto" controlslist="nofullscreen"></video>
+          <div class="yt-host" id="yt-host" hidden></div>
 
           <div class="cam-float" id="cam-float" hidden>
             <div class="cam-float-bar" id="cam-float-bar" title="Drag to move. Drag the bottom-right corner to resize.">
@@ -52,6 +84,13 @@
               <button class="cam-float-x" id="cam-float-close" type="button" aria-label="Hide cameras on the video">×</button>
             </div>
             <div class="cam-float-tiles" id="cam-float-tiles"></div>
+          </div>
+
+          <div class="chat-overlay" id="chat-overlay">
+            <ol class="mini-msgs" id="mini-msgs" aria-live="polite"></ol>
+            <form class="mini-chat-form" id="mini-chat-form">
+              <input id="mini-chat-input" maxlength="500" autocomplete="off" placeholder="Message the crew (Enter)" aria-label="Chat message" />
+            </form>
           </div>
 
           <div class="stage-overlay" id="empty" hidden>
@@ -66,14 +105,22 @@
                 </label>
                 <form class="option link-option" id="link-form">
                   <span class="option-title">Paste a link</span>
-                  <span class="option-sub">A local link (localhost, 127.0.0.1 or 192.168...) or an https:// video link.</span>
+                  <span class="option-sub">A YouTube link, a video link from the web, or a local one (localhost, 192.168...).</span>
                   <div class="link-row">
-                    <input id="link-input" type="url" inputmode="url" placeholder="http://localhost:8080/movie.mp4" required />
+                    <input id="link-input" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=..." required />
                     <button class="btn primary" type="submit">Use link</button>
                   </div>
                 </form>
               </div>
-              <p class="waiting" id="waiting-note" hidden>Waiting for the host to add a movie.</p>
+              <p class="waiting" id="waiting-note" hidden>Waiting for the captain to add a movie.</p>
+            </div>
+          </div>
+
+          <div class="stage-overlay" id="deleted-note" hidden>
+            <div class="empty-card">
+              <h2>Deleted from this device</h2>
+              <p>The crew can keep watching. Press Watch again to download it and rejoin where everyone is.</p>
+              <button class="btn primary big" id="watch-again-btn" type="button">Watch again</button>
             </div>
           </div>
 
@@ -124,18 +171,14 @@
       <aside class="side">
         <section class="panel people-panel">
           <div class="panel-head">
-            <h3>People <span class="count" id="people-count"></span></h3>
-            <div class="me-controls">
-              <button class="btn icon" id="mic-btn" type="button" aria-label="Mic">🎙️</button>
-              <button class="btn icon" id="cam-btn" type="button" aria-label="Camera">📷</button>
-            </div>
+            <h3>Crew</h3>
           </div>
           <label class="check control-row" id="everyone-row" hidden>
             <input type="checkbox" id="everyone-check" /> Everyone can play, pause and seek
           </label>
           <div class="host-banner" id="host-banner" hidden>
-            <span>The host left.</span>
-            <button class="btn primary" id="claim-btn" type="button">Become host</button>
+            <span>The captain left.</span>
+            <button class="btn primary" id="claim-btn" type="button">Become captain</button>
           </div>
           <div class="tiles" id="tiles"></div>
           <p class="hint" id="media-note" hidden></p>

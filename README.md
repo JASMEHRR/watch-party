@@ -1,4 +1,4 @@
-# Watch Party
+# OnePieceIt (free watch party)
 
 Free browser watch party. The host adds a movie (a file or a link), everyone gets it sent ahead peer to peer so nobody buffers, the host controls play, pause and seek, and there is a video call and chat. No server, no upload, no account.
 
@@ -25,3 +25,10 @@ npm run build
 npm run preview          # then, in another terminal:
 node tests/e2e.mjs http://localhost:4173/ path/to/test.mp4 file   # or: link
 ```
+
+## OnePieceIt features
+- Pick a file, paste a local link (sent ahead peer to peer), or paste a YouTube or web video link (everyone streams it directly, in sync).
+- Layouts: Big screen (default, small fading chat on the movie), Movie and side panel, Cameras below, Side by side.
+- Captain tools on each crew tile: Give control, Make captain, Mute, Remove.
+- Settings: lower the movie while someone talks; delete the movie from this device when it ends.
+- Tests: `node tests/e2e.mjs <site> <video> file`, `node tests/features.mjs <site> <video>`, `node tests/resume.mjs <site> <video>`.

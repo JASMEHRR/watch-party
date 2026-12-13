@@ -13,3 +13,11 @@
 - Relay (TURN) is optional: set the VITE_TURN_CREDENTIALS_URL GitHub secret (Metered Open Relay credentials URL). Without it, pairs whose Wi-Fi blocks direct links cannot see each other's camera or chat. Undo: delete the secret.
 - Identity is persisted per browser ('local'), so a reloading host stays host. Two tabs of one browser count as the same person.
 - Saved movies are kept 6 hours after last use in any room, then deleted on the next visit; Leave deletes immediately.
+- Renamed to OnePieceIt (pirate theme: night sea, straw gold, sash red; host is "captain"). Original art only (a puzzle-piece logo), no anime characters or logos.
+- Public https links and YouTube play straight from the web for everyone (in sync), not peer to peer: no load on the captain's upload. Local links (localhost, LAN) are still sent ahead peer to peer. Undo: route everything through LinkSource in addLink().
+- YouTube uses the official IFrame API behind a MediaLike wrapper (src/youtube.ts). YouTube only has fixed speeds, so drift is fixed by seeking, not by small speed changes.
+- Removing someone is a shared "removed" list; their browser leaves by itself and is refused on rejoin (same browser identity). It relies on honest clients; fine for friends, not a security boundary.
+- Captain mute sends a request; the person's own browser turns the mic off and they can turn it back on (like Google Meet).
+- Movie volume drops to 30% while someone else talks (Web Audio level meter, 0.7 s hold). Toggle in Settings.
+- Default layout is Big screen with the small fading chat on the movie. Other layouts: Movie and side panel, Cameras below, Side by side.
+- Delete when the movie ends is on by default (per device). Watch again re-downloads.

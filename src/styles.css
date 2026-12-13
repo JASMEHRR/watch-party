@@ -1,12 +1,14 @@
 :root {
-  --bg: #0c0d10;
-  --surface: #15171c;
-  --surface-2: #1d2027;
-  --line: #2a2e37;
-  --text: #eceef2;
-  --muted: #9aa1ad;
-  --accent: #f2b544;
-  --accent-ink: #1a1305;
+  /* OnePieceIt: night sea, straw gold, sash red */
+  --bg: #081320;
+  --surface: #0e1d2e;
+  --surface-2: #15283c;
+  --line: #233a52;
+  --text: #eef2f6;
+  --muted: #95a8bb;
+  --accent: #f5c247;
+  --accent-ink: #1d1404;
+  --red: #d8432f;
   --danger: #ff6b6b;
   --ok: #5fd39a;
   --radius: 14px;
@@ -59,8 +61,8 @@ input {
   transition: background 0.15s, border-color 0.15s;
 }
 .btn:hover {
-  background: #262a33;
-  border-color: #3a3f4b;
+  background: #1c3349;
+  border-color: #345272;
 }
 .btn:focus-visible,
 input:focus-visible {
@@ -73,7 +75,7 @@ input:focus-visible {
   border-color: var(--accent);
 }
 .btn.primary:hover {
-  background: #ffc65e;
+  background: #ffd168;
 }
 .btn.ghost {
   background: transparent;
@@ -123,23 +125,23 @@ input[name='name'] {
   font-size: 17px;
   letter-spacing: 0.01em;
 }
+/* A gold puzzle piece on a sash-red badge: many pieces, one movie. */
 .logo {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: var(--accent);
-  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--red)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M8 11h5a3 3 0 0 1 6 0h5v5a3 3 0 0 1 0 6v4H8z' fill='%23f5c247'/%3E%3C/svg%3E")
+    center / 100% no-repeat;
   flex: none;
 }
-.logo::after {
-  content: '';
-  position: absolute;
-  left: 10px;
-  top: 7px;
-  width: 9px;
-  height: 12px;
-  background: var(--bg);
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
+.wordmark {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.wordmark b {
+  color: var(--accent);
+  font-weight: 800;
 }
 
 /* Lobby */
@@ -147,10 +149,50 @@ input[name='name'] {
   min-height: 100%;
   display: grid;
   place-items: center;
-  padding: 24px 16px;
+  padding: 24px 16px 120px;
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(120% 80% at 50% 0%, #12304d 0%, var(--bg) 60%);
 }
 .lobby-card {
   width: min(480px, 100%);
+  position: relative;
+  z-index: 1;
+}
+.lobby .brand {
+  font-size: 20px;
+}
+/* Rolling waves along the bottom of the lobby */
+.sea {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 110px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 20'%3E%3Cpath d='M0 10 Q15 0 30 10 T60 10 T90 10 T120 10 V20 H0z' fill='%230f2740'/%3E%3C/svg%3E")
+      0 0 / 240px 40px repeat-x,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 20'%3E%3Cpath d='M0 10 Q15 0 30 10 T60 10 T90 10 T120 10 V20 H0z' fill='%23143452'/%3E%3C/svg%3E")
+      60px 30px / 200px 34px repeat-x;
+  background-color: transparent;
+  border-bottom: 50px solid #143452;
+}
+.pun {
+  margin-top: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: rgba(14, 29, 46, 0.7);
+  font-size: 14px;
+  color: var(--muted);
+}
+.pun summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+}
+.pun p {
+  margin: 10px 0 0;
 }
 .lobby h1 {
   font-size: clamp(30px, 6vw, 42px);
@@ -640,6 +682,7 @@ label.option:hover {
   border-radius: 10px;
   background: #2b2414;
   border: 1px solid #5a4818;
+  flex-wrap: wrap;
   font-size: 15px;
 }
 .tiles {
@@ -869,5 +912,270 @@ label.option:hover {
 @media (prefers-reduced-motion: reduce) {
   .btn {
     transition: none;
+  }
+}
+
+/* ---------- OnePieceIt additions ---------- */
+.yt-host {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}
+.yt-host .yt-box,
+.yt-host iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+.tile .make-host.danger:hover {
+  background: var(--red);
+  color: #fff;
+}
+.tile .tile-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Someone talking gets a gold ring */
+.tile.speaking,
+.cam-float-tiles .mini.speaking {
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+
+/* Settings menu */
+.settings {
+  position: relative;
+}
+.settings > summary {
+  list-style: none;
+}
+.settings > summary::-webkit-details-marker {
+  display: none;
+}
+.settings[open] > summary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.settings-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 320px;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  z-index: 30;
+}
+.settings-menu .check {
+  font-size: 15px;
+  align-items: flex-start;
+}
+.settings-menu .check input {
+  margin-top: 2px;
+  flex: none;
+}
+.settings-menu .btn {
+  white-space: normal;
+  text-align: center;
+}
+.settings-menu .hint {
+  margin: 0;
+  font-size: 13px;
+}
+.top-actions {
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Small chat on the movie: only new messages, each fades out */
+.chat-overlay {
+  position: absolute;
+  left: 12px;
+  bottom: 64px;
+  width: min(340px, 46%);
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 4;
+  pointer-events: none;
+}
+.mini-msgs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mini-msgs li {
+  align-self: flex-start;
+  max-width: 100%;
+  background: rgba(8, 19, 32, 0.78);
+  border-radius: 10px;
+  padding: 4px 10px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  animation: mini-fade 9s forwards;
+}
+.mini-msgs .who {
+  font-weight: 700;
+  margin-right: 6px;
+}
+.mini-msgs .me .who {
+  color: var(--accent);
+}
+.mini-msgs .system {
+  color: var(--muted);
+  font-size: 13px;
+}
+@keyframes mini-fade {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.mini-chat-form {
+  pointer-events: auto;
+}
+.mini-chat-form input {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 14px;
+  border-radius: 999px;
+  background: rgba(8, 19, 32, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+.mini-chat-form input:hover,
+.mini-chat-form input:focus {
+  opacity: 1;
+  background: rgba(8, 19, 32, 0.85);
+}
+.app:not([data-layout='classic']) .chat-overlay,
+.stage:fullscreen .chat-overlay,
+body.pip-body .chat-overlay {
+  display: flex;
+}
+.stage:has(#empty:not([hidden])) .chat-overlay {
+  bottom: 12px;
+}
+
+/* ---------- Layouts (picked in the top bar) ---------- */
+#crew-btn {
+  display: none;
+}
+.app[data-layout='big'] #crew-btn {
+  display: inline-flex;
+}
+.app:not([data-layout='classic']) .splitter {
+  display: none;
+}
+
+/* Big screen: the movie takes the whole width; the crew panel slides in on demand */
+.app[data-layout='big'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'top' 'stage';
+}
+.app[data-layout='big'] .side {
+  display: none;
+}
+.app[data-layout='big'].crew-open .side {
+  display: flex;
+  position: fixed;
+  top: 64px;
+  right: 12px;
+  bottom: 12px;
+  width: min(380px, calc(100% - 24px));
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  z-index: 25;
+}
+
+/* Cameras below: movie on top, a strip of crew cameras underneath */
+.app[data-layout='row'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'top' 'stage' 'side';
+}
+.app[data-layout='row'] .side {
+  border-left: 0;
+  border-top: 1px solid var(--line);
+}
+.app[data-layout='row'] .chat-panel,
+.app[data-layout='split'] .chat-panel {
+  display: none;
+}
+.app[data-layout='row'] .people-panel {
+  max-height: none;
+  border-bottom: 0;
+  padding-top: 10px;
+  padding-bottom: 12px;
+}
+.app[data-layout='row'] .people-panel .panel-head {
+  display: none;
+}
+.app[data-layout='row'] .tiles {
+  display: flex;
+  overflow-x: auto;
+  gap: 10px;
+}
+.app[data-layout='row'] .tile {
+  flex: 0 0 auto;
+  height: 160px;
+  width: auto;
+  aspect-ratio: 4 / 3;
+}
+
+/* Side by side: movie and big crew cameras share the screen */
+.app[data-layout='split'] {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-areas: 'top top' 'stage side';
+}
+.app[data-layout='split'] .people-panel {
+  max-height: none;
+  flex: 1;
+  border-bottom: 0;
+}
+.app[data-layout='split'] .tiles {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+/* Where the crew is already on screen, the floating camera box only shows in full screen */
+.app[data-layout='row'] .stage:not(:fullscreen) .cam-float,
+.app[data-layout='split'] .stage:not(:fullscreen) .cam-float {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .app[data-layout] {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+    grid-template-areas: 'top' 'stage' 'side';
+  }
+  .app[data-layout='big'] .side {
+    display: none;
+  }
+  .app[data-layout='big'].crew-open .side {
+    top: 110px;
+  }
+  .chat-overlay {
+    width: min(320px, 70%);
+    bottom: 52px;
+  }
+  .settings-menu {
+    right: -60px;
+    width: min(320px, calc(100vw - 24px));
   }
 }

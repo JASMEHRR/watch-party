@@ -93,6 +93,10 @@ export class Party {
   readonly chat: MessageAction<ChatMessage>;
   readonly piece: RequestAction<PieceRequest, ArrayBuffer>;
   readonly clock: RequestAction<null, number>;
+  /** userIds the captain removed; they leave on their own and cannot rejoin this room. */
+  readonly removed: SharedState<string[]>;
+  /** Captain-only commands such as muting someone's mic. */
+  readonly hostCmd: MessageAction<{ type: 'mute' }>;
   selfId = '';
 
   constructor(readonly roomId: string, turn?: TurnServerConfig[]) {
@@ -112,6 +116,8 @@ export class Party {
     this.piece = this.room.makeAction<PieceRequest, ArrayBuffer>('piece', { kind: 'request' });
     this.clock = this.room.makeAction<null, number>('clock', { kind: 'request' });
     this.clock.onRequest(() => Date.now());
+    this.removed = this.room.makeState<string[]>('removed', [], { maxBytes: 8192 });
+    this.hostCmd = this.room.makeAction<{ type: 'mute' }>('host-cmd');
   }
 
   async start(): Promise<void> {
@@ -122,7 +128,8 @@ export class Party {
 
   /** userIds currently connected, including this device. */
   online(): Set<string> {
-    const ids = new Set(Object.keys(this.room.getUsers()));
+    const removed = new Set(this.removed.get());
+    const ids = new Set(Object.keys(this.room.getUsers()).filter((id) => !removed.has(id)));
     if (this.selfId) ids.add(this.selfId);
     return ids;
   }

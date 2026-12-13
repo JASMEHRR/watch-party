@@ -77,6 +77,7 @@ const browser = await chromium.launch({
 
 async function newPerson(label) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
+  await ctx.addInitScript(() => { if (!localStorage.getItem('wp-layout')) localStorage.setItem('wp-layout', 'classic'); });
   const page = await ctx.newPage();
   // Note: on an https site, Chrome asks before it reads a localhost link.
   // Headless Chrome cannot click Allow, so run link mode against a localhost site.
@@ -98,16 +99,16 @@ try {
   await host.waitForSelector('#app:not([hidden])');
   const roomUrl = host.url();
   check('room link created', /#room=[a-z0-9]{8,}/.test(roomUrl), roomUrl);
-  check('creator becomes host', !!(await waitFor(() => host.$eval('#status', (e) => e.textContent.includes('you are the host')))));
+  check('creator becomes host', !!(await waitFor(() => host.$eval('#status', (e) => e.textContent.includes('you are the captain')))));
 
   // Friend joins
   const friend = await newPerson('friend');
   await friend.goto(roomUrl);
   await friend.fill('#name-input', 'Friend');
   await friend.click('#lobby-btn');
-  const connected = await waitFor(() => host.$eval('#status', (e) => e.textContent.startsWith('2 people')), 45000);
+  const connected = await waitFor(() => host.$eval('#status', (e) => e.textContent.startsWith('2 aboard')), 45000);
   check('friend connects to host', !!connected);
-  check('friend sees host', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('host: Host')), 20000)));
+  check('friend sees host', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('captain: Host')), 20000)));
 
   // Host adds the movie
   if (usesLink) {
@@ -253,13 +254,13 @@ try {
   await third.goto(roomUrl);
   await third.fill('#name-input', 'Third');
   await third.click('#lobby-btn');
-  await waitFor(() => third.$eval('#status', (e) => e.textContent.startsWith('3 people')), 45000);
+  await waitFor(() => third.$eval('#status', (e) => e.textContent.startsWith('3 aboard')), 45000);
   await host.close();
   const thirdReady = await waitFor(() => third.$eval('#movie-sub', (e) => e.textContent.includes('Saved on this device')), 60000);
   check('third gets the movie from the friend after host leaves', !!thirdReady, await third.$eval('#movie-sub', (e) => e.textContent));
   check('host-left banner shows', !!(await waitFor(() => third.$eval('#host-banner', (e) => !e.hidden), 15000)));
   await third.click('#claim-btn');
-  check('someone else can become host', !!(await waitFor(() => third.$eval('#status', (e) => e.textContent.includes('you are the host')), 10000)));
+  check('someone else can become host', !!(await waitFor(() => third.$eval('#status', (e) => e.textContent.includes('you are the captain')), 10000)));
 
   // Switching devices: a new device adds the same file and starts sending it
   const laptop = await newPerson('laptop');

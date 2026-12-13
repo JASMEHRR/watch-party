@@ -9,8 +9,11 @@ import { Readable } from 'node:stream';
 const PORT = 8787;
 const ALLOWED_ORIGINS = new Set([
   'https://jasmehrr.github.io',
+  'https://onepieceit.vercel.app',
   'http://localhost:4173',
   'http://localhost:5173',
+  // Extra sites, comma separated, e.g. HELPER_ORIGINS=https://my-copy.vercel.app
+  ...(process.env.HELPER_ORIGINS ?? '').split(',').map((o) => o.trim()).filter((o) => /^https:\/\/[a-z0-9.-]+$/i.test(o)),
 ]);
 const PASS_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag'];
 

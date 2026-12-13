@@ -77,7 +77,7 @@ try {
   await friend.goto(roomUrl);
   await friend.fill('#name-input', 'Friend');
   await friend.click('#lobby-btn');
-  await waitFor(() => host.$eval('#status', (e) => e.textContent.startsWith('2 people')), 45000);
+  await waitFor(() => host.$eval('#status', (e) => e.textContent.startsWith('2 aboard')), 45000);
   if (process.env.LINK_URL) {
     await host.fill('#link-input', process.env.LINK_URL);
     await host.click('#link-form button[type=submit]');
@@ -111,7 +111,7 @@ try {
     await host.click('#lobby-btn');
     const back = await waitFor(() => sub(host).then((t) => (t.includes('Playing from this device') ? t : null)), 30000);
     check('host reload reconnects the link', !!back, await sub(host));
-    check('host is still host after reload', !!(await waitFor(() => host.$eval('#status', (e) => e.textContent.includes('you are the host')), 15000)));
+    check('host is still host after reload', !!(await waitFor(() => host.$eval('#status', (e) => e.textContent.includes('you are the captain')), 15000)));
     check('friend did not see the host leave', !(await friend.$eval('#host-banner', (e) => !e.hidden)));
   }
   const storage = await friend.evaluate(() => ({ saved: localStorage.getItem('wp-saved'), bits: Object.keys(localStorage).filter((k) => k.startsWith('wp-bits-')).length }));

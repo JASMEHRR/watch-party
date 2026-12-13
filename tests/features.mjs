@@ -1,0 +1,177 @@
+// Checks the OnePieceIt features: layouts, small chat, voice ducking, captain mute and remove,
+// web and YouTube links, and deleting the movie when it ends.
+// Usage: node tests/features.mjs <siteUrl> <videoPath>
+import { chromium } from 'playwright-core';
+
+const [siteUrl = 'http://localhost:4173/', videoPath] = process.argv.slice(2);
+if (!videoPath) {
+  console.error('Usage: node tests/features.mjs <siteUrl> <videoPath>');
+  process.exit(2);
+}
+const WEB_VIDEO = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4';
+const YT_LINK = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(fn, ms = 20000, every = 250) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try {
+      const v = await fn();
+      if (v) return v;
+    } catch {
+      // keep trying
+    }
+    await sleep(every);
+  }
+  return null;
+}
+let passed = 0;
+let failed = 0;
+function check(name, ok, note = '') {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${note ? `  (${note})` : ''}`);
+}
+
+const browser = await chromium.launch({
+  executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  headless: true,
+  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
+});
+async function person(label) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log(`[${label} pageerror] ${e.message}`));
+  return page;
+}
+async function join(page, name, url) {
+  await page.goto(url);
+  await page.fill('#name-input', name);
+  await page.click('#lobby-btn');
+  await page.waitForSelector('#app:not([hidden])');
+}
+
+try {
+  const host = await person('host');
+  await join(host, 'Host', siteUrl);
+  await waitFor(() => host.$eval('#status', (e) => e.textContent.includes('you are the captain')));
+  const roomUrl = host.url();
+  check('default layout is Big screen', (await host.$eval('#app', (a) => a.dataset.layout)) === 'big');
+  check('brand is OnePieceIt', (await host.title()) === 'OnePieceIt');
+
+  const friend = await person('friend');
+  await join(friend, 'Friend', roomUrl);
+  await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('captain: Host')), 25000);
+
+  // Small chat on the movie: only new texts, fading away
+  await friend.keyboard.press('Enter');
+  check('Enter opens the small chat', await friend.evaluate(() => document.activeElement?.id === 'mini-chat-input'));
+  await friend.keyboard.type('ahoy from friend');
+  await friend.keyboard.press('Enter');
+  const shown = await waitFor(() => host.$eval('#mini-msgs', (e) => e.textContent.includes('ahoy from friend')), 10000);
+  check('small chat shows new messages on the movie', !!shown);
+  const gone = await waitFor(() => host.$eval('#mini-msgs', (e) => !e.textContent.includes('ahoy from friend')), 15000);
+  check('small chat messages fade away', !!gone);
+
+  // Layouts
+  for (const layout of ['classic', 'row', 'split', 'big']) {
+    await host.selectOption('#layout-select', layout);
+    await sleep(200);
+    await host.screenshot({ path: `E:/imp/scratch/watch-party/layout-${layout}.png` });
+  }
+  check('layouts switch', (await host.$eval('#app', (a) => a.dataset.layout)) === 'big');
+  await host.click('#crew-btn');
+  check('Crew button opens the crew panel', await host.$eval('.side', (s) => getComputedStyle(s).display !== 'none'));
+  await host.click('#crew-btn');
+
+  // Web link: everyone streams it straight from the web
+  await host.fill('#link-input', WEB_VIDEO);
+  await host.click('#link-form button[type=submit]');
+  const webOk = await waitFor(() => friend.$eval('#player', (v) => v.src === 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4' && v.readyState >= 2), 30000);
+  check('web link plays for the friend straight from the web', !!webOk, (await host.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | '))));
+  if (webOk) {
+    await host.$eval('#player', (v) => v.play());
+    const synced = await waitFor(() => friend.$eval('#player', (v) => !v.paused), 10000);
+    check('web link plays in sync', !!synced);
+    await host.$eval('#player', (v) => v.pause());
+  }
+
+  // Voice ducking: the fake mic beeps, so the host's movie volume should dip at times
+  const dipped = await waitFor(() => host.$eval('#player', (v) => v.volume < 0.8), 15000, 100);
+  check('movie gets quieter when someone talks', !!dipped, dipped ? '' : await host.evaluate(() => [...document.querySelectorAll('.tile')].map((t) => t.className).join(',') + ' vol ' + document.getElementById('player').volume + ' duck ' + document.getElementById('duck-check').checked + ' ' + JSON.stringify(window.opiVoices?.())));
+  await host.evaluate(() => {
+    const c = document.getElementById('duck-check');
+    c.checked = false;
+    c.dispatchEvent(new Event('change'));
+  });
+  await sleep(5000);
+  let steady = true;
+  for (let i = 0; i < 20; i++) {
+    if ((await host.$eval('#player', (v) => v.volume)) < 0.99) steady = false;
+    await sleep(100);
+  }
+  check('turning it off keeps the movie volume steady', steady);
+
+  await host.click('#crew-btn');
+  // Captain mutes the friend
+  await host.waitForSelector('.tile:not(.self) .make-host:text("Mute")', { timeout: 10000 });
+  await host.click('.tile:not(.self) .make-host:text("Mute")');
+  const muted = await waitFor(() => friend.$eval('#mic-btn', (b) => b.classList.contains('off')), 10000);
+  check('captain can mute someone', !!muted);
+  await host.click('#crew-btn');
+
+  // YouTube link (needs YouTube to load in headless Chrome)
+  host.once('dialog', (d) => d.accept());
+  await host.evaluate(() => document.getElementById('change-movie-btn').click()).catch(() => undefined);
+  await waitFor(() => host.$eval('#empty', (e) => !e.hidden), 10000);
+  await host.fill('#link-input', YT_LINK);
+  await host.click('#link-form button[type=submit]');
+  const ytOk = await waitFor(() => friend.$eval('#yt-host', (e) => !e.hidden && !!e.querySelector('iframe')), 30000);
+  check('YouTube link loads for the friend', !!ytOk, await friend.$eval('#movie-name', (e) => e.textContent));
+
+  // Delete after the movie ends: back to a file, friend downloads it, play to the end
+  host.once('dialog', (d) => d.accept());
+  await host.evaluate(() => document.getElementById('change-movie-btn').click());
+  await waitFor(() => host.$eval('#empty', (e) => !e.hidden), 10000);
+  await host.setInputFiles('#file-input', videoPath);
+  await waitFor(() => friend.$eval('#movie-sub', (e) => e.textContent.includes('Saved on this device')), 60000);
+  await host.$eval('#player', async (v) => {
+    v.currentTime = v.duration - 2;
+    await v.play();
+  });
+  const deleted = await waitFor(() => friend.$eval('#deleted-note', (e) => !e.hidden), 20000);
+  const files = await friend.evaluate(async () => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('movies', { create: true });
+    let n = 0;
+    for await (const _ of dir.keys()) n++;
+    return n;
+  });
+  check('movie is deleted from the device when it ends', !!deleted && files === 0, `${files} files left`);
+  await friend.click('#watch-again-btn');
+  check('Watch again brings it back', !!(await waitFor(() => friend.$eval('#deleted-note', (e) => e.hidden), 10000)));
+
+  // Captain removes someone; they cannot rejoin with the link
+  await host.click('#crew-btn');
+  const third = await person('third');
+  await join(third, 'Third', roomUrl);
+  await waitFor(() => host.$$eval('.tile', (t) => t.length === 3), 25000);
+  host.once('dialog', (d) => d.accept());
+  const thirdTile = host.locator('.tile', { hasText: 'Third' });
+  await thirdTile.locator('.make-host:text("Remove")').click();
+  const out = await waitFor(() => third.$eval('#lobby-title', (e) => e.textContent.includes('removed you')), 15000);
+  check('captain can remove someone', !!out);
+  await third.goto('about:blank');
+  await third.goto(roomUrl);
+  await third.fill('#name-input', 'Third again');
+  await third.click('#lobby-btn');
+  const stillOut = await waitFor(() => third.$eval('#lobby-title', (e) => e.textContent.includes('removed you')), 25000);
+  check('removed person cannot rejoin with the link', !!stillOut);
+  check('the rest of the crew no longer sees them', !!(await waitFor(() => host.$$eval('.tile', (t) => t.length === 2), 15000)));
+} catch (err) {
+  console.error('Test crashed:', err);
+  failed++;
+} finally {
+  await browser.close();
+  console.log(`\n${passed}/${passed + failed} passed`);
+  process.exit(failed ? 1 : 0);
+}

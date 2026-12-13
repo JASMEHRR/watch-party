@@ -12,6 +12,7 @@ import {
 } from './sources';
 import { ChunkStore, Downloader, cleanupSavedMovies, deleteSavedMovies, type Holder } from './transfer';
 import { readCaptionFile } from './captions';
+import { YTMedia, YT_ERRORS, youtubeId, youtubeTitle, type MediaLike } from './youtube';
 import { canRememberFiles, pickVideoFile, recallFile, recallLink, rememberFile, rememberLink, type FileHandle } from './remember';
 
 // ---------- DOM ----------
@@ -75,6 +76,18 @@ const everyoneCheck = $<HTMLInputElement>('everyone-check');
 const splitter = $('splitter');
 const showHiddenBtn = $<HTMLButtonElement>('show-hidden-btn');
 const resumeBtn = $<HTMLButtonElement>('resume-btn');
+const ytHost = $('yt-host');
+const progressWrap = $('progress-wrap');
+const chatOverlay = $('chat-overlay');
+const miniMsgs = $('mini-msgs');
+const miniChatForm = $<HTMLFormElement>('mini-chat-form');
+const miniChatInput = $<HTMLInputElement>('mini-chat-input');
+const layoutSelect = $<HTMLSelectElement>('layout-select');
+const crewBtn = $<HTMLButtonElement>('crew-btn');
+const duckCheck = $<HTMLInputElement>('duck-check');
+const autoDeleteCheck = $<HTMLInputElement>('autodelete-check');
+const deleteNowBtn = $<HTMLButtonElement>('delete-now-btn');
+const deletedNote = $('deleted-note');
 
 const ICONS = {
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
@@ -162,6 +175,14 @@ const nameCache = new Map<string, string>();
 const failedPeers = new Set<string>(); // people we already warned about a failed direct connection
 const announced = new Set<string>();
 const servedLog: Array<[number, number]> = [];
+/** What sync controls: the <video>, or the YouTube player when a YouTube link is on. */
+let media: MediaLike = player;
+let yt: YTMedia | null = null;
+/** Movie this device deleted its copy of (after it ended, or by hand). */
+let deletedFor: string | null = null;
+let userVolume = 1;
+let duckLevel = 1;
+let kicked = false;
 
 function nameOf(userId: string): string {
   if (userId === party.selfId) return myName;
@@ -184,9 +205,9 @@ function initLobby(): void {
   cleanupDone = cleanupSavedMovies().catch(() => undefined);
   nameInput.value = localStorage.getItem('wp-name') ?? '';
   if (room) {
-    $('lobby-title').textContent = 'You are invited to a watch party';
+    $('lobby-title').textContent = "You're invited aboard";
     $('lobby-lead').textContent = 'Enter your name to join. Use headphones so the movie sound does not echo into your mic.';
-    lobbyBtn.textContent = 'Join the room';
+    lobbyBtn.textContent = 'Join the crew';
   }
   lobby.hidden = false;
   if (!nameInput.value) nameInput.focus();
@@ -204,6 +225,7 @@ function initLobby(): void {
     }
     lobbyBtn.disabled = true;
     lobbyBtn.textContent = 'Joining…';
+    ensureAudio();
     enterRoom(roomId, name, camCheck.checked, micCheck.checked).catch((err) => {
       toast(`Couldn't join: ${errorText(err)}`, 'error');
       lobbyBtn.disabled = false;
@@ -297,6 +319,10 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   party = new Party(roomId, await fetchTurnServers());
   wireRoom();
   await party.start();
+  if (party.removed.get().includes(party.selfId)) {
+    await kickedOut();
+    return;
+  }
 
   const createdKey = `wp-created-${roomId}`;
   if (sessionStorage.getItem(createdKey) && !party.host.get()) {
@@ -352,7 +378,7 @@ function wireRoom(): void {
   );
 
   party.host.onChange(() => {
-    if (party.isHost()) toast('You are the host now. You control play, pause and the movie.', 'ok');
+    if (party.isHost()) toast("You're the captain now. You choose the movie and who controls it.", 'ok');
     refreshClock();
     renderAll();
   });
@@ -368,6 +394,21 @@ function wireRoom(): void {
 
   party.control.onChange(() => {
     renderAll();
+  });
+
+  party.removed.onChange((list) => {
+    if (party.selfId && list.includes(party.selfId)) void kickedOut();
+    else renderAll();
+  });
+
+  party.hostCmd.onMessage((msg, { userId }) => {
+    if (msg?.type !== 'mute' || userId !== party.host.get() || !micOn) return;
+    micOn = false;
+    setTrackEnabled(localStream, 'audio', false);
+    renderControls();
+    renderTiles();
+    publishProfileNow();
+    toast('The captain muted your mic. Press the mic button when you want to talk again.');
   });
 
   party.captions.onChange((ref) => {
@@ -507,6 +548,33 @@ async function applyMovie(m: MovieMeta | null): Promise<void> {
 
   if (!m) {
     await stopDownload();
+    useVideo();
+    clearPlayer();
+    renderAll();
+    publishProfileNow();
+    return;
+  }
+
+  if (m.kind === 'web' || m.kind === 'youtube') {
+    await stopDownload();
+    if (localSource) {
+      localSource.dispose();
+      localSource = null;
+      localSourceId = null;
+    }
+    if (m.kind === 'web') {
+      useVideo();
+      if (m.url && /^https?:\/\//i.test(m.url)) setPlayerSource(m.url, m);
+    } else if (m.ytId && /^[A-Za-z0-9_-]{11}$/.test(m.ytId)) {
+      useYouTube(m);
+    }
+    renderAll();
+    publishProfileNow();
+    return;
+  }
+  useVideo();
+  if (deletedFor === m.id && !localSource) {
+    await stopDownload();
     clearPlayer();
     renderAll();
     publishProfileNow();
@@ -643,8 +711,8 @@ async function addSource(
     if (!party.isHost()) {
       toast(
         current
-          ? "That file doesn't match the movie that is playing. Only the host can change the movie."
-          : 'Only the host can add the movie.',
+          ? "That file doesn't match the movie that is playing. Only the captain can change the movie."
+          : 'Only the captain can add the movie.',
         'error',
       );
       return;
@@ -652,17 +720,8 @@ async function addSource(
     useLocalSource(src, id);
     remember?.(id);
     kept = true;
-    const meta: MovieMeta = { id, name: src.name.slice(0, 120), size: src.size, mime: src.mime, chunkSize: CHUNK_SIZE };
-    await party.playback.set({
-      playing: false,
-      pos: 0,
-      at: Date.now(),
-      seq: (party.playback.get()?.seq ?? 0) + 1,
-      by: party.selfId,
-    });
-    if (party.captions.get()) await party.captions.set(null);
-    await party.movie.set(meta);
-    queueMovie(meta);
+    const meta: MovieMeta = { id, name: src.name.slice(0, 120), size: src.size, mime: src.mime, chunkSize: CHUNK_SIZE, kind: 'file' };
+    await startMovie(meta);
   } catch (err) {
     toast(errorText(err), 'error');
   } finally {
@@ -670,6 +729,161 @@ async function addSource(
     busy = false;
     setBusy(false);
   }
+}
+
+async function startMovie(meta: MovieMeta): Promise<void> {
+  await party.playback.set({
+    playing: false,
+    pos: 0,
+    at: Date.now(),
+    seq: (party.playback.get()?.seq ?? 0) + 1,
+    by: party.selfId,
+  });
+  if (party.captions.get()) await party.captions.set(null);
+  deletedFor = null;
+  await party.movie.set(meta);
+  queueMovie(meta);
+}
+
+// ---------- Web and YouTube links ----------
+const NOT_A_VIDEO =
+  "That link didn't play as a video. Paste a YouTube link, or a direct link to a video file (one that ends in .mp4 or .webm usually works). " +
+  "Pages from apps like Netflix or Prime can't be shared this way.";
+
+function isLocalAddress(host: string): boolean {
+  const h = host.replace(/^\[|\]$/g, '').toLowerCase();
+  return (
+    h === 'localhost' ||
+    h.endsWith('.localhost') ||
+    h.endsWith('.local') ||
+    h === '::1' ||
+    /^127\./.test(h) ||
+    /^10\./.test(h) ||
+    /^192\.168\./.test(h) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+  );
+}
+
+/** A <video> can play a link from any site without the site allowing other websites to read it. */
+function canPlayDirect(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    v.muted = true;
+    v.preload = 'metadata';
+    const done = (ok: boolean) => {
+      clearTimeout(timer);
+      v.removeAttribute('src');
+      v.load();
+      resolve(ok);
+    };
+    const timer = window.setTimeout(() => done(false), 15000);
+    v.addEventListener('loadedmetadata', () => done(v.videoWidth > 0 || v.duration > 0), { once: true });
+    v.addEventListener('error', () => done(false), { once: true });
+    v.src = url;
+  });
+}
+
+async function shortHash(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function nameFromUrl(url: URL): string {
+  const last = url.pathname.split('/').filter(Boolean).pop() ?? '';
+  let name = last;
+  try {
+    name = decodeURIComponent(last);
+  } catch {
+    // keep it as it is
+  }
+  return (name || url.hostname).slice(0, 120);
+}
+
+/** YouTube and normal web links play straight from the web for everyone; local links are sent peer to peer. */
+async function addLink(raw: string): Promise<void> {
+  const text = raw.trim();
+  const ytId = youtubeId(text);
+  let url: URL | null = null;
+  try {
+    url = new URL(text);
+  } catch {
+    // checked below
+  }
+  if (!ytId && (!url || (url.protocol !== 'https:' && url.protocol !== 'http:'))) {
+    toast('That is not a link. Paste one that starts with http:// or https://', 'error');
+    return;
+  }
+  if (!ytId && url && isLocalAddress(url.hostname)) {
+    await addSource(() => LinkSource.open(text), (id) => rememberLink(id, text));
+    return;
+  }
+  if (busy) return;
+  busy = true;
+  setBusy(true);
+  let viaHelper = false;
+  try {
+    await roomReady;
+    if (!party.isHost()) {
+      toast('Only the captain can choose the movie.', 'error');
+      return;
+    }
+    let meta: MovieMeta;
+    if (ytId) {
+      const title = await youtubeTitle(ytId);
+      meta = { id: `yt-${ytId}`, kind: 'youtube', ytId, url: `https://www.youtube.com/watch?v=${ytId}`, name: title ?? 'YouTube video', size: 0, mime: '', chunkSize: 0 };
+    } else {
+      const href = url!.href;
+      if (href.length > 2000) throw new SourceError('That link is too long to share.');
+      if (!(await canPlayDirect(href))) {
+        if (url!.protocol === 'http:') {
+          viaHelper = true;
+          return;
+        }
+        throw new SourceError(NOT_A_VIDEO);
+      }
+      meta = { id: `web-${await shortHash(href)}`, kind: 'web', url: href, name: nameFromUrl(url!), size: 0, mime: '', chunkSize: 0 };
+    }
+    await startMovie(meta);
+    linkInput.value = '';
+  } catch (err) {
+    toast(errorText(err), 'error');
+  } finally {
+    busy = false;
+    setBusy(false);
+  }
+  if (viaHelper) await addSource(() => LinkSource.open(text), (id) => rememberLink(id, text));
+}
+
+function useVideo(): void {
+  if (!yt) return;
+  yt.destroy();
+  yt = null;
+  media = player;
+  ytHost.hidden = true;
+  player.hidden = false;
+  clearPlayer();
+}
+
+function useYouTube(m: MovieMeta): void {
+  if (yt && yt.videoId === m.ytId) return;
+  useVideo();
+  clearPlayer();
+  player.dataset.movie = m.id; // marks a movie as loaded for the rest of the page
+  player.hidden = true;
+  ytHost.hidden = false;
+  const y = new YTMedia(ytHost, m.ytId!);
+  yt = y;
+  media = y;
+  bindMedia(y);
+  y.volume = Math.min(1, userVolume * duckLevel);
+  y.addEventListener('loadedmetadata', () => {
+    if (!isLeader()) syncViewer(true);
+    renderAll();
+  });
+  y.addEventListener('yterror', (e) => {
+    const detail = (e as CustomEvent<number | string>).detail;
+    toast(typeof detail === 'string' ? detail : (YT_ERRORS[detail] ?? `YouTube couldn't play this video (error ${detail}).`), 'error', 10000);
+  });
 }
 
 const restoreTried = new Set<string>();
@@ -771,8 +985,8 @@ function publishPlayback(): void {
   if (!party.canControl() || !player.dataset.movie) return;
   const prev = party.playback.get();
   const next: Playback = {
-    playing: !player.paused,
-    pos: player.currentTime,
+    playing: !media.paused,
+    pos: media.currentTime,
     at: Date.now(),
     seq: (prev?.seq ?? 0) + 1,
     by: party.selfId,
@@ -787,72 +1001,84 @@ function syncViewer(force = false): void {
   const pb = party.playback.get();
   if (!pb || pb.by === party.selfId) return;
   if (offsetFor !== pb.by) return; // clock to the new leader is still being measured
-  if (!player.dataset.movie || player.readyState < HTMLMediaElement.HAVE_METADATA) return;
+  if (!player.dataset.movie || media.readyState < HTMLMediaElement.HAVE_METADATA) return;
   const leaderNow = Date.now() + clockOffset;
   let target = pb.pos + (pb.playing ? (leaderNow - pb.at) / 1000 : 0);
-  if (Number.isFinite(player.duration)) target = Math.min(target, player.duration);
+  if (Number.isFinite(media.duration)) target = Math.min(target, media.duration);
   target = Math.max(0, target);
 
-  if (pb.playing && player.paused) {
+  if (pb.playing && media.paused) {
     expectOwn('play', 3000);
-    player.play().then(
+    media.play().then(
       () => (tapOverlay.hidden = true),
       (err: unknown) => {
         ownEvent.play = 0;
         if (err instanceof DOMException && err.name === 'NotAllowedError') tapOverlay.hidden = false;
       },
     );
-  } else if (!pb.playing && !player.paused) {
+  } else if (!pb.playing && !media.paused) {
     expectOwn('pause', 1500);
-    player.pause();
+    media.pause();
   }
-  if (player.seeking) return;
+  if (media.seeking) return;
 
-  const drift = player.currentTime - target;
+  const drift = media.currentTime - target;
   const limit = !pb.playing ? 0.3 : waiting ? 8 : 1.5;
   if (force || Math.abs(drift) > limit) {
     if (Math.abs(drift) > 0.05) {
       expectOwn('seeked', 30000);
-      player.currentTime = target;
+      media.currentTime = target;
     }
-    player.playbackRate = 1;
+    media.playbackRate = 1;
     return;
   }
-  player.playbackRate = pb.playing && Math.abs(drift) > 0.25 ? (drift > 0 ? 0.93 : 1.07) : 1;
+  media.playbackRate = pb.playing && Math.abs(drift) > 0.25 ? (drift > 0 ? 0.93 : 1.07) : 1;
 }
 
 /** The leader re-announces if their own playback slipped (for example while buffering). */
 function leaderDriftCheck(): void {
-  if (!isLeader() || !party.canControl() || player.paused || !player.dataset.movie) return;
+  if (!isLeader() || !party.canControl() || media.paused || !player.dataset.movie) return;
   const pb = party.playback.get();
   if (!pb) return publishPlayback();
   const expected = pb.pos + (pb.playing ? (Date.now() - pb.at) / 1000 : 0);
-  if (!pb.playing || Math.abs(expected - player.currentTime) > 0.6) publishPlayback();
+  if (!pb.playing || Math.abs(expected - media.currentTime) > 0.6) publishPlayback();
 }
 
-for (const type of ['play', 'pause', 'seeked'] as const) {
-  player.addEventListener(type, () => {
-    if (performance.now() < ownEvent[type]) {
-      ownEvent[type] = 0;
-      return;
-    }
-    if (party?.canControl()) publishPlayback();
-  });
-}
-player.addEventListener('waiting', () => {
-  waiting = true;
-  renderBuffering();
-});
-for (const type of ['playing', 'canplay', 'seeked', 'pause'] as const) {
-  player.addEventListener(type, () => {
-    waiting = false;
+function bindMedia(target: MediaLike): void {
+  for (const type of ['play', 'pause', 'seeked'] as const) {
+    target.addEventListener(type, () => {
+      if (target !== media) return;
+      if (performance.now() < ownEvent[type]) {
+        ownEvent[type] = 0;
+        return;
+      }
+      if (party?.canControl()) publishPlayback();
+    });
+  }
+  target.addEventListener('waiting', () => {
+    if (target !== media) return;
+    waiting = true;
     renderBuffering();
   });
+  for (const type of ['playing', 'canplay', 'seeked', 'pause'] as const) {
+    target.addEventListener(type, () => {
+      if (target !== media) return;
+      waiting = false;
+      renderBuffering();
+    });
+  }
+  target.addEventListener('ended', () => {
+    if (target === media) onMovieEnded();
+  });
 }
+bindMedia(player);
 player.addEventListener('error', () => {
-  if (!player.dataset.movie) return;
+  if (!player.dataset.movie || media !== player) return;
+  const m = party?.movie.get();
   toast(
-    "This browser can't play this video format. MP4 files (H.264 video, AAC audio) work everywhere; convert MKV files to MP4 first.",
+    m?.kind === 'web'
+      ? "This link stopped playing. The site may block playing its videos elsewhere, or the link expired. Try another link."
+      : "This browser can't play this video format. MP4 files (H.264 video, AAC audio) work everywhere; convert MKV files to MP4 first.",
     'error',
     12000,
   );
@@ -868,6 +1094,7 @@ function tick(): void {
     renderBuffering();
   }
   if (tickCount % 6 === 0) renderTiles();
+  checkForEnd();
 }
 
 // ---------- Rendering ----------
@@ -883,12 +1110,12 @@ function renderStatus(): void {
   const online = party.online();
   const hostId = party.host.get();
   const hostText = !hostId
-    ? 'no host yet'
+    ? 'no captain yet'
     : hostId === party.selfId
-      ? 'you are the host'
+      ? 'you are the captain'
       : party.hostOnline()
-        ? `host: ${nameOf(hostId)}`
-        : 'the host left';
+        ? `captain: ${nameOf(hostId)}`
+        : 'the captain left';
   const controlText = party.isHost()
     ? ''
     : party.control.get().everyone
@@ -896,24 +1123,30 @@ function renderStatus(): void {
       : party.canControl()
         ? ' · you can control playback'
         : '';
-  statusEl.textContent = `${online.size} ${online.size === 1 ? 'person' : 'people'} here · ${hostText}${controlText}`;
+  statusEl.textContent = `${online.size} aboard · ${hostText}${controlText}`;
   peopleCount.textContent = String(online.size);
   hostBanner.hidden = party.isHost() || party.hostOnline();
-  hostBanner.querySelector('span')!.textContent = hostId ? 'The host left.' : 'Nobody is host yet.';
+  hostBanner.querySelector('span')!.textContent = hostId ? 'The captain left.' : 'Nobody is captain yet.';
 }
 
 function renderControls(): void {
   const host = party.isHost();
   const control = party.canControl();
   const m = party.movie.get();
-  player.controls = control && !!m;
+  const fileMovie = !!m && (!m.kind || m.kind === 'file');
+  player.controls = control && !!m && media === player;
   viewerControls.hidden = control;
   changeMovieBtn.hidden = !host || !m;
   everyoneRow.hidden = !host;
   $('pip-btn').textContent = pipWindow ? 'Bring back' : 'Pop out';
   resumeBtn.hidden = !resumeHandle || !m || (!!localSource && localSourceId === m.id);
   everyoneCheck.checked = party.control.get().everyone;
-  addCaptionsBtn.hidden = !control || !m;
+  addCaptionsBtn.hidden = !control || !m || m.kind === 'youtube';
+  deleteNowBtn.disabled = !(m && canDeleteCopy(m));
+  deleteNowBtn.textContent =
+    m && fileMovie && localSource && localSourceId === m.id
+      ? 'Nothing to delete (it plays from your own file)'
+      : 'Delete the movie from this device now';
   const caps = party.captions.get();
   ccBtn.hidden = !caps;
   ccSize.hidden = !caps || !captionsOn;
@@ -922,6 +1155,7 @@ function renderControls(): void {
   camsBtn.textContent = floatOn ? 'Hide cameras on video' : 'Cameras on video';
   camsBtn.classList.toggle('on', floatOn);
   addDeviceBtn.hidden =
+    !fileMovie ||
     !m || (!!localSource && localSourceId === m.id) || (!!store && store.meta.id === m.id && store.complete);
   micBtn.innerHTML = micOn ? ICONS.mic : ICONS.micOff;
   camBtn.innerHTML = camOn ? ICONS.cam : ICONS.camOff;
@@ -931,7 +1165,7 @@ function renderControls(): void {
   camBtn.setAttribute('aria-label', camOn ? 'Turn camera off' : 'Turn camera on');
   micBtn.disabled = !localStream?.getAudioTracks().length;
   camBtn.disabled = !localStream?.getVideoTracks().length;
-  muteMovieBtn.innerHTML = player.muted ? ICONS.speakerOff : ICONS.speaker;
+  muteMovieBtn.innerHTML = media.muted ? ICONS.speakerOff : ICONS.speaker;
 }
 
 function renderStage(): void {
@@ -944,13 +1178,14 @@ function renderStage(): void {
   waitingNote.hidden = host;
   addTitle.textContent = host ? 'Add a movie' : 'No movie yet';
   if (!m) tapOverlay.hidden = true;
+  deletedNote.hidden = !(m && deletedFor === m.id && !localSource);
   renderBuffering();
 }
 
 function renderBuffering(): void {
   const pb = party?.playback.get();
-  const blank = !!player.dataset.movie && player.readyState < HTMLMediaElement.HAVE_CURRENT_DATA;
-  const stalled = waiting && !!player.dataset.movie && (pb?.playing || !player.paused);
+  const blank = !!player.dataset.movie && media.readyState < HTMLMediaElement.HAVE_CURRENT_DATA;
+  const stalled = waiting && !!player.dataset.movie && (pb?.playing || !media.paused);
   bufferingEl.hidden = !(blank || stalled);
   bufferingEl.textContent = blank
     ? `Getting this part of the movie${pb ? ` (${formatDuration(pb.pos)})` : ''}…`
@@ -961,6 +1196,24 @@ function renderMovieBar(): void {
   const m = party.movie.get();
   if (!m) return;
   movieName.textContent = m.name;
+  if (m.kind === 'web' || m.kind === 'youtube') {
+    progressWrap.hidden = true;
+    let site = 'the web';
+    try {
+      site = new URL(m.url ?? '').hostname;
+    } catch {
+      // keep the general wording
+    }
+    movieSub.textContent =
+      m.kind === 'youtube' ? 'YouTube · everyone streams it from YouTube, in sync' : `Web link · everyone streams it from ${site}, in sync`;
+    return;
+  }
+  progressWrap.hidden = false;
+  if (deletedFor === m.id && !localSource) {
+    movieSub.textContent = 'Deleted from this device';
+    progressFill.style.width = '0%';
+    return;
+  }
   let sub: string;
   let fraction: number;
   if (localSource && localSourceId === m.id) {
@@ -1015,6 +1268,7 @@ function renderTiles(): void {
     if (!online.has(id)) {
       t.el.remove();
       tiles.delete(id);
+      dropMeter(id);
     }
   }
 
@@ -1043,10 +1297,11 @@ function renderTiles(): void {
     }
     const showVideo = !!stream && stream.getVideoTracks().length > 0 && (profile?.cam ?? true) && !hiddenCams.has(userId);
     t.video.hidden = !showVideo;
+    meterFor(userId, stream);
 
     const name = self ? `${myName} (you)` : nameOf(userId);
     let progress = '';
-    if (m && profile?.movieId === m.id) {
+    if (m && profile?.movieId === m.id && (!m.kind || m.kind === 'file')) {
       if (profile.full) progress = 'Has movie';
       else {
         const count = Math.ceil(m.size / m.chunkSize);
@@ -1090,13 +1345,42 @@ function renderTiles(): void {
       const give = document.createElement('button');
       give.className = 'make-host';
       give.type = 'button';
-      give.textContent = 'Make host';
+      give.textContent = 'Make captain';
       give.addEventListener('click', () => {
-        if (confirm(`Make ${nameOf(userId)} the host? They get full control, including changing the movie.`)) {
+        if (confirm(`Make ${nameOf(userId)} the captain? They get full control, including changing the movie.`)) {
           party.host.set(userId).catch((e) => toast(errorText(e), 'error'));
         }
       });
       actions.append(give);
+      if (profile?.mic) {
+        const mute = document.createElement('button');
+        mute.className = 'make-host';
+        mute.type = 'button';
+        mute.textContent = 'Mute';
+        mute.title = 'Turn their mic off. They can turn it back on.';
+        mute.addEventListener('click', () => {
+          const peers = party.peerIdsOf(userId);
+          if (!peers.length) return toast(`Can't reach ${nameOf(userId)} right now.`, 'error');
+          party.hostCmd
+            .send({ type: 'mute' }, { target: peers })
+            .then(() => toast(`Muted ${nameOf(userId)}.`, 'ok'))
+            .catch((e) => toast(errorText(e), 'error'));
+        });
+        actions.append(mute);
+      }
+      const remove = document.createElement('button');
+      remove.className = 'make-host danger';
+      remove.type = 'button';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', () => {
+        if (!confirm(`Remove ${nameOf(userId)} from the room? They can't come back with this link.`)) return;
+        const c = party.control.get();
+        Promise.all([
+          party.removed.set([...party.removed.get().filter((u) => u !== userId), userId]),
+          c.users.includes(userId) ? party.control.set({ everyone: c.everyone, users: c.users.filter((u) => u !== userId) }) : null,
+        ]).catch((e) => toast(errorText(e), 'error'));
+      });
+      actions.append(remove);
       sub.append(actions);
     }
     const label = document.createElement('div');
@@ -1108,7 +1392,7 @@ function renderTiles(): void {
     if (userId === hostId) {
       const badge = document.createElement('span');
       badge.className = 'badge';
-      badge.textContent = 'HOST';
+      badge.textContent = 'CAPTAIN';
       label.append(badge);
     } else if (party.canControl(userId) && !party.control.get().everyone) {
       const badge = document.createElement('span');
@@ -1268,7 +1552,7 @@ function initFloat(): void {
  * same frame by seeking to where it already is (marked as our own seek, so nobody else moves).
  */
 function repaintMovie(): void {
-  if (!player.dataset.movie) return;
+  if (!player.dataset.movie || media !== player) return;
   player.style.transform = 'translateZ(0)';
   requestAnimationFrame(() => {
     player.style.transform = '';
@@ -1300,6 +1584,10 @@ async function togglePip(): Promise<void> {
     pipWindow.close();
     return;
   }
+  if (yt) {
+    toast("Pop-out doesn't work with YouTube links. Right-click the YouTube video twice and pick Picture in picture instead.", 'error');
+    return;
+  }
   const docPip = (window as unknown as { documentPictureInPicture?: DocumentPip }).documentPictureInPicture;
   if (docPip) {
     const w = await docPip.requestWindow({ width: 640, height: 380 });
@@ -1317,7 +1605,7 @@ async function togglePip(): Promise<void> {
         }
       }
     }
-    w.document.title = 'Watch Party';
+    w.document.title = 'OnePieceIt';
     w.document.body.className = 'pip-body';
     const placeholder = document.createElement('div');
     placeholder.className = 'pip-placeholder';
@@ -1348,9 +1636,9 @@ async function togglePip(): Promise<void> {
 function resumeMedia(): void {
   stage.querySelectorAll<HTMLVideoElement>('.cam-float video').forEach((v) => v.play().catch(() => undefined));
   const pb = party?.playback.get();
-  if (pb?.playing && player.paused && player.dataset.movie) {
+  if (pb?.playing && media.paused && player.dataset.movie) {
     expectOwn('play', 3000);
-    player.play().catch(() => (ownEvent.play = 0));
+    media.play().catch(() => (ownEvent.play = 0));
   }
 }
 
@@ -1446,7 +1734,7 @@ async function loadCaptions(ref: { id: string; name: string } | null): Promise<v
     await new Promise((r) => setTimeout(r, 5000));
     if (token !== captionLoadToken) return;
   }
-  toast(`Couldn't get the captions (${ref.name}). Ask the host to add them again.`, 'error');
+  toast(`Couldn't get the captions (${ref.name}). Ask the captain to add them again.`, 'error');
 }
 
 // ---------- Chat ----------
@@ -1458,6 +1746,7 @@ function addMessage(who: string, text: string, me: boolean): void {
   whoEl.textContent = who;
   li.append(whoEl, document.createTextNode(text));
   appendMessage(li);
+  addMini(who, text, me);
 }
 
 function systemMessage(text: string): void {
@@ -1465,6 +1754,30 @@ function systemMessage(text: string): void {
   li.className = 'system';
   li.textContent = text;
   appendMessage(li);
+  addMini(null, text, false);
+}
+
+/** The small chat on the movie: only new messages, each fades away after a few seconds. */
+function addMini(who: string | null, text: string, me: boolean): void {
+  const li = document.createElement('li');
+  li.className = who ? (me ? 'me' : '') : 'system';
+  if (who) {
+    const whoEl = document.createElement('span');
+    whoEl.className = 'who';
+    whoEl.textContent = who;
+    li.append(whoEl);
+  }
+  li.append(document.createTextNode(text));
+  miniMsgs.append(li);
+  while (miniMsgs.children.length > 4) miniMsgs.firstElementChild?.remove();
+  window.setTimeout(() => li.remove(), 9000);
+}
+
+function sendChat(raw: string): void {
+  const text = raw.trim().slice(0, 500);
+  if (!text || !party) return;
+  addMessage(myName, text, true);
+  party.chat.send({ text, ts: Date.now() }).catch(() => toast('Message not sent. Check your connection.', 'error'));
 }
 
 function appendMessage(li: HTMLLIElement): void {
@@ -1487,17 +1800,30 @@ fileInput2.addEventListener('change', () => {
 });
 linkForm.addEventListener('submit', (e) => {
   e.preventDefault();
-  const url = linkInput.value;
-  addSource(() => LinkSource.open(url), (id) => rememberLink(id, url));
+  void addLink(linkInput.value);
 });
 
 chatForm.addEventListener('submit', (e) => {
   e.preventDefault();
-  const text = chatInput.value.trim().slice(0, 500);
-  if (!text || !party) return;
+  sendChat(chatInput.value);
   chatInput.value = '';
-  addMessage(myName, text, true);
-  party.chat.send({ text, ts: Date.now() }).catch(() => toast('Message not sent. Check your connection.', 'error'));
+});
+miniChatForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  sendChat(miniChatInput.value);
+  miniChatInput.value = '';
+});
+miniChatInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') miniChatInput.blur();
+});
+// Enter anywhere opens the small chat when it is showing.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || app.hidden) return;
+  const t = e.target as HTMLElement;
+  if (t.closest('input, textarea, select, button, summary')) return;
+  if (getComputedStyle(chatOverlay).display === 'none') return;
+  e.preventDefault();
+  miniChatInput.focus();
 });
 
 micBtn.addEventListener('click', () => {
@@ -1516,14 +1842,29 @@ camBtn.addEventListener('click', () => {
 });
 
 muteMovieBtn.addEventListener('click', () => {
-  player.muted = !player.muted;
+  media.muted = !media.muted;
   renderControls();
 });
 volume.addEventListener('input', () => {
-  player.volume = Number(volume.value);
-  if (player.volume > 0 && player.muted) player.muted = false;
+  userVolume = Number(volume.value);
+  applyVolume();
+  if (userVolume > 0 && media.muted) media.muted = false;
   renderControls();
 });
+let lastSetVolume = -1;
+player.addEventListener('volumechange', () => {
+  // Our own ducking changes arrive here a moment later; only a change by the person counts.
+  if (media !== player || Math.abs(player.volume - lastSetVolume) < 0.005) return;
+  userVolume = Math.min(1, duckLevel > 0.99 ? player.volume : player.volume / duckLevel);
+  volume.value = String(userVolume);
+});
+
+function applyVolume(): void {
+  const v = Math.min(1, Math.max(0, userVolume * duckLevel));
+  if (Math.abs(media.volume - v) < 0.01) return;
+  lastSetVolume = v;
+  media.volume = v;
+}
 $('sync-btn').addEventListener('click', async () => {
   await refreshClock();
   syncViewer(true);
@@ -1536,7 +1877,8 @@ function toggleFullscreen(): void {
 $('fullscreen-btn').addEventListener('click', toggleFullscreen);
 $('tap-btn').addEventListener('click', () => {
   tapOverlay.hidden = true;
-  player.play().catch(() => undefined);
+  ensureAudio();
+  media.play().catch(() => undefined);
   syncViewer(true);
 });
 changeMovieBtn.addEventListener('click', () => {
@@ -1655,6 +1997,169 @@ resumeBtn.addEventListener('click', () => {
   if (!handle || !m) return;
   useHandle(handle, m.id, true).catch((err) => toast(errorText(err), 'error'));
 });
+// ---------- Voices: who is talking, and lowering the movie for them ----------
+let audioCtx: AudioContext | null = null;
+const meters = new Map<string, { stream: MediaStream; analyser: AnalyserNode; source: MediaStreamAudioSourceNode; lastLoud: number }>();
+const meterBuf = new Float32Array(512);
+
+function ensureAudio(): void {
+  try {
+    audioCtx ??= new AudioContext();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => undefined);
+  } catch {
+    audioCtx = null; // no Web Audio: no talk detection, everything else works
+  }
+}
+
+function meterFor(userId: string, stream: MediaStream | null): void {
+  const existing = meters.get(userId);
+  if (existing && existing.stream === stream) return;
+  dropMeter(userId);
+  if (!audioCtx || !stream || !stream.getAudioTracks().length) return;
+  try {
+    const source = audioCtx.createMediaStreamSource(stream);
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser);
+    meters.set(userId, { stream, analyser, source, lastLoud: 0 });
+  } catch {
+    // this stream cannot be measured; skip it
+  }
+}
+
+function dropMeter(userId: string): void {
+  const m = meters.get(userId);
+  if (!m) return;
+  m.source.disconnect();
+  meters.delete(userId);
+}
+
+function checkVoices(): void {
+  if (!party?.selfId) return;
+  const now = performance.now();
+  let someoneTalking = false;
+  for (const [userId, m] of meters) {
+    m.analyser.getFloatTimeDomainData(meterBuf);
+    let sum = 0;
+    for (const s of meterBuf) sum += s * s;
+    const rms = Math.sqrt(sum / meterBuf.length);
+    const self = userId === party.selfId;
+    const micLive = self ? micOn : (party.profiles.get(userId)?.mic ?? true);
+    if (micLive && rms > 0.035) m.lastLoud = now;
+    const talking = now - m.lastLoud < 700;
+    tiles.get(userId)?.el.classList.toggle('speaking', talking);
+    minis.get(userId)?.el.classList.toggle('speaking', talking);
+    if (talking && !self) someoneTalking = true;
+  }
+  const target = duckCheck.checked && someoneTalking ? 0.3 : 1;
+  // Drop quickly when someone starts, come back up slowly after they stop.
+  duckLevel += (target - duckLevel) * (target < duckLevel ? 0.5 : 0.12);
+  if (Math.abs(duckLevel - target) < 0.01) duckLevel = target;
+  applyVolume();
+}
+window.setInterval(checkVoices, 100);
+// For tests and troubleshooting: which voices are being measured.
+(window as unknown as { opiVoices?: () => unknown }).opiVoices = () => ({
+  ctx: audioCtx?.state ?? 'none',
+  meters: [...meters.entries()].map(([id, m]) => ({ id: id.slice(0, 6), tracks: m.stream.getAudioTracks().map((t) => [t.enabled, t.muted, t.readyState]) })),
+  duck: duckLevel,
+});
+
+// ---------- Deleting the movie from this device ----------
+function canDeleteCopy(m: MovieMeta): boolean {
+  if (m.kind && m.kind !== 'file') return false;
+  if (localSource && localSourceId === m.id) return false;
+  return !!store && store.meta.id === m.id;
+}
+
+let endHandledFor: string | null = null;
+
+function onMovieEnded(): void {
+  const m = party?.movie.get();
+  if (!m || endHandledFor === m.id) return;
+  endHandledFor = m.id;
+  if (autoDeleteCheck.checked && canDeleteCopy(m)) void deleteMyCopy(true);
+}
+
+/** Followers are often stopped on the last frame instead of playing past it, so "ended" may never fire. */
+function checkForEnd(): void {
+  const m = party?.movie.get();
+  if (!m || !player.dataset.movie) return;
+  const d = media.duration;
+  if (!Number.isFinite(d) || d <= 0) return;
+  if (media.currentTime < d - 5 && endHandledFor === m.id) endHandledFor = null; // watching again
+  if (media.paused && media.currentTime >= d - 0.5) onMovieEnded();
+}
+
+async function deleteMyCopy(auto: boolean): Promise<void> {
+  const m = party.movie.get();
+  if (!m || !canDeleteCopy(m)) return;
+  deletedFor = m.id;
+  await stopDownload();
+  await deleteSavedMovies().catch(() => undefined);
+  clearPlayer();
+  renderAll();
+  publishProfileNow();
+  toast(auto ? 'Movie over. It was deleted from this device.' : 'Deleted from this device.', 'ok');
+}
+
+deleteNowBtn.addEventListener('click', () => {
+  if (!confirm('Delete the movie from this device now? You stop watching until you press Watch again.')) return;
+  void deleteMyCopy(false);
+});
+$('watch-again-btn').addEventListener('click', () => {
+  deletedFor = null;
+  queueMovie(party.movie.get());
+});
+
+// ---------- Removed by the captain ----------
+async function kickedOut(): Promise<void> {
+  if (kicked) return;
+  kicked = true;
+  localStream?.getTracks().forEach((t) => t.stop());
+  await party?.leave().catch(() => undefined);
+  await stopDownload().catch(() => undefined);
+  await deleteSavedMovies().catch(() => undefined);
+  useVideo();
+  clearPlayer();
+  app.hidden = true;
+  lobby.hidden = false;
+  lobbyForm.hidden = true;
+  $('lobby-title').textContent = 'The captain removed you from this room';
+  $('lobby-lead').textContent = 'You can start a room of your own instead.';
+  $('new-room-link').hidden = false;
+}
+
+// ---------- Layouts and settings ----------
+const LAYOUTS = ['big', 'classic', 'row', 'split'] as const;
+type Layout = (typeof LAYOUTS)[number];
+
+function setLayout(layout: Layout): void {
+  app.dataset.layout = layout;
+  layoutSelect.value = layout;
+  localStorage.setItem('wp-layout', layout);
+  app.classList.remove('crew-open');
+  crewBtn.classList.remove('on');
+  window.setTimeout(repaintMovie, 150);
+}
+const savedLayout = localStorage.getItem('wp-layout') as Layout | null;
+setLayout(savedLayout && LAYOUTS.includes(savedLayout) ? savedLayout : 'big');
+layoutSelect.addEventListener('change', () => setLayout(layoutSelect.value as Layout));
+crewBtn.addEventListener('click', () => {
+  const open = app.classList.toggle('crew-open');
+  crewBtn.classList.toggle('on', open);
+});
+
+duckCheck.checked = localStorage.getItem('wp-duck') !== 'off';
+duckCheck.addEventListener('change', () => localStorage.setItem('wp-duck', duckCheck.checked ? 'on' : 'off'));
+autoDeleteCheck.checked = localStorage.getItem('wp-autodelete') !== 'off';
+autoDeleteCheck.addEventListener('change', () => localStorage.setItem('wp-autodelete', autoDeleteCheck.checked ? 'on' : 'off'));
+// Close the settings menu when clicking elsewhere.
+document.addEventListener('click', (e) => {
+  const menu = $('settings') as HTMLDetailsElement;
+  if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
+});
+
 hookFilePicker(fileInput);
 hookFilePicker(fileInput2);
 
