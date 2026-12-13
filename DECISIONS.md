@@ -22,3 +22,5 @@
 - Default layout is Big screen with the small fading chat on the movie. Other layouts: Movie and side panel, Cameras below, Side by side.
 - Delete when the movie ends is on by default (per device). Watch again re-downloads.
 - Also deployed to Vercel as project onepieceit (https://onepieceit.vercel.app), static upload of dist. Not git-linked: redeploy with `npm run build; npx vercel deploy dist --prod --yes --project onepieceit` from a logged-in terminal.
+- Cameras only layout (meet): hides the movie, big camera grid plus chat, like a call. Screen sharing sends a second stream tagged kind 'screen'; it shows big in the crew panel and in the camera box on the movie.
+- Vercel builds from GitHub on every push (vercel.json: npm ci, npm run build, dist). GitHub Pages keeps deploying too.

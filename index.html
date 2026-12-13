@@ -50,12 +50,14 @@
           <div class="me-controls">
             <button class="btn icon" id="mic-btn" type="button" aria-label="Mic">🎙️</button>
             <button class="btn icon" id="cam-btn" type="button" aria-label="Camera">📷</button>
+            <button class="btn icon" id="share-btn" type="button" aria-label="Share your screen" title="Share your screen">🖥️</button>
           </div>
           <select class="btn select" id="layout-select" aria-label="Layout" title="Layout">
             <option value="big">Big screen</option>
             <option value="classic">Movie and side panel</option>
             <option value="row">Cameras below</option>
             <option value="split">Side by side</option>
+            <option value="meet">Cameras only (call)</option>
           </select>
           <button class="btn" id="crew-btn" type="button">Crew <span class="count" id="people-count"></span></button>
           <details class="settings" id="settings">
@@ -180,6 +182,7 @@
             <span>The captain left.</span>
             <button class="btn primary" id="claim-btn" type="button">Become captain</button>
           </div>
+          <div class="screens" id="screens"></div>
           <div class="tiles" id="tiles"></div>
           <p class="hint" id="media-note" hidden></p>
         </section>

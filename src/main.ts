@@ -88,6 +88,8 @@ const duckCheck = $<HTMLInputElement>('duck-check');
 const autoDeleteCheck = $<HTMLInputElement>('autodelete-check');
 const deleteNowBtn = $<HTMLButtonElement>('delete-now-btn');
 const deletedNote = $('deleted-note');
+const shareBtn = $<HTMLButtonElement>('share-btn');
+const screensEl = $('screens');
 
 const ICONS = {
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
@@ -95,6 +97,7 @@ const ICONS = {
   cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>',
   camOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16v1a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1M10 6h5a1 1 0 0 1 1 1v3l5-3v10M3 3l18 18"/></svg>',
   speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7" stroke-linecap="round"/></svg>',
+  screen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M12 13V7M9 10l3-3 3 3"/></svg>',
   speakerOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>',
 };
 
@@ -170,7 +173,9 @@ let resumeHandle: FileHandle | null = null; // a remembered file this device can
 const hiddenCams = new Set<string>(JSON.parse(sessionStorage.getItem('wp-hidden-cams') ?? '[]') as string[]);
 /** Cameras taken out of the camera box on the movie only; the People panel still shows them. */
 const boxHidden = new Set<string>(JSON.parse(sessionStorage.getItem('wp-box-hidden') ?? '[]') as string[]);
-const remoteStreams = new Map<string, MediaStream>(); // userId -> stream
+const remoteStreams = new Map<string, MediaStream>(); // userId -> camera and mic
+const screenStreams = new Map<string, MediaStream>(); // userId -> shared screen
+let screenStream: MediaStream | null = null; // this device's shared screen
 const nameCache = new Map<string, string>();
 const failedPeers = new Set<string>(); // people we already warned about a failed direct connection
 const announced = new Set<string>();
@@ -348,7 +353,8 @@ function wireRoom(): void {
 
   room.onPeerJoin(
     ({ peerId }) => {
-      if (localStream) room.addStream(localStream, { target: peerId }).catch(() => undefined);
+      if (localStream) room.addStream(localStream, { target: peerId, metadata: { kind: 'cam' } }).catch(() => undefined);
+      if (screenStream) room.addStream(screenStream, { target: peerId, metadata: { kind: 'screen' } }).catch(() => undefined);
       renderAll();
       downloader?.pump();
     },
@@ -361,6 +367,7 @@ function wireRoom(): void {
 
   room.onUserLeave(({ userId }) => {
     remoteStreams.delete(userId);
+    screenStreams.delete(userId);
     if (announced.has(userId)) {
       systemMessage(`${nameOf(userId)} left`);
       announced.delete(userId);
@@ -369,7 +376,17 @@ function wireRoom(): void {
   });
 
   room.onPeerStream(
-    (stream, { userId }) => {
+    (stream, { userId, metadata }) => {
+      if ((metadata as { kind?: string } | undefined)?.kind === 'screen') {
+        screenStreams.set(userId, stream);
+        stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+          if (screenStreams.get(userId) === stream) screenStreams.delete(userId);
+          renderTiles();
+        });
+        systemMessage(`${nameOf(userId)} is sharing their screen`);
+        renderTiles();
+        return;
+      }
       remoteStreams.set(userId, stream);
       stream.addEventListener('removetrack', () => renderTiles());
       renderTiles();
@@ -422,6 +439,7 @@ function wireRoom(): void {
 
   party.profiles.onChange((value, ctx) => {
     if (value?.name) nameCache.set(ctx.userId, value.name);
+    if (!ctx.self && value && !value.screen) screenStreams.delete(ctx.userId);
     if (value && !ctx.self && !announced.has(ctx.userId) && ctx.online) {
       announced.add(ctx.userId);
       systemMessage(`${value.name} joined`);
@@ -497,6 +515,7 @@ function myProfile(): Profile {
     ranges: !full && storeForMovie ? store!.ranges() : [],
     cam: camOn,
     mic: micOn,
+    screen: !!screenStream,
   };
 }
 
@@ -1164,6 +1183,11 @@ function renderControls(): void {
   micBtn.setAttribute('aria-label', micOn ? 'Mute mic' : 'Unmute mic');
   camBtn.setAttribute('aria-label', camOn ? 'Turn camera off' : 'Turn camera on');
   micBtn.disabled = !localStream?.getAudioTracks().length;
+  shareBtn.innerHTML = ICONS.screen;
+  shareBtn.classList.toggle('on', !!screenStream);
+  shareBtn.setAttribute('aria-label', screenStream ? 'Stop sharing your screen' : 'Share your screen');
+  shareBtn.title = screenStream ? 'Stop sharing your screen' : 'Share your screen';
+  shareBtn.hidden = !navigator.mediaDevices?.getDisplayMedia;
   camBtn.disabled = !localStream?.getVideoTracks().length;
   muteMovieBtn.innerHTML = media.muted ? ICONS.speakerOff : ICONS.speaker;
 }
@@ -1423,8 +1447,111 @@ function renderTiles(): void {
     }
     t.el.append(sub, label);
   });
+  renderScreens();
   renderFloat();
 }
+
+// ---------- Screen sharing ----------
+const screenTiles = new Map<string, { el: HTMLElement; video: HTMLVideoElement; stream: MediaStream }>();
+
+function sharers(): Array<[string, MediaStream]> {
+  const online = party.online();
+  const list: Array<[string, MediaStream]> = [];
+  if (screenStream) list.push([party.selfId, screenStream]);
+  for (const [userId, stream] of screenStreams) {
+    if (online.has(userId) && party.profiles.get(userId)?.screen !== false) list.push([userId, stream]);
+  }
+  return list;
+}
+
+function renderScreens(): void {
+  const list = sharers();
+  const keep = new Set(list.map(([id]) => id));
+  for (const [id, t] of screenTiles) {
+    if (!keep.has(id) || !list.some(([i, s]) => i === id && s === t.stream)) {
+      t.el.remove();
+      screenTiles.delete(id);
+    }
+  }
+  list.forEach(([userId, stream], i) => {
+    let t = screenTiles.get(userId);
+    if (!t) {
+      const self = userId === party.selfId;
+      const el = document.createElement('div');
+      el.className = 'screen-tile';
+      const video = document.createElement('video');
+      video.autoplay = true;
+      video.playsInline = true;
+      video.muted = self; // your own shared tab sound would echo
+      video.srcObject = stream;
+      video.play().catch(() => undefined);
+      const label = document.createElement('div');
+      label.className = 'screen-label';
+      const name = document.createElement('span');
+      name.textContent = self ? 'You are sharing your screen' : `${nameOf(userId)}'s screen`;
+      const big = document.createElement('button');
+      big.type = 'button';
+      big.className = 'make-host';
+      big.textContent = 'Full screen';
+      big.addEventListener('click', () => el.requestFullscreen().catch(() => undefined));
+      label.append(name, big);
+      if (self) {
+        const stop = document.createElement('button');
+        stop.type = 'button';
+        stop.className = 'make-host danger';
+        stop.textContent = 'Stop sharing';
+        stop.addEventListener('click', stopShare);
+        label.append(stop);
+      }
+      el.append(video, label);
+      t = { el, video, stream };
+      screenTiles.set(userId, t);
+    }
+    if (screensEl.children[i] !== t.el) screensEl.insertBefore(t.el, screensEl.children[i] ?? null);
+  });
+  screensEl.hidden = list.length === 0;
+}
+
+async function startShare(): Promise<void> {
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    toast("This browser can't share its screen. Use Chrome or Edge on a computer.", 'error');
+    return;
+  }
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+  } catch (err) {
+    if (!(err instanceof DOMException && err.name === 'NotAllowedError')) toast(`Couldn't share the screen: ${errorText(err)}`, 'error');
+    return;
+  }
+  screenStream = stream;
+  // Chrome's own "Stop sharing" bar ends the track.
+  stream.getVideoTracks()[0]?.addEventListener('ended', stopShare);
+  party.room.addStream(stream, { metadata: { kind: 'screen' } }).catch(() => toast("Couldn't send your screen to everyone.", 'error'));
+  publishProfileNow();
+  renderControls();
+  renderTiles();
+}
+
+function stopShare(): void {
+  const s = screenStream;
+  if (!s) return;
+  screenStream = null;
+  try {
+    party.room.removeStream(s);
+  } catch {
+    // peers drop it when they see the profile change
+  }
+  s.getTracks().forEach((t) => t.stop());
+  publishProfileNow();
+  renderControls();
+  renderTiles();
+}
+
+shareBtn.addEventListener('click', () => {
+  if (screenStream) stopShare();
+  else void startShare();
+});
 
 // ---------- Cameras on the video ----------
 function saveHiddenCams(): void {
@@ -1440,7 +1567,7 @@ function renderFloat(): void {
   const online = party.online();
   const offBox = (id: string) => hiddenCams.has(id) || boxHidden.has(id);
   const order = [party.selfId, ...[...online].filter((id) => id !== party.selfId)].filter((id) => !offBox(id));
-  const hiddenHere = [...online].filter((id) => boxHidden.has(id)).length;
+  const hiddenHere = [...online].filter((id) => boxHidden.has(id) || boxHidden.has(`screen:${id}`)).length;
   showHiddenBtn.hidden = hiddenHere === 0;
   showHiddenBtn.textContent = `Show ${hiddenHere} hidden`;
   for (const [id, t] of minis) {
@@ -1495,6 +1622,46 @@ function renderFloat(): void {
     t.initial.textContent = name.slice(0, 1).toUpperCase();
     t.name.textContent = name;
   });
+  renderFloatScreens();
+}
+
+/** Other people's shared screens also show in the camera box on the movie (wider than a camera). */
+const screenMinis = new Map<string, { el: HTMLElement; stream: MediaStream }>();
+function renderFloatScreens(): void {
+  const list = sharers().filter(([id]) => id !== party.selfId && !boxHidden.has(`screen:${id}`));
+  for (const [id, t] of screenMinis) {
+    if (!list.some(([i, s]) => i === id && s === t.stream)) {
+      t.el.remove();
+      screenMinis.delete(id);
+    }
+  }
+  for (const [userId, stream] of list) {
+    if (screenMinis.has(userId)) continue;
+    const el = document.createElement('div');
+    el.className = 'mini screen';
+    const video = document.createElement('video');
+    video.autoplay = true;
+    video.playsInline = true;
+    video.muted = true; // its sound plays from the crew panel
+    video.srcObject = stream;
+    video.play().catch(() => undefined);
+    const name = document.createElement('span');
+    name.textContent = `${nameOf(userId)}'s screen`;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'mini-hide';
+    close.textContent = '×';
+    close.title = 'Take this screen out of the box';
+    close.setAttribute('aria-label', close.title);
+    close.addEventListener('click', () => {
+      boxHidden.add(`screen:${userId}`);
+      sessionStorage.setItem('wp-box-hidden', JSON.stringify([...boxHidden]));
+      renderFloat();
+    });
+    el.append(video, name, close);
+    camFloatTiles.append(el); // after the cameras, so their order stays put
+    screenMinis.set(userId, { el, stream });
+  }
 }
 
 function initFloat(): void {
@@ -2131,7 +2298,7 @@ async function kickedOut(): Promise<void> {
 }
 
 // ---------- Layouts and settings ----------
-const LAYOUTS = ['big', 'classic', 'row', 'split'] as const;
+const LAYOUTS = ['big', 'classic', 'row', 'split', 'meet'] as const;
 type Layout = (typeof LAYOUTS)[number];
 
 function setLayout(layout: Layout): void {

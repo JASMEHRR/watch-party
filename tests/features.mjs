@@ -36,7 +36,7 @@ function check(name, ok, note = '') {
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: true,
-  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
+  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--auto-select-desktop-capture-source=Entire screen'],
 });
 async function person(label) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
@@ -119,6 +119,21 @@ try {
   const muted = await waitFor(() => friend.$eval('#mic-btn', (b) => b.classList.contains('off')), 10000);
   check('captain can mute someone', !!muted);
   await host.click('#crew-btn');
+
+  // Screen share: shows in the friend's camera box on the movie and big in the Cameras only layout
+  await host.click('#share-btn');
+  const inBox = await waitFor(() => friend.$eval('#cam-float .mini.screen video', (v) => v.readyState >= 2), 20000);
+  check('screen share shows on the movie for others', !!inBox, await host.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | ')));
+  await friend.selectOption('#layout-select', 'meet');
+  const meetOk = await friend.evaluate(() => getComputedStyle(document.querySelector('.stage-col')).display === 'none' && document.querySelectorAll('#tiles .tile').length === 2);
+  check('Cameras only layout hides the movie and shows the crew', meetOk);
+  const bigShare = await waitFor(() => friend.$eval('#screens .screen-tile video', (v) => v.readyState >= 2 && v.getBoundingClientRect().height > 300), 10000);
+  check('shared screen is big in Cameras only', !!bigShare);
+  await sleep(300);
+  await friend.screenshot({ path: 'E:/imp/scratch/watch-party/layout-meet-share.png' });
+  await host.click('#share-btn');
+  check('stopping the share removes it for others', !!(await waitFor(() => friend.$$eval('#screens .screen-tile, #cam-float .mini.screen', (e) => e.length === 0), 15000)));
+  await friend.selectOption('#layout-select', 'big');
 
   // YouTube link (needs YouTube to load in headless Chrome)
   host.once('dialog', (d) => d.accept());

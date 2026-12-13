@@ -15,6 +15,7 @@ export interface Profile {
   ranges: Range[];
   cam: boolean;
   mic: boolean;
+  screen?: boolean;
 }
 
 export interface Playback {

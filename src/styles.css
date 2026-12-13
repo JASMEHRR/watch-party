@@ -1179,3 +1179,134 @@ body.pip-body .chat-overlay {
     width: min(320px, calc(100vw - 24px));
   }
 }
+
+/* ---------- Shared screens ---------- */
+.screens {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.screen-tile {
+  position: relative;
+  background: #000;
+  border-radius: 10px;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+}
+.screen-tile video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.screen-tile:fullscreen {
+  border-radius: 0;
+}
+.screen-label {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.screen-label span {
+  background: rgba(0, 0, 0, 0.7);
+  padding: 2px 8px;
+  border-radius: 6px;
+  margin-right: auto;
+}
+.screen-label .make-host {
+  border: 0;
+  background: rgba(0, 0, 0, 0.7);
+  color: var(--text);
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.screen-label .make-host:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.screen-label .make-host.danger:hover {
+  background: var(--red);
+  color: #fff;
+}
+.cam-float-tiles .mini.screen {
+  grid-column: span 2;
+  background: #000;
+}
+.cam-float-tiles .mini.screen video {
+  object-fit: contain;
+}
+
+/* ---------- Cameras only: a video call like Google Meet ---------- */
+.app[data-layout='meet'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: 'top' 'side';
+}
+.app[data-layout='meet'] .stage-col {
+  display: none;
+}
+.app[data-layout='meet'] .side {
+  flex-direction: row;
+  border-left: 0;
+}
+.app[data-layout='meet'] .people-panel {
+  flex: 1;
+  max-height: none;
+  border-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+}
+.app[data-layout='meet'] .people-panel .panel-head {
+  display: none;
+}
+.app[data-layout='meet'] .screens .screen-tile {
+  aspect-ratio: auto;
+  height: min(62vh, 760px);
+}
+.app[data-layout='meet'] .tiles {
+  flex: 1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-content: center;
+  gap: 12px;
+}
+.app[data-layout='meet'] .tile {
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+}
+.app[data-layout='meet'] .tile .avatar {
+  font-size: 56px;
+}
+.app[data-layout='meet'] .tile .label {
+  font-size: 14px;
+}
+.app[data-layout='meet'] .chat-panel {
+  width: 340px;
+  flex: none;
+  border-left: 1px solid var(--line);
+}
+@media (max-width: 900px) {
+  .app[data-layout='meet'] .side {
+    flex-direction: column;
+  }
+  .app[data-layout='meet'] .chat-panel {
+    width: auto;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+/* While someone shares, cameras shrink into a row under the screen */
+.app[data-layout='meet'] .screens:not([hidden]) ~ .tiles {
+  flex: none;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.app[data-layout='meet'] .screens:not([hidden]) ~ .tiles .tile .avatar {
+  font-size: 30px;
+}
