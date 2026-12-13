@@ -3,6 +3,7 @@
 import { chromium } from 'playwright-core';
 import http from 'node:http';
 import fs from 'node:fs';
+import { spawn } from 'node:child_process';
 
 const [siteUrl = 'http://localhost:4173/', videoPath, mode = 'file'] = process.argv.slice(2);
 if (!videoPath || !fs.existsSync(videoPath)) {
@@ -32,15 +33,25 @@ async function waitFor(fn, timeout = 30000, every = 250) {
 
 // A local link server with range + CORS, like a home media server that allows it.
 let linkServer = null;
-if (mode === 'link') {
+// nocors: the link's program blocks websites, so the site must use the link helper.
+const usesLink = mode === 'link' || mode === 'nocors';
+let helper = null;
+if (mode === 'nocors') {
+  helper = spawn(process.execPath, ['tools/link-helper.mjs'], { stdio: 'inherit' });
+  await sleep(800);
+}
+if (usesLink) {
   const size = fs.statSync(videoPath).size;
   linkServer = http
     .createServer((req, res) => {
-      const headers = {
+      const cors = {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Expose-Headers': 'Content-Range, Content-Length',
         'Access-Control-Allow-Headers': 'Range',
         'Access-Control-Allow-Private-Network': 'true',
+      };
+      const headers = {
+        ...(mode === 'nocors' ? {} : cors),
         'Accept-Ranges': 'bytes',
         'Content-Type': 'video/mp4',
       };
@@ -99,7 +110,7 @@ try {
   check('friend sees host', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('host: Host')), 20000)));
 
   // Host adds the movie
-  if (mode === 'link') {
+  if (usesLink) {
     await host.fill('#link-input', 'http://localhost:8099/test.mp4');
     await host.click('#link-form button[type=submit]');
   } else {
@@ -188,6 +199,7 @@ try {
 } finally {
   await browser.close();
   linkServer?.close();
+  helper?.kill();
 }
 
 const failed = results.filter((r) => !r.ok).length;

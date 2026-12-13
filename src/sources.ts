@@ -80,9 +80,16 @@ function parseTotal(contentRange: string | null): number | null {
   return m ? Number(m[1]) : null;
 }
 
-const READ_FAILED =
-  "Your browser couldn't read that link. Usually the program behind it blocks other websites from reading it, " +
-  'or Chrome is asking for local network access (click Allow if you see that). You can pick the file instead.';
+/** Small program on the host's PC (tools/link-helper.mjs) that passes local links through. */
+const HELPER = 'http://127.0.0.1:8787';
+
+const HELPER_NEEDED =
+  "Your browser couldn't read that link: the program behind it doesn't let websites read it. " +
+  'Fix: on this PC, double-click "Start link helper.bat" in the watch-party folder, keep that window open, ' +
+  'then click Use link again (click Allow if Chrome asks about local network access). Or pick the file instead.';
+
+/** The browser could not reach the URL at all (blocked or offline), as opposed to a bad answer. */
+class Unreachable extends Error {}
 
 export class LinkSource implements ByteSource {
   readonly kind = 'link';
@@ -108,20 +115,38 @@ export class LinkSource implements ByteSource {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       throw new SourceError('Only http:// and https:// links work.');
     }
-    if (location.protocol === 'https:' && parsed.protocol === 'http:' && !isLoopback(parsed.hostname)) {
-      throw new SourceError(
-        'Browsers block secure sites from reading plain http:// links on your network (like 192.168...). ' +
-          'Use the localhost / 127.0.0.1 version of the link, an https:// link, or pick the file instead.',
-      );
-    }
+    // A secure page may not read plain http:// addresses like 192.168..., so those always go through the helper.
+    const directAllowed = !(location.protocol === 'https:' && parsed.protocol === 'http:' && !isLoopback(parsed.hostname));
 
+    if (directAllowed) {
+      try {
+        return await LinkSource.probe(parsed.href, parsed);
+      } catch (err) {
+        if (!(err instanceof Unreachable)) throw err;
+      }
+    }
+    try {
+      return await LinkSource.probe(`${HELPER}/stream?url=${encodeURIComponent(parsed.href)}`, parsed);
+    } catch (err) {
+      if (err instanceof Unreachable) throw new SourceError(HELPER_NEEDED);
+      throw err;
+    }
+  }
+
+  private static async probe(readUrl: string, parsed: URL): Promise<LinkSource> {
+    const viaHelper = readUrl.startsWith(HELPER);
     let res: Response;
     try {
-      res = await fetch(parsed.href, { headers: { Range: 'bytes=0-0' }, cache: 'no-store' });
+      res = await fetch(readUrl, { headers: { Range: 'bytes=0-0' }, cache: 'no-store' });
     } catch {
-      throw new SourceError(READ_FAILED);
+      throw new Unreachable();
     }
-    if (!res.ok) throw new SourceError(`The link answered with error ${res.status}.`);
+    if (!res.ok) {
+      const detail = viaHelper ? (await res.text().catch(() => '')).slice(0, 200) : '';
+      throw new SourceError(
+        detail ? `The link helper says: ${detail}` : `The link answered with error ${res.status}.`,
+      );
+    }
     const status = res.status;
     const contentRange = res.headers.get('Content-Range');
     const contentType = res.headers.get('Content-Type') ?? '';
@@ -138,7 +163,7 @@ export class LinkSource implements ByteSource {
     if (total === null) {
       // Content-Range is often not exposed cross-origin. Content-Length on a HEAD always is.
       try {
-        const head = await fetch(parsed.href, { method: 'HEAD', cache: 'no-store' });
+        const head = await fetch(readUrl, { method: 'HEAD', cache: 'no-store' });
         const len = Number(head.headers.get('Content-Length'));
         if (head.ok && Number.isFinite(len) && len > 0) total = len;
       } catch {
@@ -147,9 +172,15 @@ export class LinkSource implements ByteSource {
     }
     if (!total) throw new SourceError("Couldn't tell how big the video at that link is, so it can't be sent ahead.");
 
-    const lastSegment = decodeURIComponent(parsed.pathname.split('/').filter(Boolean).pop() ?? '');
+    const rawSegment = parsed.pathname.split('/').filter(Boolean).pop() ?? '';
+    let lastSegment = rawSegment;
+    try {
+      lastSegment = decodeURIComponent(rawSegment);
+    } catch {
+      // keep it encoded
+    }
     const name = lastSegment || parsed.hostname;
-    return new LinkSource(parsed.href, name, total, guessMime(name, contentType.split(';')[0].trim()));
+    return new LinkSource(readUrl, name, total, guessMime(name, contentType.split(';')[0].trim()));
   }
 
   async read(offset: number, length: number): Promise<ArrayBuffer> {
