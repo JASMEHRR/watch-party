@@ -10,3 +10,6 @@
 - No TURN relay by default (free tiers have caps). Set `VITE_TURN_URLS`, `VITE_TURN_USERNAME`, `VITE_TURN_CREDENTIAL` in `.env` to add one.
 - Shared state (host, movie, playback) is last writer wins with no validation; the UI only lets the host change movie and playback. Fine for friends, not for strangers.
 - Video call is a full mesh: good for about 2 to 5 people.
+- Relay (TURN) is optional: set the VITE_TURN_CREDENTIALS_URL GitHub secret (Metered Open Relay credentials URL). Without it, pairs whose Wi-Fi blocks direct links cannot see each other's camera or chat. Undo: delete the secret.
+- Identity is persisted per browser ('local'), so a reloading host stays host. Two tabs of one browser count as the same person.
+- Saved movies are kept 6 hours after last use in any room, then deleted on the next visit; Leave deletes immediately.

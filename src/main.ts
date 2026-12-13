@@ -1,4 +1,4 @@
-import { Party, type Playback, type Profile } from './party';
+import { Party, fetchTurnServers, type Playback, type Profile } from './party';
 import { getLocalMedia, setTrackEnabled } from './call';
 import {
   CHUNK_SIZE,
@@ -290,7 +290,7 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   if (!wantCam) setTrackEnabled(localStream, 'video', false);
   if (!wantMic) setTrackEnabled(localStream, 'audio', false);
 
-  party = new Party(roomId);
+  party = new Party(roomId, await fetchTurnServers());
   wireRoom();
   await party.start();
 

@@ -2,7 +2,7 @@
 // and the piece requests. Connections are browser to browser; free public
 // Nostr relays are only used so browsers can find each other.
 
-import { joinRoom, type Room, type SharedState, type UserState, type MessageAction, type RequestAction } from 'trystero';
+import { joinRoom, type TurnServerConfig, type Room, type SharedState, type UserState, type MessageAction, type RequestAction } from 'trystero';
 import type { MovieMeta } from './sources';
 import type { Range } from './transfer';
 
@@ -46,7 +46,30 @@ export interface PieceRequest {
   index: number;
 }
 
-function turnConfig() {
+/**
+ * Relay servers for people whose networks block direct connections.
+ * VITE_TURN_CREDENTIALS_URL: a Metered Open Relay credentials URL (returns a list of servers).
+ * Or VITE_TURN_URLS / VITE_TURN_USERNAME / VITE_TURN_CREDENTIAL for a fixed server.
+ */
+export async function fetchTurnServers(): Promise<TurnServerConfig[] | undefined> {
+  const url = import.meta.env.VITE_TURN_CREDENTIALS_URL as string | undefined;
+  if (!url) return turnConfig();
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error(`relay list answered ${res.status}`);
+    const list = (await res.json()) as Array<{ urls?: string | string[]; username?: string; credential?: string }>;
+    const relays = list.filter((s) => s.urls && [s.urls].flat().some((u) => u.startsWith('turn')));
+    return relays.length ? (relays as TurnServerConfig[]) : turnConfig();
+  } catch (err) {
+    console.warn('Relay servers unavailable, using direct connections only:', err);
+    return turnConfig();
+  }
+}
+
+function turnConfig(): TurnServerConfig[] | undefined {
   const urls = import.meta.env.VITE_TURN_URLS as string | undefined;
   if (!urls) return undefined;
   return [
@@ -72,10 +95,10 @@ export class Party {
   readonly clock: RequestAction<null, number>;
   selfId = '';
 
-  constructor(readonly roomId: string) {
+  constructor(readonly roomId: string, turn?: TurnServerConfig[]) {
     this.room = joinRoom(
       // identity 'local': the same browser keeps the same id after a reload, so a host stays host.
-      { appId: APP_ID, password: roomId, turnConfig: turnConfig(), identity: 'local' },
+      { appId: APP_ID, password: roomId, turnConfig: turn ?? turnConfig(), identity: 'local' },
       roomId,
     );
     this.host = this.room.makeState<string | null>('host', null);
