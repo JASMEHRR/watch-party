@@ -24,3 +24,8 @@
 - Also deployed to Vercel as project onepieceit (https://onepieceit.vercel.app), static upload of dist. Not git-linked: redeploy with `npm run build; npx vercel deploy dist --prod --yes --project onepieceit` from a logged-in terminal.
 - Cameras only layout (meet): hides the movie, big camera grid plus chat, like a call. Screen sharing sends a second stream tagged kind 'screen'; it shows big in the crew panel and in the camera box on the movie.
 - Vercel builds from GitHub on every push (vercel.json: npm ci, npm run build, dist). GitHub Pages keeps deploying too.
+- Hand raise lives in each person's profile (hand: timestamp or null), so a late joiner sees raised hands too. The captain can lower one with host-cmd 'lower-hand'.
+- Reactions are a fire-and-forget message action limited to 8 fixed emojis (others are ignored), 300 ms apart per sender. They float over the movie, or over the page in Cameras only.
+- Auto leave is a per-device setting (Never, 30 min to 3 h, or when the movie ends) with a 60 s warning and a Stay button. Leaving goes through the normal Leave path, so the movie is deleted too.
+- Pop out on tab switch uses Chrome's automatic picture-in-picture (mediaSession 'enterpictureinpicture'). Browsers block opening a pop-out without a click, so this is the only way; it does nothing where unsupported. On by default, switch in Settings.
+- Your sites: bookmarks are kept in this browser only (localStorage, max 24). A video or YouTube link plays on click; any other site opens in a new tab to find a link. Built-in icons: YouTube and the Internet Archive feature films collection (free, legal).

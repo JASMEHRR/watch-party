@@ -89,6 +89,14 @@ const autoDeleteCheck = $<HTMLInputElement>('autodelete-check');
 const deleteNowBtn = $<HTMLButtonElement>('delete-now-btn');
 const deletedNote = $('deleted-note');
 const shareBtn = $<HTMLButtonElement>('share-btn');
+const handBtn = $<HTMLButtonElement>('hand-btn');
+const autoPipCheck = $<HTMLInputElement>('autopip-check');
+const autoLeaveSelect = $<HTMLSelectElement>('autoleave-select');
+const sitesBlock = $('sites-block');
+const sitesEl = $('sites');
+const stageReactions = $('stage-reactions');
+const pageReactions = $('page-reactions');
+const siteForm = $<HTMLFormElement>('site-form');
 const screensEl = $('screens');
 
 const ICONS = {
@@ -188,6 +196,8 @@ let deletedFor: string | null = null;
 let userVolume = 1;
 let duckLevel = 1;
 let kicked = false;
+let handUp: number | null = null;
+const handSeen = new Map<string, number>(); // userId -> when we last announced their hand
 
 function nameOf(userId: string): string {
   if (userId === party.selfId) return myName;
@@ -336,6 +346,7 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   sessionStorage.removeItem(createdKey);
 
   markReady();
+  scheduleAutoLeave();
   publishProfileNow();
   loadCaptions(party.captions.get());
   refreshClock();
@@ -419,7 +430,16 @@ function wireRoom(): void {
   });
 
   party.hostCmd.onMessage((msg, { userId }) => {
-    if (msg?.type !== 'mute' || userId !== party.host.get() || !micOn) return;
+    if (userId !== party.host.get()) return;
+    if (msg?.type === 'lower-hand' && handUp) {
+      handUp = null;
+      publishProfileNow();
+      renderControls();
+      renderTiles();
+      toast('The captain lowered your hand.');
+      return;
+    }
+    if (msg?.type !== 'mute' || !micOn) return;
     micOn = false;
     setTrackEnabled(localStream, 'audio', false);
     renderControls();
@@ -440,6 +460,11 @@ function wireRoom(): void {
   party.profiles.onChange((value, ctx) => {
     if (value?.name) nameCache.set(ctx.userId, value.name);
     if (!ctx.self && value && !value.screen) screenStreams.delete(ctx.userId);
+    if (!ctx.self && value?.hand && handSeen.get(ctx.userId) !== value.hand && ctx.online) {
+      handSeen.set(ctx.userId, value.hand);
+      systemMessage(`✋ ${value.name} raised their hand`);
+      if (party.isHost()) toast(`✋ ${value.name} raised their hand`);
+    } else if (!value?.hand) handSeen.delete(ctx.userId);
     if (value && !ctx.self && !announced.has(ctx.userId) && ctx.online) {
       announced.add(ctx.userId);
       systemMessage(`${value.name} joined`);
@@ -447,6 +472,10 @@ function wireRoom(): void {
     renderTiles();
     renderStatus();
     downloader?.pump();
+  });
+
+  party.react.onMessage((msg, { userId }) => {
+    if (typeof msg?.emoji === 'string' && REACTIONS.includes(msg.emoji)) showReaction(userId, msg.emoji);
   });
 
   party.chat.onMessage((msg, { userId }) => {
@@ -516,6 +545,7 @@ function myProfile(): Profile {
     cam: camOn,
     mic: micOn,
     screen: !!screenStream,
+    hand: handUp,
   };
 }
 
@@ -1143,7 +1173,8 @@ function renderStatus(): void {
         ? ' · you can control playback'
         : '';
   statusEl.textContent = `${online.size} aboard · ${hostText}${controlText}`;
-  peopleCount.textContent = String(online.size);
+  const hands = [...online].filter((id) => (id === party.selfId ? handUp : party.profiles.get(id)?.hand)).length;
+  peopleCount.textContent = hands ? `${online.size} · ✋${hands}` : String(online.size);
   hostBanner.hidden = party.isHost() || party.hostOnline();
   hostBanner.querySelector('span')!.textContent = hostId ? 'The captain left.' : 'Nobody is captain yet.';
 }
@@ -1183,6 +1214,9 @@ function renderControls(): void {
   micBtn.setAttribute('aria-label', micOn ? 'Mute mic' : 'Unmute mic');
   camBtn.setAttribute('aria-label', camOn ? 'Turn camera off' : 'Turn camera on');
   micBtn.disabled = !localStream?.getAudioTracks().length;
+  handBtn.classList.toggle('on', !!handUp);
+  handBtn.setAttribute('aria-label', handUp ? 'Lower your hand' : 'Raise your hand');
+  handBtn.title = handUp ? 'Lower your hand' : 'Raise your hand';
   shareBtn.innerHTML = ICONS.screen;
   shareBtn.classList.toggle('on', !!screenStream);
   shareBtn.setAttribute('aria-label', screenStream ? 'Stop sharing your screen' : 'Share your screen');
@@ -1198,6 +1232,7 @@ function renderStage(): void {
   empty.hidden = !!m;
   moviebar.hidden = !m;
   addOptions.hidden = !host;
+  sitesBlock.hidden = !host;
   addLead.hidden = !host;
   waitingNote.hidden = host;
   addTitle.textContent = host ? 'Add a movie' : 'No movie yet';
@@ -1376,6 +1411,17 @@ function renderTiles(): void {
         }
       });
       actions.append(give);
+      if (profile?.hand) {
+        const lower = document.createElement('button');
+        lower.className = 'make-host';
+        lower.type = 'button';
+        lower.textContent = 'Lower hand';
+        lower.addEventListener('click', () => {
+          const peers = party.peerIdsOf(userId);
+          if (peers.length) party.hostCmd.send({ type: 'lower-hand' }, { target: peers }).catch(() => undefined);
+        });
+        actions.append(lower);
+      }
       if (profile?.mic) {
         const mute = document.createElement('button');
         mute.className = 'make-host';
@@ -1423,6 +1469,13 @@ function renderTiles(): void {
       badge.className = 'pill';
       badge.textContent = 'can control';
       label.append(badge);
+    }
+    if (profile?.hand) {
+      const hand = document.createElement('span');
+      hand.className = 'pill hand';
+      hand.textContent = '✋';
+      hand.title = 'Hand raised';
+      label.append(hand);
     }
     if (profile && !profile.mic) {
       const muted = document.createElement('span');
@@ -1746,11 +1799,14 @@ interface DocumentPip {
 }
 let pipWindow: Window | null = null;
 
-async function togglePip(): Promise<void> {
+let pipWasAuto = false;
+
+async function togglePip(auto = false): Promise<void> {
   if (pipWindow) {
     pipWindow.close();
     return;
   }
+  pipWasAuto = auto;
   if (yt) {
     toast("Pop-out doesn't work with YouTube links. Right-click the YouTube video twice and pick Picture in picture instead.", 'error');
     return;
@@ -2064,14 +2120,17 @@ $('invite-btn').addEventListener('click', async () => {
     prompt('Copy this invite link:', location.href);
   }
 });
-$('leave-btn').addEventListener('click', async () => {
+$('leave-btn').addEventListener('click', () => void leaveRoom());
+
+async function leaveRoom(): Promise<void> {
+  stopShare();
   store?.saveNow();
   localStream?.getTracks().forEach((t) => t.stop());
   await party?.leave().catch(() => undefined);
   await stopDownload().catch(() => undefined);
   await deleteSavedMovies().catch(() => undefined);
   location.href = location.pathname;
-});
+}
 
 captionsInput.addEventListener('change', async () => {
   const file = captionsInput.files?.[0];
@@ -2245,6 +2304,7 @@ function onMovieEnded(): void {
   const m = party?.movie.get();
   if (!m || endHandledFor === m.id) return;
   endHandledFor = m.id;
+  if (autoLeaveSelect.value === 'end') startLeaveCountdown('The movie ended.');
   if (autoDeleteCheck.checked && canDeleteCopy(m)) void deleteMyCopy(true);
 }
 
@@ -2326,6 +2386,309 @@ document.addEventListener('click', (e) => {
   const menu = $('settings') as HTMLDetailsElement;
   if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
 });
+
+// ---------- Hand raise ----------
+handBtn.addEventListener('click', () => {
+  handUp = handUp ? null : Date.now();
+  publishProfileNow();
+  renderControls();
+  renderTiles();
+  renderStatus();
+  if (handUp) systemMessage('✋ You raised your hand');
+});
+
+// ---------- Emoji reactions ----------
+const REACTIONS = ['👍', '😂', '😮', '❤️', '👏', '🔥', '🎉', '😢'];
+let lastReaction = 0;
+
+for (const emoji of REACTIONS) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'react-btn';
+  b.textContent = emoji;
+  b.setAttribute('aria-label', `React ${emoji}`);
+  b.addEventListener('click', () => sendReaction(emoji));
+  $('react-pop').append(b);
+}
+
+function sendReaction(emoji: string): void {
+  if (!party?.selfId || performance.now() - lastReaction < 300) return;
+  lastReaction = performance.now();
+  showReaction(party.selfId, emoji);
+  party.react.send({ emoji }).catch(() => undefined);
+}
+
+/** Floats the emoji up over the movie (or over the page in the call layout) and flashes it on their tile. */
+function showReaction(userId: string, emoji: string): void {
+  const onStage = app.dataset.layout !== 'meet' || !!stage.ownerDocument.fullscreenElement || stage.ownerDocument !== document;
+  const layer = onStage ? stageReactions : pageReactions;
+  const el = document.createElement('div');
+  el.className = 'float-emoji';
+  el.style.left = `${8 + Math.random() * 78}%`;
+  const face = document.createElement('span');
+  face.className = 'face';
+  face.textContent = emoji;
+  const who = document.createElement('span');
+  who.className = 'who';
+  who.textContent = userId === party.selfId ? 'You' : nameOf(userId);
+  el.append(face, who);
+  layer.append(el);
+  window.setTimeout(() => el.remove(), 3200);
+  while (layer.children.length > 30) layer.firstElementChild?.remove();
+
+  const tile = tiles.get(userId)?.el;
+  if (tile) {
+    tile.querySelector('.tile-react')?.remove();
+    const badge = document.createElement('span');
+    badge.className = 'tile-react';
+    badge.textContent = emoji;
+    tile.append(badge);
+    window.setTimeout(() => badge.remove(), 2500);
+  }
+}
+
+// Close the reaction picker after picking or clicking elsewhere.
+document.addEventListener('click', (e) => {
+  const menu = $('react-menu') as HTMLDetailsElement;
+  if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
+});
+
+// ---------- Auto leave ----------
+let leaveTimer: number | null = null;
+let countdown: { timer: number; el: HTMLElement } | null = null;
+
+function scheduleAutoLeave(): void {
+  if (leaveTimer !== null) clearTimeout(leaveTimer);
+  leaveTimer = null;
+  const minutes = Number(autoLeaveSelect.value);
+  if (minutes > 0) leaveTimer = window.setTimeout(() => startLeaveCountdown(`${formatMinutes(minutes)} are up.`), minutes * 60000);
+}
+
+function formatMinutes(m: number): string {
+  return m < 60 ? `${m} minutes` : m === 60 ? '1 hour' : `${m / 60} hours`;
+}
+
+/** A minute's warning with a Stay button, then leave (which also deletes the movie from this device). */
+function startLeaveCountdown(reason: string): void {
+  if (countdown || app.hidden) return;
+  let left = 60;
+  const el = document.createElement('div');
+  el.className = 'toast leave-warning';
+  const text = document.createElement('span');
+  const stay = document.createElement('button');
+  stay.type = 'button';
+  stay.className = 'btn primary';
+  stay.textContent = 'Stay';
+  el.append(text, stay);
+  toastsEl.append(el);
+  const update = () => (text.textContent = `${reason} Leaving the room in ${left} s.`);
+  update();
+  const timer = window.setInterval(() => {
+    left--;
+    update();
+    if (left <= 0) {
+      cancelCountdown();
+      void leaveRoom();
+    }
+  }, 1000);
+  countdown = { timer, el };
+  stay.addEventListener('click', () => {
+    cancelCountdown();
+    scheduleAutoLeave(); // the same timer starts again from now
+    toast('Staying. The timer started again.', 'ok');
+  });
+}
+
+function cancelCountdown(): void {
+  if (!countdown) return;
+  clearInterval(countdown.timer);
+  countdown.el.remove();
+  countdown = null;
+}
+
+autoLeaveSelect.value = localStorage.getItem('wp-autoleave') ?? 'off';
+if (!autoLeaveSelect.value) autoLeaveSelect.value = 'off';
+autoLeaveSelect.addEventListener('change', () => {
+  localStorage.setItem('wp-autoleave', autoLeaveSelect.value);
+  cancelCountdown();
+  scheduleAutoLeave();
+  if (autoLeaveSelect.value !== 'off') {
+    toast(
+      autoLeaveSelect.value === 'end'
+        ? 'You will leave a minute after the movie ends.'
+        : `You will leave in ${formatMinutes(Number(autoLeaveSelect.value))}.`,
+      'ok',
+    );
+  }
+});
+
+// ---------- Pop out when switching tabs ----------
+autoPipCheck.checked = localStorage.getItem('wp-autopip') !== 'off';
+autoPipCheck.addEventListener('change', () => localStorage.setItem('wp-autopip', autoPipCheck.checked ? 'on' : 'off'));
+try {
+  // Chrome calls this when you switch tabs while the movie plays (automatic picture-in-picture).
+  navigator.mediaSession?.setActionHandler('enterpictureinpicture' as MediaSessionAction, () => {
+    if (!autoPipCheck.checked || pipWindow || !player.dataset.movie || yt) return;
+    togglePip(true).catch(() => undefined);
+  });
+} catch {
+  // This browser has no automatic picture-in-picture; the Pop out button still works.
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && pipWindow && pipWasAuto) pipWindow.close();
+});
+
+// ---------- Your sites (bookmarks as app icons) ----------
+interface Site {
+  name: string;
+  url: string;
+}
+const BUILT_IN_SITES: Array<Site & { color: string; glyph: string; note: string }> = [
+  { name: 'YouTube', url: 'https://www.youtube.com/', color: '#e62117', glyph: '▶', note: 'Find a video, copy its link, paste it here' },
+  {
+    name: 'Free movies',
+    url: 'https://archive.org/details/feature_films',
+    color: '#5a6b7d',
+    glyph: '🎬',
+    note: 'Internet Archive: free classic films. Right-click a download link (MP4), copy it, paste it here',
+  },
+];
+
+function loadSites(): Site[] {
+  try {
+    const list = JSON.parse(localStorage.getItem('wp-sites') ?? '[]') as Site[];
+    return Array.isArray(list) ? list.filter((s) => typeof s?.url === 'string' && /^https?:\/\//i.test(s.url)).slice(0, 24) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSites(list: Site[]): void {
+  localStorage.setItem('wp-sites', JSON.stringify(list.slice(0, 24)));
+}
+
+/** A link that plays as it is, rather than a site to browse. */
+function playableLink(url: string): boolean {
+  if (youtubeId(url)) return true;
+  try {
+    const u = new URL(url);
+    return isLocalAddress(u.hostname) || /\.(mp4|m4v|webm|mov|ogv|mkv)$/i.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function hueOf(text: string): number {
+  let h = 0;
+  for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return h;
+}
+
+function openSite(site: Site, note?: string): void {
+  if (playableLink(site.url)) {
+    linkInput.value = site.url;
+    void addLink(site.url);
+    return;
+  }
+  window.open(site.url, '_blank', 'noopener');
+  linkInput.focus();
+  toast(note ?? 'Find a video there, copy its link and paste it here.', 'info', 9000);
+}
+
+function siteIcon(site: Site, opts: { color: string; glyph: string; note?: string; removable: boolean; index?: number }): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'site';
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'site-btn';
+  b.title = `${site.name}\n${site.url}`;
+  const icon = document.createElement('span');
+  icon.className = 'site-icon';
+  icon.style.background = opts.color;
+  icon.textContent = opts.glyph;
+  const name = document.createElement('span');
+  name.className = 'site-name';
+  name.textContent = site.name;
+  b.append(icon, name);
+  b.addEventListener('click', () => openSite(site, opts.note));
+  wrap.append(b);
+  if (playableLink(site.url)) {
+    const tag = document.createElement('span');
+    tag.className = 'site-play';
+    tag.textContent = '▶';
+    tag.title = 'Plays straight away';
+    wrap.append(tag);
+  }
+  if (opts.removable) {
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'site-x';
+    x.textContent = '×';
+    x.setAttribute('aria-label', `Remove ${site.name}`);
+    x.addEventListener('click', () => {
+      const list = loadSites();
+      list.splice(opts.index ?? -1, 1);
+      saveSites(list);
+      renderSites();
+    });
+    wrap.append(x);
+  }
+  return wrap;
+}
+
+function renderSites(): void {
+  sitesEl.replaceChildren();
+  for (const s of BUILT_IN_SITES) sitesEl.append(siteIcon(s, { color: s.color, glyph: s.glyph, note: s.note, removable: false }));
+  loadSites().forEach((s, index) => {
+    sitesEl.append(siteIcon(s, { color: `hsl(${hueOf(s.name)} 55% 38%)`, glyph: s.name.slice(0, 1).toUpperCase(), removable: true, index }));
+  });
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'site-btn add';
+  const plus = document.createElement('span');
+  plus.className = 'site-icon';
+  plus.textContent = '+';
+  const label = document.createElement('span');
+  label.className = 'site-name';
+  label.textContent = 'Add';
+  add.append(plus, label);
+  add.addEventListener('click', () => {
+    siteForm.hidden = false;
+    const url = $<HTMLInputElement>('site-url');
+    if (!url.value && /^https?:\/\//i.test(linkInput.value)) url.value = linkInput.value;
+    (url.value ? $<HTMLInputElement>('site-name') : url).focus();
+  });
+  const wrap = document.createElement('div');
+  wrap.className = 'site';
+  wrap.append(add);
+  sitesEl.append(wrap);
+}
+
+siteForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const urlInput = $<HTMLInputElement>('site-url');
+  const nameInput2 = $<HTMLInputElement>('site-name');
+  let url: URL;
+  try {
+    url = new URL(urlInput.value.trim());
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('bad');
+  } catch {
+    toast('That link needs to start with http:// or https://', 'error');
+    return;
+  }
+  const yt = youtubeId(url.href);
+  const name = nameInput2.value.trim().slice(0, 30) || (yt ? 'YouTube video' : url.hostname.replace(/^www\./, ''));
+  const list = loadSites().filter((s) => s.url !== url.href);
+  list.push({ name, url: url.href });
+  saveSites(list);
+  urlInput.value = '';
+  nameInput2.value = '';
+  siteForm.hidden = true;
+  renderSites();
+  toast(`Saved ${name}.`, 'ok');
+});
+$('site-cancel').addEventListener('click', () => (siteForm.hidden = true));
+renderSites();
 
 hookFilePicker(fileInput);
 hookFilePicker(fileInput2);

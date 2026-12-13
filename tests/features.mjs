@@ -84,9 +84,31 @@ try {
   check('Crew button opens the crew panel', await host.$eval('.side', (s) => getComputedStyle(s).display !== 'none'));
   await host.click('#crew-btn');
 
-  // Web link: everyone streams it straight from the web
-  await host.fill('#link-input', WEB_VIDEO);
-  await host.click('#link-form button[type=submit]');
+  // Hand raise: the captain sees it and can lower it
+  await friend.click('#hand-btn');
+  check('raised hand shows for the captain', !!(await waitFor(() => host.$$eval('.tile .pill.hand', (e) => e.length === 1), 15000)));
+  check('crew button counts raised hands', (await host.$eval('#people-count', (e) => e.textContent)).includes('✋1'));
+  await host.evaluate(() => [...document.querySelectorAll('.tile button')].find((b) => b.textContent === 'Lower hand')?.click());
+  check('captain can lower a hand', !!(await waitFor(() => friend.$eval('#hand-btn', (b) => !b.classList.contains('on')), 15000)));
+
+  // Emoji reactions float up for everyone
+  await friend.click('#react-menu summary');
+  await friend.click('.react-btn >> nth=5');
+  const reacted = await waitFor(() => host.$$eval('#stage-reactions .float-emoji', (e) => e.some((x) => x.textContent.includes('🔥') && x.textContent.includes('Friend'))), 10000);
+  check('reaction shows for others with who sent it', !!reacted);
+
+  // Your sites: save a video link as an app icon, then one click plays it
+  check('YouTube and free movies icons are there', (await host.$$eval('.site-name', (e) => e.map((x) => x.textContent))).join(',').startsWith('YouTube,Free movies'));
+  await host.click('.site-btn.add');
+  await host.fill('#site-name', 'Flower');
+  await host.fill('#site-url', WEB_VIDEO);
+  await host.click('#site-form button[type=submit]');
+  check('saved site shows as an icon', (await host.$$eval('.site-name', (e) => e.map((x) => x.textContent))).includes('Flower'));
+  check('saved site is remembered', (await host.evaluate(() => localStorage.getItem('wp-sites'))).includes('Flower'));
+  await host.screenshot({ path: 'E:/imp/scratch/watch-party/sites.png' });
+
+  // Web link: everyone streams it straight from the web (started from the saved icon)
+  await host.evaluate(() => [...document.querySelectorAll('.site-btn')].find((b) => b.textContent.includes('Flower')).click());
   const webOk = await waitFor(() => friend.$eval('#player', (v) => v.src === 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4' && v.readyState >= 2), 30000);
   check('web link plays for the friend straight from the web', !!webOk, (await host.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | '))));
   if (webOk) {
@@ -150,9 +172,23 @@ try {
   await waitFor(() => host.$eval('#empty', (e) => !e.hidden), 10000);
   await host.setInputFiles('#file-input', videoPath);
   await waitFor(() => friend.$eval('#movie-sub', (e) => e.textContent.includes('Saved on this device')), 60000);
+  await friend.evaluate(() => {
+    const s = document.getElementById('autoleave-select');
+    s.value = 'end';
+    s.dispatchEvent(new Event('change'));
+  });
   await host.$eval('#player', async (v) => {
     v.currentTime = v.duration - 2;
     await v.play();
+  });
+  const warned = await waitFor(() => friend.$eval('.leave-warning', (e) => e.textContent.includes('Leaving the room in')).catch(() => false), 20000);
+  check('auto leave warns when the movie ends', !!warned);
+  await friend.click('.leave-warning button');
+  check('Stay cancels the auto leave', (await friend.$$('.leave-warning')).length === 0 && (await friend.$eval('#app', (a) => !a.hidden)));
+  await friend.evaluate(() => {
+    const s = document.getElementById('autoleave-select');
+    s.value = 'off';
+    s.dispatchEvent(new Event('change'));
   });
   const deleted = await waitFor(() => friend.$eval('#deleted-note', (e) => !e.hidden), 20000);
   const files = await friend.evaluate(async () => {

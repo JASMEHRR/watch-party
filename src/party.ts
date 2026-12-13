@@ -16,6 +16,7 @@ export interface Profile {
   cam: boolean;
   mic: boolean;
   screen?: boolean;
+  hand?: number | null; // when they raised their hand (ms), or null
 }
 
 export interface Playback {
@@ -97,7 +98,9 @@ export class Party {
   /** userIds the captain removed; they leave on their own and cannot rejoin this room. */
   readonly removed: SharedState<string[]>;
   /** Captain-only commands such as muting someone's mic. */
-  readonly hostCmd: MessageAction<{ type: 'mute' }>;
+  readonly hostCmd: MessageAction<{ type: 'mute' | 'lower-hand' }>;
+  /** Emoji reactions that float up over the movie. */
+  readonly react: MessageAction<{ emoji: string }>;
   selfId = '';
 
   constructor(readonly roomId: string, turn?: TurnServerConfig[]) {
@@ -118,7 +121,8 @@ export class Party {
     this.clock = this.room.makeAction<null, number>('clock', { kind: 'request' });
     this.clock.onRequest(() => Date.now());
     this.removed = this.room.makeState<string[]>('removed', [], { maxBytes: 8192 });
-    this.hostCmd = this.room.makeAction<{ type: 'mute' }>('host-cmd');
+    this.hostCmd = this.room.makeAction<{ type: 'mute' | 'lower-hand' }>('host-cmd');
+    this.react = this.room.makeAction<{ emoji: string }>('react');
   }
 
   async start(): Promise<void> {

@@ -51,6 +51,11 @@
             <button class="btn icon" id="mic-btn" type="button" aria-label="Mic">🎙️</button>
             <button class="btn icon" id="cam-btn" type="button" aria-label="Camera">📷</button>
             <button class="btn icon" id="share-btn" type="button" aria-label="Share your screen" title="Share your screen">🖥️</button>
+            <button class="btn icon" id="hand-btn" type="button" aria-label="Raise your hand" title="Raise your hand">✋</button>
+            <details class="react-menu" id="react-menu">
+              <summary class="btn icon" aria-label="Send a reaction" title="Send a reaction">😊</summary>
+              <div class="react-pop" id="react-pop"></div>
+            </details>
           </div>
           <select class="btn select" id="layout-select" aria-label="Layout" title="Layout">
             <option value="big">Big screen</option>
@@ -65,6 +70,18 @@
             <div class="settings-menu">
               <label class="check"><input type="checkbox" id="duck-check" checked /> Lower the movie when someone talks</label>
               <label class="check"><input type="checkbox" id="autodelete-check" checked /> Delete the movie from this device when it ends</label>
+              <label class="check"><input type="checkbox" id="autopip-check" checked /> Pop the movie out when I switch tabs</label>
+              <label class="field-row">
+                <span>Leave the room automatically</span>
+                <select class="btn select" id="autoleave-select">
+                  <option value="off">Never</option>
+                  <option value="30">After 30 minutes</option>
+                  <option value="60">After 1 hour</option>
+                  <option value="120">After 2 hours</option>
+                  <option value="180">After 3 hours</option>
+                  <option value="end">When the movie ends</option>
+                </select>
+              </label>
               <button class="btn" id="delete-now-btn" type="button" disabled>Delete the movie from this device now</button>
               <p class="hint">Leaving the room also deletes it. Anything left behind is cleared 6 hours later.</p>
             </div>
@@ -114,6 +131,16 @@
                   </div>
                 </form>
               </div>
+              <div class="sites-block" id="sites-block">
+                <div class="sites-head">Your sites</div>
+                <div class="sites" id="sites"></div>
+                <form class="site-form" id="site-form" hidden>
+                  <input id="site-name" maxlength="30" placeholder="Name (optional)" aria-label="Bookmark name" />
+                  <input id="site-url" type="url" placeholder="https://..." aria-label="Bookmark link" required />
+                  <button class="btn primary" type="submit">Save</button>
+                  <button class="btn ghost" id="site-cancel" type="button">Cancel</button>
+                </form>
+              </div>
               <p class="waiting" id="waiting-note" hidden>Waiting for the captain to add a movie.</p>
             </div>
           </div>
@@ -129,6 +156,7 @@
           <div class="stage-overlay dim" id="tap-overlay" hidden>
             <button class="btn primary big" id="tap-btn" type="button">Tap to start watching</button>
           </div>
+          <div class="reaction-layer" id="stage-reactions" aria-hidden="true"></div>
           <div class="buffering" id="buffering" hidden>Getting the next part of the movie…</div>
         </div>
 
@@ -198,6 +226,7 @@
       </aside>
     </div>
 
+    <div class="reaction-layer page" id="page-reactions" aria-hidden="true"></div>
     <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
     <script type="module" src="./src/main.ts"></script>
   </body>
