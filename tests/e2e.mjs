@@ -67,6 +67,8 @@ const browser = await chromium.launch({
 async function newPerson(label) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
   const page = await ctx.newPage();
+  // Note: on an https site, Chrome asks before it reads a localhost link.
+  // Headless Chrome cannot click Allow, so run link mode against a localhost site.
   page.on('pageerror', (e) => console.log(`[${label} pageerror] ${e.message}`));
   page.on('console', (m) => {
     if (m.type() === 'error') console.log(`[${label} console] ${m.text()}`);
