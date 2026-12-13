@@ -157,6 +157,59 @@ try {
   );
   check('host sees both cameras', !!camOk);
 
+  // Cameras floating on the video, visible while the movie runs
+  const floatOk = await waitFor(
+    () => friend.$$eval('#cam-float:not([hidden]) .mini video', (vs) => vs.filter((v) => !v.hidden && v.videoWidth > 0).length >= 2),
+    15000,
+  );
+  check('cameras show on top of the movie', !!floatOk);
+  const bar = await friend.$('#cam-float-bar');
+  const bb = await bar.boundingBox();
+  await friend.mouse.move(bb.x + 40, bb.y + bb.height / 2);
+  await friend.mouse.down();
+  await friend.mouse.move(bb.x - 200, bb.y + 120, { steps: 5 });
+  await friend.mouse.up();
+  const moved = await friend.$eval('#cam-float', (e) => e.style.left !== '' && e.style.right === 'auto');
+  check('camera box can be dragged', moved);
+
+  // Side panel resize
+  const sideBefore = await friend.$eval('.side', (e) => e.getBoundingClientRect().width);
+  const sp = await (await friend.$('#splitter')).boundingBox();
+  await friend.mouse.move(sp.x + 3, sp.y + 200);
+  await friend.mouse.down();
+  await friend.mouse.move(sp.x - 120, sp.y + 200, { steps: 5 });
+  await friend.mouse.up();
+  const sideAfter = await friend.$eval('.side', (e) => e.getBoundingClientRect().width);
+  check('side panel can be resized', sideAfter > sideBefore + 80, `${Math.round(sideBefore)} -> ${Math.round(sideAfter)} px`);
+
+  // Captions from the host reach the friend
+  const srtPath = 'E:/imp/scratch/watch-party/test.srt';
+  fs.writeFileSync(srtPath, '1\r\n00:00:01,000 --> 00:00:40,000\r\nHello captions\r\n\r\n2\r\n00:00:41,000 --> 00:01:30,000\r\nSecond line\r\n');
+  await host.setInputFiles('#captions-input', srtPath);
+  const capsOk = await waitFor(
+    () => friend.$eval('#player', (v) => v.textTracks.length > 0 && v.textTracks[0].mode === 'showing' && (v.textTracks[0].cues?.length ?? 0) === 2),
+    15000,
+  );
+  check('captions reach the friend', !!capsOk);
+  await friend.click('#cc-btn');
+  check('friend can turn captions off', await friend.$eval('#player', (v) => v.textTracks[0].mode === 'hidden'));
+
+  // Host gives control to the friend; the friend pauses and plays for everyone
+  await host.click('.tile:not(.self) .make-host:text("Give control")');
+  check('friend gets control', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('you can control')), 10000)));
+  await friend.$eval('#player', (v) => v.play());
+  const hostPlays = await waitFor(() => host.$eval('#player', (v) => !v.paused), 8000);
+  check('friend presses play, host plays', !!hostPlays);
+  await sleep(3000);
+  await friend.$eval('#player', (v) => (v.currentTime = 20));
+  await sleep(3000);
+  const [fpos, hpos] = await Promise.all([friend.$eval('#player', (v) => v.currentTime), host.$eval('#player', (v) => v.currentTime)]);
+  check('friend seeks, host follows', Math.abs(fpos - hpos) < 1.5 && fpos < 40, `friend ${fpos.toFixed(2)} host ${hpos.toFixed(2)}`);
+  await friend.$eval('#player', (v) => v.pause());
+  check('friend presses pause, host pauses', !!(await waitFor(() => host.$eval('#player', (v) => v.paused), 8000)));
+  await host.check('#everyone-check');
+  check('host can let everyone control', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('everyone can control')), 10000)));
+
   // Whole movie arrives
   const full = await waitFor(() => friend.$eval('#movie-sub', (e) => e.textContent.includes('Saved on this device')), 60000);
   check('friend finishes downloading', !!full, await friend.$eval('#movie-sub', (e) => e.textContent));
@@ -193,6 +246,23 @@ try {
   await third.setViewportSize({ width: 390, height: 844 });
   await sleep(500);
   await third.screenshot({ path: 'E:/imp/scratch/watch-party/phone-room.png', fullPage: true });
+
+  // Leaving deletes the saved movie from that device
+  const savedBefore = await friend.evaluate(async () => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('movies', { create: true });
+    let n = 0;
+    for await (const _ of dir.keys()) n++;
+    return n;
+  });
+  await friend.click('#leave-btn');
+  await friend.waitForSelector('#lobby:not([hidden])');
+  const savedAfter = await friend.evaluate(async () => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('movies', { create: true });
+    let n = 0;
+    for await (const _ of dir.keys()) n++;
+    return n;
+  });
+  check('leaving deletes the saved movie', savedBefore === 1 && savedAfter === 0, `${savedBefore} -> ${savedAfter} files`);
 } catch (err) {
   console.error('Test crashed:', err);
   results.push({ name: 'no crash', ok: false });

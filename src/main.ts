@@ -10,7 +10,8 @@ import {
   type ByteSource,
   type MovieMeta,
 } from './sources';
-import { ChunkStore, Downloader, type Holder } from './transfer';
+import { ChunkStore, Downloader, cleanupSavedMovies, deleteSavedMovies, type Holder } from './transfer';
+import { readCaptionFile } from './captions';
 
 // ---------- DOM ----------
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -60,6 +61,16 @@ const messagesEl = $('messages');
 const chatForm = $<HTMLFormElement>('chat-form');
 const chatInput = $<HTMLInputElement>('chat-input');
 const toastsEl = $('toasts');
+const camFloat = $('cam-float');
+const camFloatBar = $('cam-float-bar');
+const camFloatTiles = $('cam-float-tiles');
+const camsBtn = $<HTMLButtonElement>('cams-btn');
+const ccBtn = $<HTMLButtonElement>('cc-btn');
+const addCaptionsBtn = $('add-captions-btn');
+const captionsInput = $<HTMLInputElement>('captions-input');
+const everyoneRow = $('everyone-row');
+const everyoneCheck = $<HTMLInputElement>('everyone-check');
+const splitter = $('splitter');
 
 const ICONS = {
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
@@ -127,6 +138,14 @@ let clockOffset = 0;
 let waiting = false;
 let busy = false;
 let swReady: Promise<boolean> = Promise.resolve(false);
+// Player events we caused ourselves while following someone (not the person pressing buttons).
+const ownEvent: Record<'play' | 'pause' | 'seeked', number> = { play: 0, pause: 0, seeked: 0 };
+let offsetFor: string | null = null; // whose clock clockOffset is measured against
+let captionsOn = localStorage.getItem('wp-captions') !== 'off';
+let captionUrl: string | null = null;
+let captionCache: { id: string; name: string; vtt: string } | null = null;
+let captionLoadToken = 0;
+let floatOn = localStorage.getItem('wp-cams-float') !== 'off';
 const remoteStreams = new Map<string, MediaStream>(); // userId -> stream
 const nameCache = new Map<string, string>();
 const announced = new Set<string>();
@@ -145,8 +164,12 @@ function servedRate(): number {
 }
 
 // ---------- Lobby ----------
+let cleanupDone: Promise<void> = Promise.resolve();
+
 function initLobby(): void {
   const room = roomFromHash();
+  // Delete movies left from earlier parties (kept 6 hours only for rejoining the same room).
+  cleanupDone = cleanupSavedMovies(room).catch(() => undefined);
   nameInput.value = localStorage.getItem('wp-name') ?? '';
   if (room) {
     $('lobby-title').textContent = 'You are invited to a watch party';
@@ -270,6 +293,8 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   sessionStorage.removeItem(createdKey);
 
   publishProfileNow();
+  loadCaptions(party.captions.get());
+  refreshClock();
   renderAll();
   window.setInterval(tick, 500);
   window.setInterval(refreshClock, 20000);
@@ -323,8 +348,22 @@ function wireRoom(): void {
     queueMovie(m);
   });
 
-  party.playback.onChange(() => {
-    syncViewer();
+  party.playback.onChange((pb) => {
+    if (pb && pb.by !== offsetFor) refreshClock();
+    else syncViewer();
+  });
+
+  party.control.onChange(() => {
+    renderAll();
+  });
+
+  party.captions.onChange((ref) => {
+    loadCaptions(ref);
+  });
+
+  party.captionText.onRequest(({ id }) => {
+    if (captionCache && captionCache.id === id) return captionCache.vtt;
+    throw new Error('No captions here');
   });
 
   party.profiles.onChange((value, ctx) => {
@@ -371,12 +410,13 @@ function wireRoom(): void {
   });
 }
 
+/** Playback times are in the clock of whoever last pressed a control; measure against them. */
 async function refreshClock(): Promise<void> {
-  if (!party || party.isHost()) {
-    clockOffset = 0;
-    return;
-  }
-  clockOffset = await party.hostClockOffset();
+  if (!party) return;
+  const who = party.playback.get()?.by ?? party.host.get();
+  const offset = await party.clockOffsetTo(who);
+  clockOffset = offset;
+  offsetFor = who;
   syncViewer();
 }
 
@@ -462,7 +502,8 @@ async function applyMovie(m: MovieMeta | null): Promise<void> {
   } else {
     if (!store || store.meta.id !== m.id) {
       await stopDownload();
-      const s = await ChunkStore.open(m);
+      await cleanupDone;
+      const s = await ChunkStore.open(m, party.roomId);
       if (party.movie.get()?.id !== m.id) {
         await s.close();
         return;
@@ -528,9 +569,15 @@ function setPlayerSource(url: string, m: MovieMeta): void {
   player.addEventListener(
     'loadedmetadata',
     () => {
-      if (resumeAt > 0) player.currentTime = resumeAt;
-      if (party.isHost()) {
-        if (wasPlaying) player.play().catch(() => undefined);
+      if (isLeader()) {
+        if (resumeAt > 0) {
+          expectOwn('seeked', 30000);
+          player.currentTime = resumeAt;
+        }
+        if (wasPlaying) {
+          expectOwn('play', 3000);
+          player.play().catch(() => (ownEvent.play = 0));
+        }
       } else {
         syncViewer(true);
       }
@@ -576,7 +623,14 @@ async function addSource(make: () => ByteSource | Promise<ByteSource>): Promise<
     useLocalSource(src, id);
     kept = true;
     const meta: MovieMeta = { id, name: src.name.slice(0, 120), size: src.size, mime: src.mime, chunkSize: CHUNK_SIZE };
-    await party.playback.set({ playing: false, pos: 0, at: Date.now(), seq: (party.playback.get()?.seq ?? 0) + 1 });
+    await party.playback.set({
+      playing: false,
+      pos: 0,
+      at: Date.now(),
+      seq: (party.playback.get()?.seq ?? 0) + 1,
+      by: party.selfId,
+    });
+    if (party.captions.get()) await party.captions.set(null);
     await party.movie.set(meta);
     queueMovie(meta);
   } catch (err) {
@@ -602,30 +656,53 @@ function setBusy(on: boolean): void {
 }
 
 // ---------- Playback sync ----------
+function expectOwn(type: 'play' | 'pause' | 'seeked', ms: number): void {
+  ownEvent[type] = performance.now() + ms;
+}
+
+/** Whoever pressed play, pause or seek last leads; everyone else follows them. */
+function isLeader(): boolean {
+  const pb = party.playback.get();
+  return pb ? pb.by === party.selfId : party.isHost();
+}
+
 function publishPlayback(): void {
-  if (!party.isHost() || !player.dataset.movie) return;
+  if (!party.canControl() || !player.dataset.movie) return;
   const prev = party.playback.get();
-  const next: Playback = { playing: !player.paused, pos: player.currentTime, at: Date.now(), seq: (prev?.seq ?? 0) + 1 };
+  const next: Playback = {
+    playing: !player.paused,
+    pos: player.currentTime,
+    at: Date.now(),
+    seq: (prev?.seq ?? 0) + 1,
+    by: party.selfId,
+  };
+  offsetFor = party.selfId;
+  clockOffset = 0;
   party.playback.set(next).catch(() => undefined);
 }
 
 function syncViewer(force = false): void {
-  if (!party || party.isHost()) return;
+  if (!party?.selfId) return;
   const pb = party.playback.get();
-  if (!pb || !player.dataset.movie || player.readyState < HTMLMediaElement.HAVE_METADATA) return;
-  const hostNow = Date.now() + clockOffset;
-  let target = pb.pos + (pb.playing ? (hostNow - pb.at) / 1000 : 0);
+  if (!pb || pb.by === party.selfId) return;
+  if (offsetFor !== pb.by) return; // clock to the new leader is still being measured
+  if (!player.dataset.movie || player.readyState < HTMLMediaElement.HAVE_METADATA) return;
+  const leaderNow = Date.now() + clockOffset;
+  let target = pb.pos + (pb.playing ? (leaderNow - pb.at) / 1000 : 0);
   if (Number.isFinite(player.duration)) target = Math.min(target, player.duration);
   target = Math.max(0, target);
 
   if (pb.playing && player.paused) {
+    expectOwn('play', 3000);
     player.play().then(
       () => (tapOverlay.hidden = true),
       (err: unknown) => {
+        ownEvent.play = 0;
         if (err instanceof DOMException && err.name === 'NotAllowedError') tapOverlay.hidden = false;
       },
     );
   } else if (!pb.playing && !player.paused) {
+    expectOwn('pause', 1500);
     player.pause();
   }
   if (player.seeking) return;
@@ -633,15 +710,19 @@ function syncViewer(force = false): void {
   const drift = player.currentTime - target;
   const limit = !pb.playing ? 0.3 : waiting ? 8 : 1.5;
   if (force || Math.abs(drift) > limit) {
-    if (Math.abs(drift) > 0.05) player.currentTime = target;
+    if (Math.abs(drift) > 0.05) {
+      expectOwn('seeked', 30000);
+      player.currentTime = target;
+    }
     player.playbackRate = 1;
     return;
   }
   player.playbackRate = pb.playing && Math.abs(drift) > 0.25 ? (drift > 0 ? 0.93 : 1.07) : 1;
 }
 
-function hostDriftCheck(): void {
-  if (!party.isHost() || player.paused || !player.dataset.movie) return;
+/** The leader re-announces if their own playback slipped (for example while buffering). */
+function leaderDriftCheck(): void {
+  if (!isLeader() || !party.canControl() || player.paused || !player.dataset.movie) return;
   const pb = party.playback.get();
   if (!pb) return publishPlayback();
   const expected = pb.pos + (pb.playing ? (Date.now() - pb.at) / 1000 : 0);
@@ -650,7 +731,11 @@ function hostDriftCheck(): void {
 
 for (const type of ['play', 'pause', 'seeked'] as const) {
   player.addEventListener(type, () => {
-    if (party?.isHost()) publishPlayback();
+    if (performance.now() < ownEvent[type]) {
+      ownEvent[type] = 0;
+      return;
+    }
+    if (party?.canControl()) publishPlayback();
   });
 }
 player.addEventListener('waiting', () => {
@@ -676,7 +761,7 @@ let tickCount = 0;
 function tick(): void {
   tickCount++;
   syncViewer();
-  if (tickCount % 4 === 0) hostDriftCheck();
+  if (tickCount % 4 === 0) leaderDriftCheck();
   if (tickCount % 2 === 0) renderMovieBar();
   if (tickCount % 6 === 0) renderTiles();
 }
@@ -700,7 +785,14 @@ function renderStatus(): void {
       : party.hostOnline()
         ? `host: ${nameOf(hostId)}`
         : 'the host left';
-  statusEl.textContent = `${online.size} ${online.size === 1 ? 'person' : 'people'} here · ${hostText}`;
+  const controlText = party.isHost()
+    ? ''
+    : party.control.get().everyone
+      ? ' · everyone can control'
+      : party.canControl()
+        ? ' · you can control playback'
+        : '';
+  statusEl.textContent = `${online.size} ${online.size === 1 ? 'person' : 'people'} here · ${hostText}${controlText}`;
   peopleCount.textContent = String(online.size);
   hostBanner.hidden = party.isHost() || party.hostOnline();
   hostBanner.querySelector('span')!.textContent = hostId ? 'The host left.' : 'Nobody is host yet.';
@@ -708,10 +800,20 @@ function renderStatus(): void {
 
 function renderControls(): void {
   const host = party.isHost();
+  const control = party.canControl();
   const m = party.movie.get();
-  player.controls = host && !!m;
-  viewerControls.hidden = host;
+  player.controls = control && !!m;
+  viewerControls.hidden = control;
   changeMovieBtn.hidden = !host || !m;
+  everyoneRow.hidden = !host;
+  everyoneCheck.checked = party.control.get().everyone;
+  addCaptionsBtn.hidden = !control || !m;
+  const caps = party.captions.get();
+  ccBtn.hidden = !caps;
+  ccBtn.textContent = captionsOn ? 'Captions on' : 'Captions off';
+  ccBtn.classList.toggle('on', captionsOn);
+  camsBtn.textContent = floatOn ? 'Hide cameras on video' : 'Cameras on video';
+  camsBtn.classList.toggle('on', floatOn);
   addDeviceBtn.hidden =
     !m || (!!localSource && localSourceId === m.id) || (!!store && store.meta.id === m.id && store.complete);
   micBtn.innerHTML = micOn ? ICONS.mic : ICONS.micOff;
@@ -857,14 +959,33 @@ function renderTiles(): void {
     }
     sub.append(left);
     if (host && !self) {
+      const actions = document.createElement('div');
+      actions.className = 'tile-actions';
+      const control = party.control.get();
+      if (!control.everyone) {
+        const has = control.users.includes(userId);
+        const ctl = document.createElement('button');
+        ctl.className = 'make-host';
+        ctl.type = 'button';
+        ctl.textContent = has ? 'Remove control' : 'Give control';
+        ctl.title = has ? 'Stop them from playing, pausing and seeking' : 'Let them play, pause and seek';
+        ctl.addEventListener('click', () => {
+          const users = has ? control.users.filter((u) => u !== userId) : [...control.users, userId];
+          party.control.set({ everyone: control.everyone, users }).catch((e) => toast(errorText(e), 'error'));
+        });
+        actions.append(ctl);
+      }
       const give = document.createElement('button');
       give.className = 'make-host';
       give.type = 'button';
       give.textContent = 'Make host';
       give.addEventListener('click', () => {
-        if (confirm(`Give host controls to ${nameOf(userId)}?`)) party.host.set(userId).catch((e) => toast(errorText(e), 'error'));
+        if (confirm(`Make ${nameOf(userId)} the host? They get full control, including changing the movie.`)) {
+          party.host.set(userId).catch((e) => toast(errorText(e), 'error'));
+        }
       });
-      sub.append(give);
+      actions.append(give);
+      sub.append(actions);
     }
     const label = document.createElement('div');
     label.className = 'label';
@@ -877,6 +998,11 @@ function renderTiles(): void {
       badge.className = 'badge';
       badge.textContent = 'HOST';
       label.append(badge);
+    } else if (party.canControl(userId) && !party.control.get().everyone) {
+      const badge = document.createElement('span');
+      badge.className = 'pill';
+      badge.textContent = 'can control';
+      label.append(badge);
     }
     if (profile && !profile.mic) {
       const muted = document.createElement('span');
@@ -886,6 +1012,208 @@ function renderTiles(): void {
     }
     t.el.append(sub, label);
   });
+  renderFloat();
+}
+
+// ---------- Cameras on the video ----------
+const minis = new Map<string, { el: HTMLElement; video: HTMLVideoElement; name: HTMLElement; initial: HTMLElement; stream: MediaStream | null }>();
+
+function renderFloat(): void {
+  const show = floatOn && !!party.movie.get();
+  camFloat.hidden = !show;
+  if (!show) return;
+  const online = party.online();
+  const order = [party.selfId, ...[...online].filter((id) => id !== party.selfId)];
+  for (const [id, t] of minis) {
+    if (!online.has(id)) {
+      t.el.remove();
+      minis.delete(id);
+    }
+  }
+  order.forEach((userId, i) => {
+    const self = userId === party.selfId;
+    let t = minis.get(userId);
+    if (!t) {
+      const el = document.createElement('div');
+      el.className = `mini${self ? ' self' : ''}`;
+      const video = document.createElement('video');
+      video.autoplay = true;
+      video.playsInline = true;
+      video.muted = true; // sound already plays from the side panel
+      const initial = document.createElement('span');
+      initial.className = 'initial';
+      const name = document.createElement('span');
+      el.append(video, initial, name);
+      t = { el, video, name, initial, stream: null };
+      minis.set(userId, t);
+    }
+    if (camFloatTiles.children[i] !== t.el) camFloatTiles.insertBefore(t.el, camFloatTiles.children[i] ?? null);
+    const stream = self ? localStream : (remoteStreams.get(userId) ?? null);
+    if (t.stream !== stream) {
+      t.stream = stream;
+      t.video.srcObject = stream;
+      if (stream) t.video.play().catch(() => undefined);
+    }
+    const profile = self ? myProfile() : party.profiles.get(userId);
+    const showVideo = !!stream && stream.getVideoTracks().length > 0 && (profile?.cam ?? true);
+    t.video.hidden = !showVideo;
+    t.initial.hidden = showVideo;
+    const name = self ? 'You' : nameOf(userId);
+    t.initial.textContent = name.slice(0, 1).toUpperCase();
+    t.name.textContent = name;
+  });
+}
+
+function initFloat(): void {
+  try {
+    const size = JSON.parse(localStorage.getItem('wp-cams-size') ?? 'null') as { w: number; h: number } | null;
+    if (size) {
+      camFloat.style.width = `${size.w}px`;
+      camFloat.style.height = `${size.h}px`;
+    }
+    const pos = JSON.parse(localStorage.getItem('wp-cams-pos') ?? 'null') as { x: number; y: number } | null;
+    if (pos) placeFloat(pos.x, pos.y);
+  } catch {
+    // default position
+  }
+
+  let drag: { dx: number; dy: number } | null = null;
+  camFloatBar.addEventListener('pointerdown', (e) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    const r = camFloat.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    camFloatBar.setPointerCapture(e.pointerId);
+  });
+  camFloatBar.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const s = stage.getBoundingClientRect();
+    const x = (e.clientX - drag.dx - s.left) / s.width;
+    const y = (e.clientY - drag.dy - s.top) / s.height;
+    placeFloat(x, y);
+  });
+  const end = () => {
+    if (!drag) return;
+    drag = null;
+    const s = stage.getBoundingClientRect();
+    const r = camFloat.getBoundingClientRect();
+    localStorage.setItem('wp-cams-pos', JSON.stringify({ x: (r.left - s.left) / s.width, y: (r.top - s.top) / s.height }));
+  };
+  camFloatBar.addEventListener('pointerup', end);
+  camFloatBar.addEventListener('pointercancel', end);
+
+  let sizeTimer: number | null = null;
+  new ResizeObserver(() => {
+    if (camFloat.hidden) return;
+    if (sizeTimer !== null) clearTimeout(sizeTimer);
+    sizeTimer = window.setTimeout(() => {
+      localStorage.setItem('wp-cams-size', JSON.stringify({ w: camFloat.offsetWidth, h: camFloat.offsetHeight }));
+    }, 300);
+  }).observe(camFloat);
+}
+
+/** x and y are fractions of the video area, kept inside it. */
+function placeFloat(x: number, y: number): void {
+  const s = stage.getBoundingClientRect();
+  const maxX = Math.max(0, 1 - camFloat.offsetWidth / Math.max(1, s.width));
+  const maxY = Math.max(0, 1 - camFloat.offsetHeight / Math.max(1, s.height));
+  camFloat.style.left = `${Math.min(Math.max(0, x), maxX) * 100}%`;
+  camFloat.style.top = `${Math.min(Math.max(0, y), maxY) * 100}%`;
+  camFloat.style.right = 'auto';
+}
+
+// ---------- Side panel resize ----------
+function initSplitter(): void {
+  const clampWidth = (w: number) => Math.round(Math.min(Math.max(w, 260), Math.max(300, Math.min(760, window.innerWidth - 380))));
+  const apply = (w: number) => app.style.setProperty('--side-w', `${clampWidth(w)}px`);
+  const saved = Number(localStorage.getItem('wp-side-w'));
+  if (saved > 0) apply(saved);
+  const save = () => {
+    const w = parseInt(getComputedStyle(app).getPropertyValue('--side-w'), 10);
+    if (w > 0) localStorage.setItem('wp-side-w', String(w));
+  };
+  let dragging = false;
+  splitter.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    splitter.setPointerCapture(e.pointerId);
+    splitter.classList.add('dragging');
+    document.body.classList.add('resizing');
+  });
+  splitter.addEventListener('pointermove', (e) => {
+    if (dragging) apply(window.innerWidth - e.clientX - 4);
+  });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    splitter.classList.remove('dragging');
+    document.body.classList.remove('resizing');
+    save();
+  };
+  splitter.addEventListener('pointerup', end);
+  splitter.addEventListener('pointercancel', end);
+  splitter.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const now = parseInt(getComputedStyle(app).getPropertyValue('--side-w'), 10) || 360;
+    apply(now + (e.key === 'ArrowLeft' ? 24 : -24));
+    save();
+  });
+}
+
+// ---------- Captions ----------
+function setCaptionMode(): void {
+  for (const track of Array.from(player.textTracks)) track.mode = captionsOn ? 'showing' : 'hidden';
+}
+
+function applyCaptions(c: { name: string; vtt: string } | null): void {
+  player.querySelectorAll('track').forEach((t) => t.remove());
+  if (captionUrl) URL.revokeObjectURL(captionUrl);
+  captionUrl = null;
+  if (c && typeof c.vtt === 'string') {
+    captionUrl = URL.createObjectURL(new Blob([c.vtt], { type: 'text/vtt' }));
+    const track = document.createElement('track');
+    track.kind = 'subtitles';
+    track.label = 'Captions';
+    track.srclang = 'en';
+    track.default = true;
+    track.src = captionUrl;
+    track.addEventListener('load', setCaptionMode);
+    player.append(track);
+    setCaptionMode();
+  }
+  renderControls();
+}
+
+/** Gets the caption text for the shared pointer from anyone who has it, retrying while people connect. */
+async function loadCaptions(ref: { id: string; name: string } | null): Promise<void> {
+  const token = ++captionLoadToken;
+  if (!ref) {
+    applyCaptions(null);
+    return;
+  }
+  if (captionCache?.id === ref.id) {
+    applyCaptions(captionCache);
+    return;
+  }
+  for (let attempt = 0; attempt < 12; attempt++) {
+    for (const userId of party.online()) {
+      if (userId === party.selfId) continue;
+      const peerId = party.peerIdsOf(userId)[0];
+      if (!peerId) continue;
+      try {
+        const vtt = await party.captionText.request({ id: ref.id }, { target: peerId, timeoutMs: 15000 });
+        if (token !== captionLoadToken) return;
+        if (typeof vtt !== 'string' || !vtt.startsWith('WEBVTT')) continue;
+        captionCache = { id: ref.id, name: ref.name, vtt };
+        applyCaptions(captionCache);
+        return;
+      } catch {
+        // try the next person
+      }
+    }
+    await new Promise((r) => setTimeout(r, 5000));
+    if (token !== captionLoadToken) return;
+  }
+  toast(`Couldn't get the captions (${ref.name}). Ask the host to add them again.`, 'error');
 }
 
 // ---------- Chat ----------
@@ -997,7 +1325,53 @@ $('leave-btn').addEventListener('click', async () => {
   localStream?.getTracks().forEach((t) => t.stop());
   await party?.leave().catch(() => undefined);
   await stopDownload().catch(() => undefined);
+  await deleteSavedMovies().catch(() => undefined);
   location.href = location.pathname;
 });
 
+captionsInput.addEventListener('change', async () => {
+  const file = captionsInput.files?.[0];
+  captionsInput.value = '';
+  if (!file || !party) return;
+  try {
+    const caps = await readCaptionFile(file);
+    const id = newRoomId();
+    captionCache = { id, ...caps };
+    applyCaptions(caps);
+    await party.captions.set({ id, name: caps.name });
+    captionsOn = true;
+    localStorage.setItem('wp-captions', 'on');
+    setCaptionMode();
+    renderControls();
+    toast(`Captions added for everyone: ${caps.name}`, 'ok');
+  } catch (err) {
+    toast(errorText(err), 'error');
+  }
+});
+ccBtn.addEventListener('click', () => {
+  captionsOn = !captionsOn;
+  localStorage.setItem('wp-captions', captionsOn ? 'on' : 'off');
+  setCaptionMode();
+  renderControls();
+});
+camsBtn.addEventListener('click', () => {
+  floatOn = !floatOn;
+  localStorage.setItem('wp-cams-float', floatOn ? 'on' : 'off');
+  renderFloat();
+  renderControls();
+});
+$('cam-float-close').addEventListener('click', () => {
+  floatOn = false;
+  localStorage.setItem('wp-cams-float', 'off');
+  renderFloat();
+  renderControls();
+  toast('Cameras hidden from the video. Turn them back on with "Cameras on video".');
+});
+everyoneCheck.addEventListener('change', () => {
+  const c = party.control.get();
+  party.control.set({ everyone: everyoneCheck.checked, users: c.users }).catch((e) => toast(errorText(e), 'error'));
+});
+
+initFloat();
+initSplitter();
 initLobby();

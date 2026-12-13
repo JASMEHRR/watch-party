@@ -199,12 +199,146 @@ input[name='name'] {
 /* App layout */
 .app {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) 8px var(--side-w, 360px);
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
-    'top top'
-    'stage side';
+    'top top top'
+    'stage split side';
   height: 100%;
+}
+.splitter {
+  grid-area: split;
+  cursor: col-resize;
+  background: transparent;
+  border-left: 1px solid var(--line);
+  touch-action: none;
+}
+.splitter:hover,
+.splitter.dragging,
+.splitter:focus-visible {
+  background: rgba(242, 181, 68, 0.25);
+  outline: none;
+}
+body.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Cameras floating on the video, movable and resizable */
+.cam-float {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 300px;
+  height: 140px;
+  min-width: 140px;
+  min-height: 90px;
+  max-width: 90%;
+  max-height: 85%;
+  resize: both;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: rgba(12, 13, 16, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  z-index: 3;
+}
+.cam-float-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 2px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.cam-float-bar:active {
+  cursor: grabbing;
+}
+.cam-float-x {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
+  width: 28px;
+  height: 24px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.cam-float-x:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.cam-float-tiles {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 0 4px 4px;
+}
+.cam-float-tiles .mini {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.cam-float-tiles video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cam-float-tiles .mini.self video {
+  transform: scaleX(-1);
+}
+.cam-float-tiles .mini span {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  font-size: 11px;
+  background: rgba(0, 0, 0, 0.65);
+  padding: 1px 6px;
+  border-radius: 5px;
+  max-width: calc(100% - 8px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cam-float-tiles .mini .initial {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--muted);
+  background: none;
+  padding: 0;
+}
+
+/* Captions */
+#player::cue {
+  font-size: 1.15em;
+  background: rgba(0, 0, 0, 0.7);
+}
+.btn.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.control-row {
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+.tile .tile-actions {
+  display: flex;
+  gap: 4px;
 }
 .topbar {
   grid-area: top;
@@ -593,6 +727,15 @@ label.option:hover {
     grid-template-areas: 'top' 'stage' 'side';
     height: auto;
     min-height: 100%;
+  }
+  .splitter {
+    display: none;
+  }
+  .cam-float {
+    width: 46%;
+    height: 34%;
+    top: 8px;
+    right: 8px;
   }
   .topbar {
     flex-wrap: wrap;

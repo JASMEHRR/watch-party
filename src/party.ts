@@ -20,8 +20,20 @@ export interface Profile {
 export interface Playback {
   playing: boolean;
   pos: number;
-  at: number; // host clock, ms
+  at: number; // clock of the person who set it (`by`), ms
   seq: number;
+  by: string; // userId of whoever pressed play, pause or seek
+}
+
+export interface Control {
+  everyone: boolean;
+  users: string[];
+}
+
+/** Small pointer kept in shared state; the caption text itself is fetched from whoever has it. */
+export interface CaptionsRef {
+  id: string;
+  name: string;
 }
 
 export interface ChatMessage {
@@ -52,6 +64,9 @@ export class Party {
   readonly movie: SharedState<MovieMeta | null>;
   readonly playback: SharedState<Playback | null>;
   readonly profiles: UserState<Profile | null>;
+  readonly control: SharedState<Control>;
+  readonly captions: SharedState<CaptionsRef | null>;
+  readonly captionText: RequestAction<{ id: string }, string>;
   readonly chat: MessageAction<ChatMessage>;
   readonly piece: RequestAction<PieceRequest, ArrayBuffer>;
   readonly clock: RequestAction<null, number>;
@@ -63,6 +78,9 @@ export class Party {
     this.movie = this.room.makeState<MovieMeta | null>('movie', null, { maxBytes: 4096 });
     this.playback = this.room.makeState<Playback | null>('playback', null);
     this.profiles = this.room.makeUserState<Profile | null>('profile', null, { maxBytes: 16384 });
+    this.control = this.room.makeState<Control>('control', { everyone: false, users: [] });
+    this.captions = this.room.makeState<CaptionsRef | null>('captions', null);
+    this.captionText = this.room.makeAction<{ id: string }, string>('caption-text', { kind: 'request' });
     this.chat = this.room.makeAction<ChatMessage>('chat');
     this.piece = this.room.makeAction<PieceRequest, ArrayBuffer>('piece', { kind: 'request' });
     this.clock = this.room.makeAction<null, number>('clock', { kind: 'request' });
@@ -100,11 +118,18 @@ export class Party {
     return !!h && this.online().has(h);
   }
 
-  /** Measures how far the host's clock is from ours (host minus local, ms). */
-  async hostClockOffset(): Promise<number> {
-    const hostId = this.host.get();
-    if (!hostId || hostId === this.selfId) return 0;
-    const peer = this.peerIdsOf(hostId)[0];
+  /** Host, everyone when shared, or people the host picked can play, pause and seek. */
+  canControl(userId = this.selfId): boolean {
+    if (!userId) return false;
+    if (this.host.get() === userId) return true;
+    const c = this.control.get();
+    return c.everyone || c.users.includes(userId);
+  }
+
+  /** Measures how far someone's clock is from ours (theirs minus local, ms). */
+  async clockOffsetTo(userId: string | null): Promise<number> {
+    if (!userId || userId === this.selfId) return 0;
+    const peer = this.peerIdsOf(userId)[0];
     if (!peer) return 0;
     let best = { rtt: Infinity, offset: 0 };
     for (let i = 0; i < 5; i++) {

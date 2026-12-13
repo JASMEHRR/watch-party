@@ -40,6 +40,48 @@ function bitsKey(id: string): string {
   return `wp-bits-${id}`;
 }
 
+const SAVED_KEY = 'wp-saved';
+const KEEP_FOR_MS = 6 * 60 * 60 * 1000;
+
+interface SavedInfo {
+  id: string;
+  room: string;
+  t: number;
+}
+
+function markSaved(id: string, room: string): void {
+  try {
+    localStorage.setItem(SAVED_KEY, JSON.stringify({ id, room, t: Date.now() } satisfies SavedInfo));
+  } catch {
+    // Cleanup just falls back to deleting on the next visit.
+  }
+}
+
+/** Deletes every movie this site saved on this device. */
+export async function deleteSavedMovies(): Promise<void> {
+  await storage.call({ op: 'close' });
+  await storage.call({ op: 'prune', keep: '' });
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const key = localStorage.key(i);
+    if (key === SAVED_KEY || key?.startsWith('wp-bits-')) localStorage.removeItem(key);
+  }
+}
+
+/**
+ * Run when the site opens. A movie saved for this same room in the last
+ * 6 hours is kept (rejoining after a crash); anything else is deleted.
+ */
+export async function cleanupSavedMovies(currentRoom: string | null): Promise<void> {
+  let saved: SavedInfo | null = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(SAVED_KEY) ?? 'null') as SavedInfo | null;
+  } catch {
+    saved = null;
+  }
+  if (saved && saved.room === currentRoom && Date.now() - saved.t < KEEP_FOR_MS) return;
+  await deleteSavedMovies();
+}
+
 function encodeBits(bits: Uint8Array): string {
   let s = '';
   for (let i = 0; i < bits.length; i += 0x8000) s += String.fromCharCode(...bits.subarray(i, i + 0x8000));
@@ -65,13 +107,17 @@ export class ChunkStore {
   private saveTimer: number | null = null;
   private closed = false;
 
-  private constructor(readonly meta: MovieMeta) {
+  private constructor(
+    readonly meta: MovieMeta,
+    private readonly room: string,
+  ) {
     this.count = Math.ceil(meta.size / meta.chunkSize);
     this.bits = new Uint8Array(Math.ceil(this.count / 8));
   }
 
-  static async open(meta: MovieMeta): Promise<ChunkStore> {
-    const store = new ChunkStore(meta);
+  static async open(meta: MovieMeta, room: string): Promise<ChunkStore> {
+    const store = new ChunkStore(meta, room);
+    markSaved(meta.id, room);
     await storage.call({ op: 'prune', keep: meta.id });
     const { size } = await storage.call<{ size: number }>({ op: 'open', name: meta.id });
     const saved = size > 0 ? localStorage.getItem(bitsKey(meta.id)) : null;
@@ -151,6 +197,7 @@ export class ChunkStore {
 
   saveNow(): void {
     if (this.closed) return;
+    markSaved(this.meta.id, this.room);
     try {
       localStorage.setItem(bitsKey(this.meta.id), encodeBits(this.bits));
     } catch {

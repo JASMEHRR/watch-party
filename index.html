@@ -45,6 +45,14 @@
         <div class="stage" id="stage">
           <video id="player" playsinline preload="auto"></video>
 
+          <div class="cam-float" id="cam-float" hidden>
+            <div class="cam-float-bar" id="cam-float-bar" title="Drag to move. Drag the bottom-right corner to resize.">
+              <span>Cameras</span>
+              <button class="cam-float-x" id="cam-float-close" type="button" aria-label="Hide cameras on the video">×</button>
+            </div>
+            <div class="cam-float-tiles" id="cam-float-tiles"></div>
+          </div>
+
           <div class="stage-overlay" id="empty" hidden>
             <div class="empty-card" id="add-card">
               <h2 id="add-title">Add a movie</h2>
@@ -86,6 +94,12 @@
               <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Movie volume" />
               <button class="btn" id="sync-btn" type="button">Sync</button>
             </div>
+            <button class="btn" id="cc-btn" type="button" hidden>Captions on</button>
+            <label class="btn" id="add-captions-btn" hidden>
+              Add captions
+              <input type="file" id="captions-input" accept=".srt,.vtt" hidden />
+            </label>
+            <button class="btn" id="cams-btn" type="button">Cameras on video</button>
             <button class="btn" id="fullscreen-btn" type="button">Full screen</button>
             <label class="btn" id="add-device-btn" hidden>
               Send from this device too
@@ -96,6 +110,8 @@
         </div>
       </section>
 
+      <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabindex="0"></div>
+
       <aside class="side">
         <section class="panel people-panel">
           <div class="panel-head">
@@ -105,6 +121,9 @@
               <button class="btn icon" id="cam-btn" type="button" aria-label="Camera">📷</button>
             </div>
           </div>
+          <label class="check control-row" id="everyone-row" hidden>
+            <input type="checkbox" id="everyone-check" /> Everyone can play, pause and seek
+          </label>
           <div class="host-banner" id="host-banner" hidden>
             <span>The host left.</span>
             <button class="btn primary" id="claim-btn" type="button">Become host</button>
