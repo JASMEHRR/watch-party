@@ -1,5 +1,7 @@
 # OnePieceIt (free watch party)
 
+Live: https://onepieceit.vercel.app (also https://jasmehrr.github.io/watch-party/)
+
 Free browser watch party. The host adds a movie (a file or a link), everyone gets it sent ahead peer to peer so nobody buffers, the host controls play, pause and seek, and there is a video call and chat. No server, no upload, no account.
 
 ## Use it

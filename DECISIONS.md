@@ -21,3 +21,4 @@
 - Movie volume drops to 30% while someone else talks (Web Audio level meter, 0.7 s hold). Toggle in Settings.
 - Default layout is Big screen with the small fading chat on the movie. Other layouts: Movie and side panel, Cameras below, Side by side.
 - Delete when the movie ends is on by default (per device). Watch again re-downloads.
+- Also deployed to Vercel as project onepieceit (https://onepieceit.vercel.app), static upload of dist. Not git-linked: redeploy with `npm run build; npx vercel deploy dist --prod --yes --project onepieceit` from a logged-in terminal.
