@@ -54,6 +54,16 @@ try {
   await cap.click('#autohide-check');
   await cap.evaluate(() => (document.getElementById('settings').open = false));
 
+  // Cameras only: with the mouse resting on the cameras, the call bar and the chat column fold away
+  await cap.selectOption('#layout-select', 'meet');
+  await cap.mouse.move(400, 400);
+  const restMeet = await waitFor(() => cap.evaluate(() => document.body.classList.contains('dock-rest')), 7000);
+  check('Cameras only: the call bar hides with the mouse over the cameras', !!restMeet);
+  check('Cameras only: the chat column folds away', !!(await waitFor(() => cap.$eval('.chat-panel', (e) => e.getBoundingClientRect().width < 4), 2000)));
+  await cap.mouse.move(420, 420);
+  check('Cameras only: a mouse move brings the chat back', !!(await waitFor(() => cap.$eval('.chat-panel', (e) => e.getBoundingClientRect().width > 200), 2000)));
+  await cap.selectOption('#layout-select', 'big');
+
   // Another layout: never hides
   await cap.selectOption('#layout-select', 'classic');
   await cap.$eval('#player', (v) => v.play());

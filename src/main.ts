@@ -2227,6 +2227,8 @@ function addMessage(who: string, text: string, me: boolean): void {
   li.append(whoEl, document.createTextNode(text));
   appendMessage(li);
   addMini(who, text, me);
+  // Cameras only has no chat on the movie, so a new message brings the folded chat back.
+  if (app.dataset.layout === 'meet') wakeControls();
 }
 
 function systemMessage(text: string): void {
@@ -4636,7 +4638,8 @@ function restState(): { dock: boolean; all: boolean } {
   const none = { dock: false, all: false };
   if (!autohideCheck.checked || app.hidden || Date.now() - lastActive < 3000) return none;
   if (document.querySelector('dialog[open], details[open], #moviebar.open')) return none;
-  if (document.querySelector('.topbar:hover, .dock:hover, .moviebar:hover, .side:hover')) return none;
+  // Cameras fill the screen in some layouts, so only bars and chat count as "in use", not the camera area.
+  if (document.querySelector(".topbar:hover, .dock:hover, .moviebar:hover, .chat-panel:hover, .app[data-layout='big'] .side:hover")) return none;
   if (document.activeElement?.matches('input, textarea, select')) return none;
   const all = app.dataset.layout === 'big' && window.innerWidth > 760 && !!party?.movie.get() && !media.paused;
   return { dock: true, all };

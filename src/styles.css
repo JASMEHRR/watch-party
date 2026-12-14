@@ -3873,3 +3873,35 @@ body.dock-rest .chat-overlay .mini-chat-form {
 body.calm .chat-overlay .mini-chat-form {
   transition: none;
 }
+
+/* Cameras only: the chat column folds away with the call bar, so the cameras get the whole width */
+.app[data-layout='meet'] .chat-panel {
+  transition:
+    width 0.35s var(--ease),
+    margin 0.35s var(--ease),
+    opacity 0.25s ease;
+}
+body.dock-rest .app[data-layout='meet'] .chat-panel {
+  width: 0;
+  min-width: 0;
+  margin-left: -10px;
+  padding-left: 0;
+  padding-right: 0;
+  border-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  body.dock-rest .app[data-layout='meet'] .chat-panel {
+    width: auto;
+    margin-left: 0;
+    max-height: 0;
+    margin-top: -10px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+}
+body.calm .app[data-layout='meet'] .chat-panel {
+  transition: none;
+}
