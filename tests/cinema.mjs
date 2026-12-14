@@ -32,10 +32,16 @@ try {
   check('playing, the controls slide away', !!(await waitFor(() => idle(cap), 7000)));
   check('the top bar cannot be clicked while away', (await cap.$eval('.topbar', (e) => getComputedStyle(e).pointerEvents)) === 'none');
   await cap.mouse.move(600, 400);
-  check('a mouse move brings them back', !!(await waitFor(async () => !(await idle(cap)), 2000)));
-  await waitFor(() => idle(cap), 7000);
-  await cap.keyboard.press('Shift');
-  check('a key brings them back', !!(await waitFor(async () => !(await idle(cap)), 2000)));
+  await sleep(800);
+  check('moving the mouse over the movie keeps them hidden', await idle(cap));
+  const vp = cap.viewportSize();
+  await cap.mouse.move(vp.width / 2, vp.height - 30);
+  const bodyHas = (k) => cap.evaluate((k) => document.body.classList.contains(k), k);
+  check('pointing at the bottom edge brings the call bar back', !!(await waitFor(async () => !(await bodyHas('dock-rest')), 2000)));
+  check('but not the top bar', await bodyHas('top-rest'));
+  await cap.mouse.move(vp.width / 2, 20);
+  check('pointing at the top edge brings the top bar back', !!(await waitFor(async () => !(await bodyHas('top-rest')), 2000)));
+  await cap.mouse.move(600, 400);
   await waitFor(() => idle(cap), 7000);
   await cap.$eval('#player', (v) => v.pause());
   check('pausing brings them back', !!(await waitFor(async () => !(await idle(cap)), 2000)));
@@ -59,9 +65,16 @@ try {
   await cap.mouse.move(400, 400);
   const restMeet = await waitFor(() => cap.evaluate(() => document.body.classList.contains('dock-rest')), 7000);
   check('Cameras only: the call bar hides with the mouse over the cameras', !!restMeet);
-  check('Cameras only: the chat column folds away', !!(await waitFor(() => cap.$eval('.chat-panel', (e) => e.getBoundingClientRect().width < 4), 2000)));
-  await cap.mouse.move(420, 420);
-  check('Cameras only: a mouse move brings the chat back', !!(await waitFor(() => cap.$eval('.chat-panel', (e) => e.getBoundingClientRect().width > 200), 2000)));
+  const chatOut = () => cap.$eval('.chat-panel', (e) => e.getBoundingClientRect().left >= innerWidth - 2);
+  check('Cameras only: the chat slides out', !!(await waitFor(chatOut, 2000)));
+  const tileW = await cap.$eval('.tiles', (e) => e.getBoundingClientRect().width);
+  await cap.mouse.move(460, 420);
+  await sleep(700);
+  check('Cameras only: moving over the cameras keeps the chat closed', await chatOut());
+  await cap.mouse.move(cap.viewportSize().width - 20, 420);
+  check('Cameras only: pointing at the right edge opens the chat', !!(await waitFor(async () => !(await chatOut()), 2000)));
+  await sleep(600);
+  check('Cameras only: the cameras do not move when the chat opens', Math.abs((await cap.$eval('.tiles', (e) => e.getBoundingClientRect().width)) - tileW) < 2);
   await cap.selectOption('#layout-select', 'big');
 
   // Another layout: never hides
@@ -74,8 +87,8 @@ try {
   check('but the call bar slides away in any layout', await dockAway());
   check('the call bar cannot be clicked while away', (await cap.$eval('.dock', (e) => getComputedStyle(e).pointerEvents)) === 'none');
   check('the chat box on the movie hides with it', (await cap.$eval('.mini-chat-form', (e) => getComputedStyle(e).pointerEvents)) === 'none');
-  await cap.mouse.move(560, 360);
-  check('and a mouse move brings the call bar back', !!(await waitFor(async () => !(await dockAway()), 2000)));
+  await cap.mouse.move(560, cap.viewportSize().height - 30);
+  check('and the bottom edge brings the call bar back', !!(await waitFor(async () => !(await dockAway()), 2000)));
   await cap.$eval('#player', (v) => v.pause());
   await cap.selectOption('#layout-select', 'big');
 

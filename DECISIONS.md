@@ -116,3 +116,5 @@
 - Messages (toasts) moved to the top-left under the top bar, clear of the call bar, its panel and the camera box.
 - Liquid glass lens ported from his portfolio (src/glass/liquidLens.ts there) to src/lens.ts: SVG displacement refraction at the rim. Chromium only, computers with a mouse and more than 4 cores, on the start card, theme buttons, top bar and call bar; dropped while those bars are hidden. liquid-glass-react was not added: it needs React and does the same displacement trick.
 - Known external flake: the pop-out test's "YouTube plays" step now fails on the live site too (YouTube in the headless test browser), so it is YouTube's side, not this change.
+
+- Auto-hide reveals by edge, not by any mouse move: bottom edge opens the call bar, top edge the top bar, right edge the side panel or the Cameras only chat. Taps (touch), keyboard focus and pausing still open everything. The Cameras only chat floats over the cameras so they never reflow; unread messages show as a count on its edge. Undo: restore the old restState/applyRest block in main.ts (commit 5220fb5).

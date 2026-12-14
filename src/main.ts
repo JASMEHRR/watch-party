@@ -2227,8 +2227,8 @@ function addMessage(who: string, text: string, me: boolean): void {
   li.append(whoEl, document.createTextNode(text));
   appendMessage(li);
   addMini(who, text, me);
-  // Cameras only has no chat on the movie, so a new message brings the folded chat back.
-  if (app.dataset.layout === 'meet') wakeControls();
+  // Cameras only has no chat on the movie, so a folded chat counts what came in.
+  if (!me) noteUnread();
 }
 
 function systemMessage(text: string): void {
@@ -4622,7 +4622,6 @@ resizeCheck.addEventListener('change', () => {
 });
 
 // ---------- Cinema: the controls slide away while the movie plays ----------
-let lastActive = Date.now();
 const autohideCheck = $<HTMLInputElement>('autohide-check');
 autohideCheck.checked = localStorage.getItem('opi-autohide') !== 'off';
 autohideCheck.addEventListener('change', () => {
@@ -4631,36 +4630,90 @@ autohideCheck.addEventListener('change', () => {
 });
 
 /**
- * After 3 quiet seconds the call bar slides away in any layout; on a wide Big screen with the
- * movie playing, every bar goes. Never while a menu is open, someone types, or the pointer is on a bar.
+ * Each bar hides 3 seconds after the pointer leaves it, and stays hidden until the pointer goes back to
+ * its own edge of the window: the call bar at the bottom, the top bar at the top, the chat or side panel
+ * on the right. Moving the mouse over the movie or the cameras opens nothing. Keyboard focus inside a
+ * bar opens it, a tap opens everything (touch screens have no hover), and so does pausing the movie.
  */
-function restState(): { dock: boolean; all: boolean } {
-  const none = { dock: false, all: false };
-  if (!autohideCheck.checked || app.hidden || Date.now() - lastActive < 3000) return none;
-  if (document.querySelector('dialog[open], details[open], #moviebar.open')) return none;
-  // Cameras fill the screen in some layouts, so only bars and chat count as "in use", not the camera area.
-  if (document.querySelector(".topbar:hover, .dock:hover, .moviebar:hover, .chat-panel:hover, .app[data-layout='big'] .side:hover")) return none;
-  if (document.activeElement?.matches('input, textarea, select')) return none;
-  const all = app.dataset.layout === 'big' && window.innerWidth > 760 && !!party?.movie.get() && !media.paused;
-  return { dock: true, all };
+type Edge = 'bottom' | 'top' | 'side';
+const EDGES: readonly Edge[] = ['bottom', 'top', 'side'];
+const REST_CLASS: Record<Edge, string> = { bottom: 'dock-rest', top: 'top-rest', side: 'side-rest' };
+const EDGE_EL: Record<Edge, string> = {
+  bottom: '.dock, .chat-overlay .mini-chat-form',
+  top: '.topbar',
+  side: ".app[data-layout='big'] .side, .app[data-layout='meet'] .chat-panel",
+};
+const lastIn: Record<Edge, number> = { bottom: Date.now(), top: Date.now(), side: Date.now() };
+
+/** Which edges the pointer is at: the strips where a hidden bar comes back. */
+function edgesAt(x: number, y: number): Edge[] {
+  const at: Edge[] = [];
+  if (y >= window.innerHeight - 110) at.push('bottom');
+  if (y <= 80) at.push('top');
+  if (x >= window.innerWidth - 70) at.push('side');
+  return at;
+}
+
+function canRest(edge: Edge): boolean {
+  if (!autohideCheck.checked || app.hidden) return false;
+  if (document.querySelector('dialog[open], details[open], #moviebar.open')) return false;
+  const cinema = app.dataset.layout === 'big' && window.innerWidth > 760 && !!party?.movie.get() && !media.paused;
+  if (edge === 'bottom') return true;
+  if (edge === 'top') return cinema;
+  return app.dataset.layout === 'meet' || (cinema && app.classList.contains('crew-open'));
 }
 
 let wasPaused = true;
 function applyRest(): void {
-  // Pausing counts as activity, so the controls come back with the pause.
-  if (media.paused && !wasPaused) lastActive = Date.now();
+  const now = Date.now();
+  // Pausing brings everything back.
+  if (media.paused && !wasPaused) EDGES.forEach((e) => (lastIn[e] = now));
   wasPaused = media.paused;
-  const s = restState();
-  document.body.classList.toggle('dock-rest', s.dock);
-  document.body.classList.toggle('idle', s.all);
+  for (const edge of EDGES) {
+    const els = [...document.querySelectorAll<HTMLElement>(EDGE_EL[edge])];
+    // A bar in use stays: the pointer on it, or keyboard focus inside it.
+    if (els.some((el) => el.matches(':hover') || el.contains(document.activeElement))) lastIn[edge] = now;
+    const rest = canRest(edge) && now - lastIn[edge] >= 3000;
+    document.body.classList.toggle(REST_CLASS[edge], rest);
+    if (edge === 'side' && !rest) clearUnread();
+  }
+  const b = document.body.classList;
+  b.toggle('idle', b.contains('dock-rest') && b.contains('top-rest') && canRest('top'));
 }
 
+/** Brings every bar back, as a tap or a pause does. */
 function wakeControls(): void {
-  lastActive = Date.now();
+  EDGES.forEach((e) => (lastIn[e] = Date.now()));
   applyRest();
 }
-for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const) {
-  window.addEventListener(ev, wakeControls, { passive: true });
+window.addEventListener(
+  'pointermove',
+  (e) => {
+    const at = edgesAt(e.clientX, e.clientY);
+    if (!at.length) return;
+    at.forEach((edge) => (lastIn[edge] = Date.now()));
+    applyRest();
+  },
+  { passive: true },
+);
+window.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse') wakeControls();
+  else if (edgesAt(e.clientX, e.clientY).length) wakeControls();
+});
+window.addEventListener('focusin', () => applyRest());
+
+// Cameras only: messages that arrive while the chat is folded are counted on its edge tab.
+let unread = 0;
+const chatHint = $('chat-hint');
+function clearUnread(): void {
+  if (!unread) return;
+  unread = 0;
+  chatHint.dataset.count = '';
+}
+function noteUnread(): void {
+  if (app.dataset.layout !== 'meet' || !document.body.classList.contains('side-rest')) return;
+  unread++;
+  chatHint.dataset.count = unread > 9 ? '9+' : String(unread);
 }
 window.setInterval(applyRest, 400);
 

@@ -3222,18 +3222,12 @@ input[type='checkbox'][role='switch']:checked::before {
     opacity 0.35s var(--ease),
     transform 0.35s var(--ease);
 }
-body.idle .app[data-layout='big'] .topbar {
+body.top-rest .app[data-layout='big'] .topbar {
   opacity: 0;
   transform: translateY(-16px);
   pointer-events: none;
 }
-body.idle .app[data-layout='big'] .dock,
-body.idle .app[data-layout='big'] .moviebar {
-  opacity: 0;
-  transform: translateY(16px);
-  pointer-events: none;
-}
-body.idle .app[data-layout='big'] .side {
+body.side-rest .app[data-layout='big'] .side {
   opacity: 0;
   transform: translateX(16px);
   pointer-events: none;
@@ -3854,7 +3848,7 @@ body[data-theme='map'] .tile .name {
   width: min(440px, calc(100% - 24px));
 }
 /* A hidden bar drops its lens (set inline by lens.ts), so nothing refracts a playing movie unseen */
-body.idle .app .topbar,
+body.top-rest .app .topbar,
 body.dock-rest .app .dock {
   backdrop-filter: none !important;
 }
@@ -3874,34 +3868,119 @@ body.calm .chat-overlay .mini-chat-form {
   transition: none;
 }
 
-/* Cameras only: the chat column folds away with the call bar, so the cameras get the whole width */
-.app[data-layout='meet'] .chat-panel {
-  transition:
-    width 0.35s var(--ease),
-    margin 0.35s var(--ease),
-    opacity 0.25s ease;
+/* Cameras only: the chat floats over the right of the cameras and slides out, so the tiles never move */
+.app[data-layout='meet'] .side {
+  position: relative;
 }
-body.dock-rest .app[data-layout='meet'] .chat-panel {
-  width: 0;
-  min-width: 0;
-  margin-left: -10px;
-  padding-left: 0;
-  padding-right: 0;
-  border-width: 0;
-  overflow: hidden;
+.app[data-layout='meet'] .chat-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  width: 340px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  transition:
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.3s ease;
+}
+body.side-rest .app[data-layout='meet'] .chat-panel {
+  transform: translateX(calc(100% + 24px));
   opacity: 0;
   pointer-events: none;
 }
 @media (max-width: 760px) {
-  body.dock-rest .app[data-layout='meet'] .chat-panel {
+  .app[data-layout='meet'] .chat-panel {
+    top: auto;
+    left: 0;
     width: auto;
-    margin-left: 0;
-    max-height: 0;
-    margin-top: -10px;
-    padding-top: 0;
-    padding-bottom: 0;
+    height: 46%;
+  }
+  body.side-rest .app[data-layout='meet'] .chat-panel {
+    transform: translateY(calc(100% + 24px));
   }
 }
 body.calm .app[data-layout='meet'] .chat-panel {
   transition: none;
+}
+
+/* Softer, longer slides for every bar that hides */
+.app .topbar,
+.app .dock,
+.app[data-layout='big'] .side,
+.chat-overlay .mini-chat-form {
+  transition:
+    opacity 0.4s ease,
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Edge hints: where to point to bring a hidden bar back, and unread messages on the chat's edge */
+.edge-hint {
+  position: fixed;
+  z-index: 35;
+  opacity: 0;
+  pointer-events: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
+  transition: opacity 0.4s ease;
+}
+.edge-bottom {
+  left: 50%;
+  bottom: 10px;
+  width: 72px;
+  height: 5px;
+  margin-left: -36px;
+}
+.edge-side {
+  right: 8px;
+  top: 50%;
+  width: 5px;
+  height: 72px;
+  margin-top: -36px;
+}
+.edge-side::after {
+  content: attr(data-count);
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  font: 700 12px/22px var(--font);
+  text-align: center;
+  transform: translateY(-50%);
+}
+.edge-side[data-count='']::after {
+  display: none;
+}
+body.dock-rest .edge-bottom,
+body.side-rest .edge-side {
+  opacity: 0.8;
+}
+body.calm .edge-hint {
+  transition: none;
+}
+@media (max-width: 760px) {
+  /* Phones open everything with a tap; the unread count sits on the bottom handle instead */
+  .edge-side {
+    top: auto;
+    right: auto;
+    left: 50%;
+    bottom: 10px;
+    width: 0;
+    height: 0;
+    margin: 0;
+    box-shadow: none;
+  }
+  .edge-side::after {
+    right: auto;
+    left: 44px;
+    top: 2px;
+  }
 }
