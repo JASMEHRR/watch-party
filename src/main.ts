@@ -4,6 +4,8 @@ import { Party, fetchTurnServers, type Playback, type Profile } from './party';
 import { ICONS, installIconStyles } from './icons';
 import { startOrb } from './orb';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
+import { FaceWatcher, type WatchState } from './facewatch';
+import { GuardWatch, SleepWatch, type FaceReading } from './watchers';
 import { cameraConstraints, getLocalMedia, setTrackEnabled } from './call';
 import {
   CHUNK_SIZE,
@@ -106,6 +108,9 @@ const proInput = $<HTMLInputElement>('pro-input');
 const proError = $('pro-error');
 const proUnlockBtn = $<HTMLButtonElement>('pro-unlock-btn');
 const proRemoveBtn = $<HTMLButtonElement>('pro-remove-btn');
+const guardCheck = $<HTMLInputElement>('guard-check');
+const sleepSelect = $<HTMLSelectElement>('sleep-select');
+const faceHint = $('face-hint');
 
 // ---------- Look: icons, calm motion, the lobby sphere ----------
 installIconStyles();
@@ -237,6 +242,17 @@ let myProActive = false;
 let seat = { joined: 0, seated: false };
 let turnedAwayNow = false;
 const turnedAwaySeen = new Set<string>();
+// Sleep timer and privacy guard
+let faceWatch: FaceWatcher | null = null;
+let faceState: WatchState | 'off' = 'off';
+let faceProblem = '';
+let lastReading: FaceReading | null = null;
+let sleepWatch: SleepWatch | null = null;
+const guardWatch = new GuardWatch();
+let shieldUp = false;
+let countdownKind: 'timer' | 'sleep' | null = null;
+// Browser tests can't show the camera a face, so on a device marked for tests they hand in readings.
+const fakeFaces = localStorage.getItem('opi-test') === 'faces';
 let handUp: number | null = null;
 const handSeen = new Map<string, number>(); // userId -> when we last announced their hand
 
@@ -397,6 +413,7 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
 
   markReady();
   scheduleAutoLeave();
+  void syncFaceWatch();
   publishProfileNow();
   loadCaptions(party.captions.get());
   refreshClock();
@@ -991,7 +1008,7 @@ function useYouTube(m: MovieMeta): void {
   yt = y;
   media = y;
   bindMedia(y);
-  y.volume = Math.min(1, userVolume * duckLevel);
+  y.volume = shieldUp ? 0 : Math.min(1, userVolume * duckLevel);
   y.addEventListener('loadedmetadata', () => {
     if (!isLeader()) syncViewer(true);
     renderAll();
@@ -1605,6 +1622,7 @@ function renderTiles(): void {
   renderScreens();
   renderFloat();
   renderPipCall();
+  refreshCallAudio();
 }
 
 // ---------- Screen sharing ----------
@@ -2346,6 +2364,7 @@ async function setCamera(on: boolean): Promise<void> {
     renderControls();
     renderTiles();
     publishProfileNow();
+    void syncFaceWatch();
   }
 }
 
@@ -2368,7 +2387,7 @@ player.addEventListener('volumechange', () => {
 });
 
 function applyVolume(): void {
-  const v = Math.min(1, Math.max(0, userVolume * duckLevel));
+  const v = shieldUp ? 0 : Math.min(1, Math.max(0, userVolume * duckLevel));
   if (Math.abs(media.volume - v) < 0.01) return;
   lastSetVolume = v;
   media.volume = v;
@@ -2630,6 +2649,8 @@ $('watch-again-btn').addEventListener('click', () => {
 async function kickedOut(): Promise<void> {
   if (kicked) return;
   kicked = true;
+  faceWatch?.stop();
+  faceWatch = null;
   localStream?.getTracks().forEach((t) => t.stop());
   await party?.leave().catch(() => undefined);
   await stopDownload().catch(() => undefined);
@@ -2785,7 +2806,7 @@ function formatMinutes(m: number): string {
 }
 
 /** A minute's warning with a Stay button, then leave (which also deletes the movie from this device). */
-function startLeaveCountdown(reason: string): void {
+function startLeaveCountdown(reason: string, sleep = false): void {
   if (countdown || app.hidden) return;
   let left = 60;
   const el = document.createElement('div');
@@ -2794,7 +2815,7 @@ function startLeaveCountdown(reason: string): void {
   const stay = document.createElement('button');
   stay.type = 'button';
   stay.className = 'btn primary';
-  stay.textContent = 'Stay';
+  stay.textContent = sleep ? "I'm awake" : 'Stay';
   el.append(text, stay);
   toastsEl.append(el);
   const update = () => (text.textContent = `${reason} Leaving the room in ${left} s.`);
@@ -2808,8 +2829,14 @@ function startLeaveCountdown(reason: string): void {
     }
   }, 1000);
   countdown = { timer, el };
+  countdownKind = sleep ? 'sleep' : 'timer';
   stay.addEventListener('click', () => {
     cancelCountdown();
+    if (sleep) {
+      sleepWatch?.reset();
+      toast('Good. The sleep timer starts again.', 'ok');
+      return;
+    }
     scheduleAutoLeave(); // the same timer starts again from now
     toast('Staying. The timer started again.', 'ok');
   });
@@ -2820,6 +2847,7 @@ function cancelCountdown(): void {
   clearInterval(countdown.timer);
   countdown.el.remove();
   countdown = null;
+  countdownKind = null;
 }
 
 autoLeaveSelect.value = localStorage.getItem('wp-autoleave') ?? 'off';
@@ -3161,6 +3189,11 @@ function renderProUi(): void {
   document
     .querySelectorAll<HTMLElement>('.react-btn[data-pro-reaction]')
     .forEach((b) => b.classList.toggle('locked', !roomProOn));
+  guardCheck.checked = roomProOn && localStorage.getItem('opi-guard') === 'on';
+  const sleep = roomProOn ? localStorage.getItem('opi-sleep') || 'off' : 'off';
+  if (sleepSelect.value !== sleep) sleepSelect.value = sleep;
+  if (!sleepSelect.value) sleepSelect.value = 'off';
+  void syncFaceWatch();
 }
 
 async function applyCameraQuality(): Promise<void> {
@@ -3373,6 +3406,8 @@ function checkSeat(): void {
 async function turnedAway(): Promise<void> {
   if (kicked) return;
   kicked = true;
+  faceWatch?.stop();
+  faceWatch = null;
   turnedAwayNow = true;
   const free = !roomProOn;
   publishProfileNow(); // tells the others why this person leaves
@@ -3398,6 +3433,151 @@ async function turnedAway(): Promise<void> {
     : `It already has ${PRO_SEATS} people, the most a room fits.`;
   $('retry-btn').hidden = false;
   $('new-room-link').hidden = false;
+}
+
+// ---------- Sleep timer and privacy guard ----------
+function sleepMinutes(): number {
+  const m = Number(sleepSelect.value);
+  return Number.isFinite(m) && m > 0 ? m : 0;
+}
+
+function faceWanted(): boolean {
+  return roomProOn && !!party?.selfId && !kicked && !shieldUp && (sleepMinutes() > 0 || guardCheck.checked);
+}
+
+/** Starts or stops looking at the camera to match the settings, the camera and Pro. */
+async function syncFaceWatch(): Promise<void> {
+  // The sleep timer follows the setting; a new limit starts the count again.
+  const minutes = roomProOn ? sleepMinutes() : 0;
+  if (!minutes) sleepWatch = null;
+  else if (!sleepWatch || sleepWatch.limitMs !== minutes * 60000) sleepWatch = new SleepWatch(minutes * 60000);
+  const track = faceWanted() ? liveCamTrack() : null;
+  if (faceWatch && faceWatch.track !== track) {
+    faceWatch.stop();
+    faceWatch = null;
+  }
+  if (!track || fakeFaces) {
+    faceState = fakeFaces && faceWanted() ? 'watching' : 'off';
+    renderFaceHint();
+    return;
+  }
+  if (faceWatch) return;
+  faceWatch = new FaceWatcher(track, onFaceReading, onFaceState);
+  await faceWatch.start();
+}
+
+function onFaceState(state: WatchState, why?: string): void {
+  faceState = state;
+  faceProblem = why ?? '';
+  if (state === 'failed') {
+    faceWatch = null;
+    toast(`The sleep timer and privacy guard couldn't start: ${faceProblem}`, 'error', 9000);
+  }
+  renderFaceHint();
+}
+
+let hintAt = 0;
+function onFaceReading(r: FaceReading): void {
+  lastReading = r;
+  if (!roomProOn || shieldUp || kicked) return;
+  if (guardCheck.checked && guardWatch.update(r)) {
+    raiseShield();
+    return;
+  }
+  const event = sleepWatch?.update(r) ?? null;
+  if (event === 'asleep') startLeaveCountdown('You seem to be asleep.', true);
+  else if (event === 'awake' && countdownKind === 'sleep') {
+    cancelCountdown();
+    toast('Welcome back. The sleep timer starts again.', 'ok');
+  }
+  if (Date.now() - hintAt > 1000) renderFaceHint();
+}
+
+function renderFaceHint(): void {
+  hintAt = Date.now();
+  let text = 'Both look at your camera on this device only. Nothing is recorded or sent.';
+  if (roomProOn && (sleepMinutes() > 0 || guardCheck.checked)) {
+    if (!camOn && !fakeFaces) text = 'Turn your camera on for these to work.';
+    else if (faceState === 'loading') text = 'Loading the face model. The first time takes a moment…';
+    else if (faceState === 'failed') text = `Couldn't start: ${faceProblem}`;
+    else if (faceState === 'watching') {
+      const r = lastReading;
+      if (!r || r.faces === 0) text = 'Watching. No face in view right now.';
+      else if (sleepWatch && r.eyesClosed)
+        text = `Watching. Eyes closed for ${formatDuration(sleepWatch.closedFor / 1000)} of ${sleepMinutes()} min.`;
+      else text = 'Watching. Eyes open.';
+    }
+  }
+  faceHint.textContent = text;
+}
+
+/** Someone walked in: camera and mic off, sound off, the screen blurred under a card. */
+function raiseShield(): void {
+  if (shieldUp) return;
+  shieldUp = true;
+  if (pipWindow) pipWindow.close();
+  document.body.classList.add('shielded');
+  $('shield').hidden = false;
+  applyVolume();
+  refreshCallAudio();
+  if (micOn) {
+    micOn = false;
+    setTrackEnabled(localStream, 'audio', false);
+    renderControls();
+    renderTiles();
+    publishProfileNow();
+  }
+  shieldCameraOff();
+  $('shield-btn').focus();
+}
+
+/** Turns the camera off for the guard, waiting out a camera switch already under way. */
+function shieldCameraOff(): void {
+  if (!shieldUp) return;
+  if (camBusy) window.setTimeout(shieldCameraOff, 300);
+  else if (camOn) void setCamera(false);
+}
+
+function lowerShield(): void {
+  if (!shieldUp) return;
+  shieldUp = false;
+  guardWatch.reset();
+  document.body.classList.remove('shielded');
+  $('shield').hidden = true;
+  applyVolume();
+  refreshCallAudio();
+  toast('Your camera and mic stay off until you turn them on.', 'info', 7000);
+  void syncFaceWatch();
+}
+
+/** Call sound: everyone but you plays, except while the privacy guard has the screen hidden. */
+function refreshCallAudio(): void {
+  for (const [id, t] of tiles) t.video.muted = id === party?.selfId || shieldUp;
+  for (const [id, s] of screenTiles) s.video.muted = id === party?.selfId || shieldUp;
+}
+
+$('shield-btn').addEventListener('click', lowerShield);
+guardCheck.addEventListener('change', () => {
+  if (!lockedSwitch(guardCheck, 'The privacy guard is part of Pro.')) return;
+  localStorage.setItem('opi-guard', guardCheck.checked ? 'on' : 'off');
+  guardWatch.reset();
+  void syncFaceWatch();
+  if (guardCheck.checked && !camOn) toast('The privacy guard works while your camera is on.');
+});
+sleepSelect.addEventListener('change', () => {
+  if (!roomProOn && sleepSelect.value !== 'off') {
+    sleepSelect.value = 'off';
+    openProSheet('The sleep timer is part of Pro.');
+    return;
+  }
+  localStorage.setItem('opi-sleep', sleepSelect.value);
+  void syncFaceWatch();
+  const m = sleepMinutes();
+  if (m) toast(camOn ? `You'll leave if your eyes stay closed for ${m} minutes.` : 'The sleep timer works while your camera is on.', camOn ? 'ok' : 'info');
+});
+if (fakeFaces) {
+  // Only on a device where localStorage opi-test is "faces". It acts on this device alone.
+  (window as unknown as { opiFaceReading?: (r: FaceReading) => void }).opiFaceReading = onFaceReading;
 }
 
 hookFilePicker(fileInput2);

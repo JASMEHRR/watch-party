@@ -16,7 +16,7 @@ Finish line, all checkable on https://onepieceit.vercel.app after the last push:
 2. done  Pop out fix (tests/popout.mjs 7/7; Chrome trigger itself unverified, automation cannot hide a tab)
 3. done  UI revamp, Ascend liquid glass (features 31/31, e2e 38/38, camera 9/9, popout 7/7, resume 3/3)
 4. done  Pro codes and locks (tools/pro-codes.mjs, Make Pro codes.bat, private/pro-codes.csv) (pro 30/30, features 31/31, e2e 38/38, camera 9/9, popout 7/7, resume 3/3; live check pending)
-5. todo  Sleep timer and privacy guard (MediaPipe face landmarker, lazy loaded)
+5. done  Sleep timer and privacy guard (MediaPipe face landmarker, lazy loaded) (face 16/16, watchers 12/12, features 31/31, e2e 38/38, pro 30/30, camera 9/9, popout 7/7; real faces untested)
 6. todo  Captain layout lock, switch on play, per person mute, mute all
 7. todo  Extras A: keyboard shortcuts + cheat sheet, push to talk, QR invite, recent rooms
 8. todo  Extras B: ready check + 3 2 1 countdown, moments + reaction timeline
@@ -24,7 +24,7 @@ Finish line, all checkable on https://onepieceit.vercel.app after the last push:
 10. todo Final: security review, full live test pass, README, report
 
 ## Now
-Stage 4 pushed; checking it live (tests/pro.mjs and tests/camera.mjs on https://onepieceit.vercel.app/). Then Stage 5: apply E:/imp/scratch/watch-party/stage5-patch.mjs (needs npm i @mediapipe/tasks-vision and src/facewatch.ts from scratch), test with tests/face.mjs.
+Stage 5 shipping. Then Stage 6: node E:/imp/scratch/watch-party/stage6-patch.mjs E:/imp/projects/watch-party, copy E:/imp/scratch/watch-party/captain.mjs to tests/, run it with the test video.
 
 ## Blocked
 Nothing yet.
@@ -37,6 +37,7 @@ Nothing yet.
   - `node tests/e2e.mjs <url> E:/imp/scratch/watch-party/test.mp4 file`
   - `node tests/resume.mjs <url> E:/imp/scratch/watch-party/test.mp4`
   - `node tests/blackscreen.mjs <url> E:/imp/scratch/watch-party/test.mp4`
+  - `node tests/pro.mjs <url>`, `node tests/camera.mjs <url>`, `node tests/popout.mjs <url>`, `node tests/face.mjs <url>`, `node tests/watchers.mjs`
 - Deploy: push to main. Vercel and GitHub Pages both build by themselves. Check Vercel with `npx vercel ls onepieceit` in the terminal panel (run_in_terminal), not the Bash tool (its login is invisible there).
 - Known flake: the ducking check sometimes fails when the fake mic audio never reaches the other side (remote track muted). Rerun.
 

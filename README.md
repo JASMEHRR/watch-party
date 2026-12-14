@@ -42,4 +42,7 @@ Free rooms fit 4 people. Pro (12 people, links, screen share, pop out, more layo
 - Layouts: Big screen (default, small fading chat on the movie), Movie and side panel, Cameras below, Side by side.
 - Captain tools on each crew tile: Give control, Make captain, Mute, Remove.
 - Settings: lower the movie while someone talks; delete the movie from this device when it ends.
-- Tests: `node tests/e2e.mjs <site> <video> file`, `node tests/features.mjs <site> <video>`, `node tests/resume.mjs <site> <video>`, `node tests/pro.mjs <site>` (needs the test code: `node tools/pro-codes.mjs new 1 --lifetime --note test --no-push`, then publish the list).
+- Privacy guard (Pro): if a second face shows up behind you for about a second, your camera and mic turn off, the sound stops and the screen blurs until you press Show the screen.
+- Sleep timer (Pro): if your eyes stay closed for the minutes you pick (2 to 30), a 60 second countdown starts, then you leave the room. Opening your eyes or "I'm awake" stops it.
+- Both run Google's MediaPipe face landmarker in the browser on your own camera picture. Nothing is recorded or sent. The model loads only when you turn one of them on.
+- Tests: `node tests/e2e.mjs <site> <video> file`, `node tests/features.mjs <site> <video>`, `node tests/resume.mjs <site> <video>`, `node tests/pro.mjs <site>`, `node tests/face.mjs <site>` (needs the test code: `node tools/pro-codes.mjs new 1 --lifetime --note test --no-push`, then publish the list).

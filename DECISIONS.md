@@ -45,3 +45,12 @@
 - Readable sizes: no text under 11px anywhere (labels, badges, tile buttons). Pro marks are a small cyan sparkle disc instead of tiny "PRO" text on buttons and people. Small crew tiles show icons for captain, muted, can control and the captain's buttons; the words stay in the page for screen readers and in the hover title.
 - Decorative cyan glows (logo, primary hover, progress bar, toast dot, Pro button) became plain dark shadows or none. The ring around whoever is talking stays, as an outline, because it carries meaning.
 - Phone top bar: all buttons on the first row (the layout menu takes the leftover width), the logo and room status on the second. Fits at 360 px wide.
+
+## Stage 5: sleep timer and privacy guard
+- Face model: Google MediaPipe face landmarker (@mediapipe/tasks-vision 1.4.0, Apache-2.0), run in the browser. Its wasm ships with the site from the npm package; the model file loads from Google's public model storage the first time someone turns a feature on. Undo: npm uninstall @mediapipe/tasks-vision and drop src/facewatch.ts.
+- It only looks while the camera is on, 4 times a second, GPU first with a CPU fallback. Nothing is recorded or sent, and the call never carries the readings.
+- Eyes closed = the average of the two eye blink scores above 0.5 on the biggest face. No face in view holds the count (you may have turned your head), 2 seconds of open eyes resets it, and a gap over 2 seconds between looks counts as 2 seconds.
+- A person = a face at least 8% of the picture tall, so far-off faces (posters, a TV) do not count. Two people for 0.8 seconds raises the guard.
+- Guard: camera and mic off (same as pressing the buttons), call and movie sound off, pop-out closed, the page blurred under a card, notes hidden. Show the screen brings it back; camera and mic stay off on purpose.
+- Sleep: the limit picks from 2, 3, 5, 10, 15 or 30 minutes; at the limit the same 60 second countdown as auto leave, with "I'm awake". Opening your eyes cancels it.
+- Tests cannot show a camera a face, so a device with localStorage opi-test = faces gets window.opiFaceReading to hand in readings. It only changes that one device, which can already leave or turn its own camera off, so it unlocks nothing.

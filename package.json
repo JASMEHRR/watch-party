@@ -16,6 +16,7 @@
     "dependencies": {
         "@fontsource-variable/jetbrains-mono": "^5.3.1",
         "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+        "@mediapipe/tasks-vision": "^1.4.0",
         "lucide": "^1.91.0",
         "trystero": "^0.27.0"
     },

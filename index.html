@@ -93,6 +93,21 @@
               </label>
               <p class="eyebrow">Camera</p>
               <label class="switch-line"><span>HD camera (720p) <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="hd-check" /></label>
+              <label class="switch-line"><span>Privacy guard <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="guard-check" /></label>
+              <p class="hint">If someone walks in behind you, your camera and mic turn off, the sound stops and the screen hides.</p>
+              <label class="field-row">
+                <span>Leave when I fall asleep <span class="pro-tag">Pro</span></span>
+                <select class="btn select" id="sleep-select">
+                  <option value="off">Off</option>
+                  <option value="2">Eyes closed 2 minutes</option>
+                  <option value="3">Eyes closed 3 minutes</option>
+                  <option value="5">Eyes closed 5 minutes</option>
+                  <option value="10">Eyes closed 10 minutes</option>
+                  <option value="15">Eyes closed 15 minutes</option>
+                  <option value="30">Eyes closed 30 minutes</option>
+                </select>
+              </label>
+              <p class="hint" id="face-hint">Both look at your camera on this device only. Nothing is recorded or sent.</p>
               <p class="eyebrow">Look</p>
               <label class="switch-line"><span>Calm motion</span><input type="checkbox" role="switch" id="calm-check" /></label>
               <button class="btn" id="delete-now-btn" type="button" disabled>Delete the movie from this device now</button>
@@ -257,6 +272,16 @@
         <span class="dock-sep" aria-hidden="true"></span>
         <button class="btn danger" id="leave-btn" type="button" data-icon="leave"><span class="btn-label">Leave</span></button>
       </nav>
+    </div>
+
+    <div class="shield" id="shield" role="alertdialog" aria-modal="true" aria-labelledby="shield-title" hidden>
+      <div class="shield-card">
+        <span class="shield-mark" data-icon="shield" aria-hidden="true"></span>
+        <p class="eyebrow">Privacy guard</p>
+        <h2 id="shield-title">Someone walked in</h2>
+        <p class="sheet-lead">Your camera and mic are off, the sound is off and the screen is hidden.</p>
+        <button class="btn primary big" id="shield-btn" type="button" data-icon="eye">Show the screen</button>
+      </div>
     </div>
 
     <dialog class="sheet" id="pro-sheet" aria-labelledby="pro-title">
