@@ -16,10 +16,10 @@ R2. done  Cinema glass theme (variables, glass, full-bleed movie, lobby)
 R3. done  Auto-hide while playing
 R4. done  Resize freely
 R5. done, unverified live (needs Firebase)  Sign in with Google, one code per account (code built around src/firebase-config.ts; live only after JasMehr sets up Firebase)
-R6. todo  Screenshots (desktop, phone), full regression, push, live pass, report
+R6. done (ab3fe1b, live 244/244)  Screenshots (desktop, phone), full regression, push, live pass, report
 
 ## Now
-R6: full regression, then commit, push, live pass.
+Finished. Only R5 going live waits on the Firebase setup in Blocked.
 
 ## Blocked
 - Firebase project for sign-in (JasMehr): create project, enable Google sign-in, add domains onepieceit.vercel.app and jasmehrr.github.io, create Firestore, register a web app and paste its config into src/firebase-config.ts. Then publish firestore.rules (paste into the console Rules tab). Waits: R5 going live.
