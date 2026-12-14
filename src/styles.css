@@ -3858,3 +3858,18 @@ body.idle .app .topbar,
 body.dock-rest .app .dock {
   backdrop-filter: none !important;
 }
+
+/* The chat box on the movie slides away with the call bar; new messages still pop in and fade on their own */
+.chat-overlay .mini-chat-form {
+  transition:
+    opacity 0.35s var(--ease),
+    transform 0.35s var(--ease);
+}
+body.dock-rest .chat-overlay .mini-chat-form {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+}
+body.calm .chat-overlay .mini-chat-form {
+  transition: none;
+}

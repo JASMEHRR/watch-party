@@ -63,6 +63,7 @@ try {
   const dockAway = () => cap.evaluate(() => document.body.classList.contains('dock-rest'));
   check('but the call bar slides away in any layout', await dockAway());
   check('the call bar cannot be clicked while away', (await cap.$eval('.dock', (e) => getComputedStyle(e).pointerEvents)) === 'none');
+  check('the chat box on the movie hides with it', (await cap.$eval('.mini-chat-form', (e) => getComputedStyle(e).pointerEvents)) === 'none');
   await cap.mouse.move(560, 360);
   check('and a mouse move brings the call bar back', !!(await waitFor(async () => !(await dockAway()), 2000)));
   await cap.$eval('#player', (v) => v.pause());
