@@ -2,8 +2,8 @@ import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/jetbrains-mono';
 import { Party, fetchTurnServers, type Playback, type Profile, type ReadyCheck, type UpNextItem } from './party';
 import { ICONS, installIconStyles } from './icons';
-import { startOrb } from './orb';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
+import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { FaceWatcher, type WatchState } from './facewatch';
 import { GuardWatch, SleepWatch, type FaceReading } from './watchers';
 import { encode } from 'uqr';
@@ -136,7 +136,6 @@ calmCheck.addEventListener('change', () => {
   localStorage.setItem('opi-calm', calmCheck.checked ? 'on' : 'off');
   applyCalm();
 });
-startOrb($<HTMLCanvasElement>('orb'), () => document.body.classList.contains('calm'));
 const autoLeaveSelect = $<HTMLSelectElement>('autoleave-select');
 const sitesBlock = $('sites-block');
 const sitesEl = $('sites');
@@ -2126,32 +2125,38 @@ function initSplitter(): void {
     const w = parseInt(getComputedStyle(app).getPropertyValue('--side-w'), 10);
     if (w > 0) localStorage.setItem('wp-side-w', String(w));
   };
-  let dragging = false;
-  splitter.addEventListener('pointerdown', (e) => {
-    dragging = true;
-    splitter.setPointerCapture(e.pointerId);
-    splitter.classList.add('dragging');
-    document.body.classList.add('resizing');
-  });
-  splitter.addEventListener('pointermove', (e) => {
-    if (dragging) apply(window.innerWidth - e.clientX - 4);
-  });
-  const end = () => {
-    if (!dragging) return;
-    dragging = false;
-    splitter.classList.remove('dragging');
-    document.body.classList.remove('resizing');
-    save();
-  };
-  splitter.addEventListener('pointerup', end);
-  splitter.addEventListener('pointercancel', end);
-  splitter.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    e.preventDefault();
-    const now = parseInt(getComputedStyle(app).getPropertyValue('--side-w'), 10) || 360;
-    apply(now + (e.key === 'ArrowLeft' ? 24 : -24));
-    save();
-  });
+  // The splitter (classic layout) and the grip on the floating panel (Big screen) both set the width.
+  for (const [handle, gap] of [
+    [splitter, 4],
+    [$('side-grip'), 10],
+  ] as const) {
+    let dragging = false;
+    handle.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add('dragging');
+      document.body.classList.add('resizing');
+    });
+    handle.addEventListener('pointermove', (e) => {
+      if (dragging) apply(window.innerWidth - e.clientX - gap);
+    });
+    const end = () => {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove('dragging');
+      document.body.classList.remove('resizing');
+      save();
+    };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    handle.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const now = parseInt(getComputedStyle(app).getPropertyValue('--side-w'), 10) || 360;
+      apply(now + (e.key === 'ArrowLeft' ? 24 : -24));
+      save();
+    });
+  }
 }
 
 // ---------- Captions ----------
@@ -3286,7 +3291,32 @@ function renderProSheet(): void {
     proError.textContent = 'Your code has run out. Enter a new one.';
     proError.hidden = false;
   }
+  renderAccount();
   disarmRemove();
+}
+
+/** The Google account line in the Pro sheet. Hidden until sign-in is set up. */
+function renderAccount(): void {
+  const box = $('pro-account');
+  box.hidden = !accountsOn();
+  if (box.hidden) return;
+  const me = accountNow();
+  const mine = proState();
+  $('pro-account-text').textContent = me
+    ? `Signed in as ${me.email ?? me.name ?? 'your Google account'}. Codes you unlock belong to this account.`
+    : mine.pending
+      ? 'Sign in with the Google account this code belongs to, and Pro turns on.'
+      : 'A code works for one Google account. Sign in to use yours on any of your devices.';
+  $('pro-signin-btn').hidden = !!me;
+  $('pro-signout-btn').hidden = !me;
+  proUnlockBtn.disabled = !me;
+  proUnlockBtn.title = me ? '' : 'Sign in with Google first';
+}
+
+async function recheckForAccount(): Promise<void> {
+  const r = await recheckCode();
+  if (r === 'revoked') toast('Your Pro code was taken back, so Pro is off on this device.', 'error', 9000);
+  else if (r === 'taken') toast('That Pro code belongs to another Google account, so it is removed from this device.', 'error', 9000);
 }
 
 let removeArmed: number | null = null;
@@ -3345,6 +3375,22 @@ function initPro(): void {
     toast('Your code is removed from this device.');
   });
   $('retry-btn').addEventListener('click', () => location.reload());
+  $('pro-signin-btn').addEventListener('click', () => {
+    void signIn().then(
+      (me) => {
+        if (me) toast(`Signed in as ${me.email ?? me.name ?? 'you'}.`, 'ok');
+      },
+      (err) => toast(`Couldn't sign in: ${errorText(err)}`, 'error'),
+    );
+  });
+  $('pro-signout-btn').addEventListener('click', () => {
+    void signOut().then(() => toast('Signed out. Pro is off on this device until you sign in again.'));
+  });
+  onAccountChange(() => {
+    if (proState().code) void recheckForAccount();
+    if (proSheet.open) renderAccount();
+  });
+  if (accountsOn()) void account().catch(() => toast("Couldn't reach Google sign-in. Pro codes wait until you are back online.", 'error'));
   onProChange(() => {
     myProActive = proState().active;
     publishProfileNow();
@@ -3375,10 +3421,9 @@ function initPro(): void {
     const body = normalizeCode(linkCode);
     proInput.value = body ? formatCode(body) : linkCode.slice(0, 30);
     void tryCode(linkCode);
-  } else if (proState().code) {
-    void recheckCode().then((r) => {
-      if (r === 'revoked') toast('Your Pro code was taken back, so Pro is off on this device.', 'error', 9000);
-    });
+  } else if (proState().code && !accountsOn()) {
+    // With sign-in on, the account check above rechecks the code once the session is restored.
+    void recheckForAccount();
   }
 }
 
@@ -4563,6 +4608,50 @@ ambientCheck.addEventListener('change', () => {
   localStorage.setItem('opi-ambient', ambientWanted ? 'on' : 'off');
   drawAmbient();
 });
+
+// ---------- Resize freely (setting) ----------
+const resizeCheck = $<HTMLInputElement>('resize-check');
+resizeCheck.checked = localStorage.getItem('opi-resize') !== 'off';
+document.body.classList.toggle('fixed-size', !resizeCheck.checked);
+resizeCheck.addEventListener('change', () => {
+  localStorage.setItem('opi-resize', resizeCheck.checked ? 'on' : 'off');
+  document.body.classList.toggle('fixed-size', !resizeCheck.checked);
+});
+
+// ---------- Cinema: the controls slide away while the movie plays ----------
+let idleTimer = 0;
+const autohideCheck = $<HTMLInputElement>('autohide-check');
+autohideCheck.checked = localStorage.getItem('opi-autohide') !== 'off';
+autohideCheck.addEventListener('change', () => {
+  localStorage.setItem('opi-autohide', autohideCheck.checked ? 'on' : 'off');
+  wakeControls();
+});
+
+/** Hide only on Big screen, while the movie plays, and never while someone is using a control. */
+function canRest(): boolean {
+  if (!autohideCheck.checked || app.dataset.layout !== 'big' || window.innerWidth <= 760 || !party?.movie.get() || media.paused) return false;
+  if (document.querySelector('dialog[open], details[open]')) return false;
+  if (document.querySelector('.topbar:hover, .dock:hover, .moviebar:hover, .side:hover')) return false;
+  return !document.activeElement?.matches('input, textarea, select');
+}
+
+function wakeControls(): void {
+  document.body.classList.remove('idle');
+  window.clearTimeout(idleTimer);
+  const rest = (): void => {
+    if (canRest()) document.body.classList.add('idle');
+    else idleTimer = window.setTimeout(rest, 1000);
+  };
+  idleTimer = window.setTimeout(rest, 3000);
+}
+for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const) {
+  window.addEventListener(ev, wakeControls, { passive: true });
+}
+// Paused, a menu opened, or the layout changed: bring them back at once.
+window.setInterval(() => {
+  if (document.body.classList.contains('idle') && !canRest()) wakeControls();
+}, 400);
+wakeControls();
 
 hookFilePicker(fileInput2);
 

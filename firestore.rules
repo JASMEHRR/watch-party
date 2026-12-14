@@ -1,0 +1,21 @@
+rules_version = '2';
+// OnePieceIt: a Pro code belongs to the first Google account that claims it.
+// Each claim is named by a hash of the code, so the code itself is never stored.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /claims/{claimId} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null
+        && claimId.matches('^[0-9a-f]{64}$')
+        && request.resource.data.keys().hasOnly(['uid', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time;
+      // Nobody can take over or free a code from the site. JasMehr can delete a claim in the console.
+      allow update, delete: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

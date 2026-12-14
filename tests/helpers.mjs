@@ -63,10 +63,12 @@ export async function givePro(ctx) {
 }
 
 /** A new person in their own browser profile. init runs before the page's own scripts. */
-export async function person(browser, label, { viewport = { width: 1280, height: 800 }, init, pro = true } = {}) {
+export async function person(browser, label, { viewport = { width: 1280, height: 800 }, init, pro = true, autohide = false } = {}) {
   const ctx = await browser.newContext({ viewport, permissions: ['camera', 'microphone'] });
   // Most tests use Pro features, so people get the test code unless a test says pro: false.
   if (pro) await givePro(ctx);
+  // Controls that slide away during play would hide buttons from older tests; tests/cinema.mjs turns it on.
+  if (!autohide) await ctx.addInitScript(() => localStorage.getItem('opi-autohide') || localStorage.setItem('opi-autohide', 'off'));
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${label} pageerror] ${e.message}`));

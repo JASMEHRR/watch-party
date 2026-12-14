@@ -91,3 +91,13 @@
 - Checked: no page markup is built from anyone's text (only fixed icons and the QR code, which is numbers only); captain commands (mute, lower hand) are obeyed only from the captain; no Pro codes or secrets are in the repo (the one code in the tests is a deliberately wrong one); shared room state from others is checked before use (layout lock, ready check, Up next, caption timing, moments).
 - Fixed: the ready check ignores malformed state; Up next refuses links on this computer or the home network.
 - Accepted, same as before this run: Pro is a friendly lock. Someone who edits the site's code in their own browser can get around it, and a modified copy can also write shared room state (start a ready check, change Up next). The captain can remove and ban them.
+
+## Redesign (Cinema glass, picked from 3 previews)
+- Orb removed (it belongs to Ascend). Undo: git revert the redesign commit.
+- All accent colours (cyan, violet, amber) became white; primary buttons are solid white with dark text. Leave and errors keep red.
+- Labels are sentence case with normal letter spacing; uppercase eyebrows removed.
+- Big screen on screens wider than 760px is the cinema: the movie fills the window, panels float as glass. Phones keep the movie on top, nothing slides away there (no hover to bring it back reliably). Ambient glow is off in the cinema because there are no edges to glow; it still works in the other layouts.
+- Controls slide away after 3 s (setting "Hide controls while playing", default on, localStorage opi-autohide) while a movie plays on Big screen, not while paused, a menu or dialog is open, typing, or hovering a bar. Calm motion turns the slide into an instant change.
+- Resize freely defaults on (localStorage opi-resize). Off hides the splitter and grip and fixes the camera box size.
+- One code per Google account: Firebase Auth (Google) + Firestore lite on the free Spark plan, loaded only when needed and only once src/firebase-config.ts is filled. Claim document id is SHA-256 of a claim salt plus the code, not the public PBKDF2 hash, so nobody can claim a code from the public list without knowing it. Rules allow create once (uid must be the signer, time must be the server's), get when signed in, no list, no update or delete. A device that already had a code needs sign-in before Pro turns on again. Undo: empty src/firebase-config.ts.
+- Accepted: the client still decides Pro (same friendly lock as before). The claim stops casual sharing of a code, not someone who edits the site in their own browser.

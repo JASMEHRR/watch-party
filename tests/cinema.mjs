@@ -1,0 +1,95 @@
+// Cinema glass: the controls slide away while the movie plays, Resize freely, and no orb.
+// Usage: node tests/cinema.mjs [url] [video]
+import { launch, person, join, waitFor, makeChecker, sleep } from './helpers.mjs';
+
+const [url = 'http://localhost:4173/', videoPath = 'E:/imp/scratch/watch-party/test.mp4'] = process.argv.slice(2);
+const { check, state } = makeChecker();
+const idle = (p) => p.evaluate(() => document.body.classList.contains('idle'));
+const browser = await launch();
+try {
+  const cap = await person(browser, 'cap', { viewport: { width: 1280, height: 800 }, autohide: true });
+  await cap.goto(url);
+  check('the orb is gone', (await cap.$$('.orb, .orb-wrap')).length === 0);
+  check('the sign-in box stays hidden until sign-in is set up', await cap.$eval('#pro-account', (e) => e.hidden));
+  await join(cap, 'Cap', url, { cam: false, mic: false });
+  await waitFor(() => cap.$eval('#status', (e) => e.textContent.includes('captain')));
+  await cap.setInputFiles('#file-input', videoPath);
+  await waitFor(() => cap.$eval('#player', (v) => v.readyState >= 2), 30000);
+
+  // Paused: the controls stay
+  await cap.mouse.move(500, 300);
+  await sleep(4000);
+  check('paused, the controls stay', !(await idle(cap)));
+
+  // Playing: they go after 3 seconds of no movement, and come back on a move
+  await cap.$eval('#player', (v) => {
+    v.muted = true;
+    return v.play();
+  });
+  await cap.mouse.move(520, 320);
+  check('playing, the controls slide away', !!(await waitFor(() => idle(cap), 7000)));
+  check('the top bar cannot be clicked while away', (await cap.$eval('.topbar', (e) => getComputedStyle(e).pointerEvents)) === 'none');
+  await cap.mouse.move(600, 400);
+  check('a mouse move brings them back', !!(await waitFor(async () => !(await idle(cap)), 2000)));
+  await waitFor(() => idle(cap), 7000);
+  await cap.keyboard.press('Shift');
+  check('a key brings them back', !!(await waitFor(async () => !(await idle(cap)), 2000)));
+  await waitFor(() => idle(cap), 7000);
+  await cap.$eval('#player', (v) => v.pause());
+  check('pausing brings them back', !!(await waitFor(async () => !(await idle(cap)), 2000)));
+
+  // The setting turns it off
+  await cap.click('#settings > summary');
+  check('Hide controls while playing is on by default', await cap.$eval('#autohide-check', (e) => e.checked));
+  await cap.click('#autohide-check');
+  await cap.evaluate(() => (document.getElementById('settings').open = false));
+  await cap.$eval('#player', (v) => v.play());
+  await cap.mouse.move(500, 300);
+  await sleep(4500);
+  check('turned off, the controls stay while playing', !(await idle(cap)));
+  await cap.$eval('#player', (v) => v.pause());
+  await cap.click('#settings > summary');
+  await cap.click('#autohide-check');
+  await cap.evaluate(() => (document.getElementById('settings').open = false));
+
+  // Another layout: never hides
+  await cap.selectOption('#layout-select', 'classic');
+  await cap.$eval('#player', (v) => v.play());
+  await cap.mouse.move(500, 300);
+  await sleep(4500);
+  check('in other layouts the controls stay', !(await idle(cap)));
+  await cap.$eval('#player', (v) => v.pause());
+  await cap.selectOption('#layout-select', 'big');
+
+  // Resize freely: drag the side panel's edge
+  await cap.click('#crew-btn');
+  const grip = await cap.waitForSelector('#side-grip', { state: 'visible' });
+  const box = await grip.boundingBox();
+  const before = await cap.$eval('.side', (e) => e.getBoundingClientRect().width);
+  await cap.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await cap.mouse.down();
+  await cap.mouse.move(box.x - 120, box.y + box.height / 2, { steps: 6 });
+  await cap.mouse.up();
+  const after = await cap.$eval('.side', (e) => e.getBoundingClientRect().width);
+  check('dragging the edge makes the side panel wider', after > before + 60);
+  check('the width is remembered', (await cap.evaluate(() => localStorage.getItem('wp-side-w'))) !== null);
+  check('the camera box can be resized', (await cap.$eval('.cam-float', (e) => getComputedStyle(e).resize)) === 'both');
+
+  // Turning Resize freely off hides the handles
+  await cap.click('#settings > summary');
+  await cap.click('#resize-check');
+  check('Resize freely off hides the edge handle', !(await cap.$eval('#side-grip', (e) => e.offsetParent !== null)));
+  check('and fixes the camera box size', (await cap.$eval('.cam-float', (e) => getComputedStyle(e).resize)) === 'none');
+  check('the choice is remembered', (await cap.evaluate(() => localStorage.getItem('opi-resize'))) === 'off');
+  await cap.click('#resize-check');
+  check('turning it back on shows the handle', await cap.$eval('#side-grip', (e) => e.offsetParent !== null));
+
+  // Phone: the movie stays on top, nothing hides
+  const phone = await person(browser, 'phone', { viewport: { width: 390, height: 844 } });
+  await join(phone, 'Phone', cap.url(), { cam: false, mic: false });
+  check('on a phone the movie is not fixed behind everything', (await phone.$eval('.stage', (e) => getComputedStyle(e).position)) !== 'fixed');
+} finally {
+  await browser.close();
+}
+console.log(`\n${state.passed}/${state.passed + state.failed} passed`);
+process.exit(state.failed ? 1 : 0);

@@ -10,12 +10,12 @@
   --line: rgba(255, 255, 255, 0.08);
   --line-2: rgba(255, 255, 255, 0.12);
   --line-3: rgba(255, 255, 255, 0.2);
-  --brand-300: #67e8f9;
-  --brand-400: #22d3ee;
-  --brand-500: #06b6d4;
-  --brand-600: #0891b2;
-  --amber: #f59e0b;
-  --violet: #8b5cf6;
+  --brand-300: #fff;
+  --brand-400: #fff;
+  --brand-500: #fff;
+  --brand-600: #fff;
+  --amber: #fff;
+  --violet: #fff;
   --red-400: #f87171;
   --red-500: #ef4444;
   --accent: var(--brand-400);
@@ -59,7 +59,7 @@ select {
 }
 
 ::selection {
-  background: rgba(6, 182, 212, 0.35);
+  background: rgba(255, 255, 255, 0.35);
   color: #fff;
 }
 
@@ -76,9 +76,9 @@ select {
   pointer-events: none;
   overflow: hidden;
   background:
-    radial-gradient(60% 50% at 10% 0%, rgba(6, 182, 212, 0.2), transparent 70%),
-    radial-gradient(50% 45% at 100% 100%, rgba(139, 92, 246, 0.15), transparent 70%),
-    radial-gradient(35% 30% at 90% 8%, rgba(34, 211, 238, 0.05), transparent 70%),
+    radial-gradient(60% 50% at 10% 0%, rgba(255, 255, 255, 0.2), transparent 70%),
+    radial-gradient(50% 45% at 100% 100%, rgba(255, 255, 255, 0.15), transparent 70%),
+    radial-gradient(35% 30% at 90% 8%, rgba(255, 255, 255, 0.05), transparent 70%),
     var(--bg);
 }
 .atmos::before,
@@ -92,13 +92,13 @@ select {
 .atmos::before {
   top: -30vmax;
   left: -25vmax;
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.13), transparent 62%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.13), transparent 62%);
   animation: drift-a 30s ease-in-out infinite alternate;
 }
 .atmos::after {
   bottom: -35vmax;
   right: -30vmax;
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.1), transparent 62%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.1), transparent 62%);
   animation: drift-b 36s ease-in-out infinite alternate;
 }
 @keyframes drift-a {
@@ -119,7 +119,7 @@ select {
   font-size: 11px;
   font-weight: 800;
   line-height: 1.4;
-  text-transform: uppercase;
+  text-transform: none;
   letter-spacing: 0.22em;
   color: var(--faint);
 }
@@ -170,8 +170,8 @@ select {
   font-size: 12px;
   font-weight: 700;
   line-height: 1.2;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  text-transform: none;
+  letter-spacing: 0;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -194,15 +194,15 @@ select {
   outline-offset: 3px;
 }
 .btn.primary {
-  background-color: rgba(6, 182, 212, 0.15);
-  border-color: rgba(6, 182, 212, 0.32);
+  background-color: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.32);
   color: var(--brand-300);
   overflow: hidden;
 }
 .btn.primary:hover {
-  background-color: rgba(6, 182, 212, 0.25);
-  border-color: rgba(34, 211, 238, 0.55);
-  color: #a5f3fc;
+  background-color: rgba(255, 255, 255, 0.25);
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #fff;
   box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.8);
 }
 /* A soft light sweep across primary buttons on hover */
@@ -241,7 +241,7 @@ select {
   min-height: 50px;
   padding: 0 26px;
   font-size: 13px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
 }
 .btn.icon {
   width: 40px;
@@ -257,8 +257,8 @@ select {
   height: 18px;
 }
 .btn.on {
-  background-color: rgba(6, 182, 212, 0.18);
-  border-color: rgba(34, 211, 238, 0.48);
+  background-color: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.48);
   color: var(--brand-300);
 }
 .btn.off {
@@ -320,11 +320,11 @@ input[type='text']:focus,
 input[type='url']:focus,
 input:not([type]):focus {
   outline: none;
-  border-color: rgba(34, 211, 238, 0.45);
+  border-color: rgba(255, 255, 255, 0.45);
   background: rgba(255, 255, 255, 0.04);
   box-shadow:
     inset 0 1.5px 3px rgba(0, 0, 0, 0.25),
-    0 0 0 3px rgba(34, 211, 238, 0.12);
+    0 0 0 3px rgba(255, 255, 255, 0.12);
 }
 
 /* Switches: real checkboxes, drawn as Ascend toggles */
@@ -357,8 +357,8 @@ input[type='checkbox'][role='switch']::before {
   transition: transform 0.25s var(--spring);
 }
 input[type='checkbox'][role='switch']:checked {
-  background: rgba(6, 182, 212, 0.3);
-  border-color: rgba(34, 211, 238, 0.5);
+  background: rgba(255, 255, 255, 0.3);
+  border-color: rgba(255, 255, 255, 0.5);
 }
 input[type='checkbox'][role='switch']:checked::before {
   transform: translateX(16px);
@@ -395,7 +395,7 @@ input[type='checkbox'][role='switch']:checked::before {
   width: 30px;
   height: 30px;
   border-radius: 10px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2367e8f9'/%3E%3Cstop offset='1' stop-color='%230891b2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='10' fill='url(%23g)'/%3E%3Cpath d='M8 11h5a3 3 0 0 1 6 0h5v5a3 3 0 0 1 0 6v4H8z' fill='%2302040a'/%3E%3C/svg%3E")
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='1' stop-color='%23d9e1ec'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='10' fill='url(%23g)'/%3E%3Cpath d='M8 11h5a3 3 0 0 1 6 0h5v5a3 3 0 0 1 0 6v4H8z' fill='%2302040a'/%3E%3C/svg%3E")
     center / cover no-repeat;
   box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.7);
 }
@@ -431,25 +431,6 @@ input[type='checkbox'][role='switch']:checked::before {
 }
 .hero {
   position: relative;
-}
-.orb-wrap {
-  position: relative;
-  width: clamp(200px, 28vw, 330px);
-  aspect-ratio: 1;
-  margin: -12px 0 6px -28px;
-}
-.orb-wrap::before {
-  content: '';
-  position: absolute;
-  inset: 14%;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(34, 211, 238, 0.26), rgba(6, 182, 212, 0.07) 48%, transparent 70%);
-}
-.orb {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
 }
 .hero .eyebrow {
   margin-top: 18px;
@@ -515,7 +496,7 @@ input[type='checkbox'][role='switch']:checked::before {
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 800;
-  text-transform: uppercase;
+  text-transform: none;
   letter-spacing: 0.2em;
   color: var(--faint);
 }
@@ -622,8 +603,8 @@ input[type='checkbox'][role='switch']:checked::before {
 .count {
   padding: 1px 7px;
   border-radius: 999px;
-  background: rgba(6, 182, 212, 0.2);
-  box-shadow: inset 0 0 0 1px rgba(6, 182, 212, 0.5);
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
   color: var(--brand-400);
   font-family: var(--mono);
   font-size: 11px;
@@ -691,7 +672,7 @@ input[type='checkbox'][role='switch']:checked::before {
 .splitter:hover::after,
 .splitter.dragging::after,
 .splitter:focus-visible::after {
-  background: rgba(34, 211, 238, 0.6);
+  background: rgba(255, 255, 255, 0.6);
 }
 .splitter:focus-visible {
   outline: none;
@@ -749,8 +730,8 @@ body.resizing {
   padding: 24px;
   overflow: auto;
   background:
-    radial-gradient(70% 60% at 15% 0%, rgba(6, 182, 212, 0.1), transparent 70%),
-    radial-gradient(60% 60% at 100% 100%, rgba(139, 92, 246, 0.08), transparent 70%),
+    radial-gradient(70% 60% at 15% 0%, rgba(255, 255, 255, 0.1), transparent 70%),
+    radial-gradient(60% 60% at 100% 100%, rgba(255, 255, 255, 0.08), transparent 70%),
     #05070d;
 }
 .stage-overlay.dim {
@@ -801,8 +782,8 @@ label.option {
   cursor: pointer;
 }
 label.option:hover {
-  border-color: rgba(34, 211, 238, 0.4);
-  background: rgba(6, 182, 212, 0.06);
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.06);
 }
 .option-icon {
   display: grid;
@@ -811,8 +792,8 @@ label.option:hover {
   height: 40px;
   margin-bottom: 8px;
   border-radius: 14px;
-  border: 1px solid rgba(6, 182, 212, 0.25);
-  background: rgba(6, 182, 212, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
   color: var(--brand-300);
 }
 .option-icon::before {
@@ -1127,9 +1108,9 @@ label.option:hover {
   margin-bottom: 12px;
   padding: 10px 10px 10px 14px;
   border-radius: 18px;
-  border: 1px solid rgba(245, 158, 11, 0.32);
-  background: rgba(245, 158, 11, 0.1);
-  color: #fcd34d;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
   font-size: 13px;
   font-weight: 700;
 }
@@ -1145,7 +1126,7 @@ label.option:hover {
   border-radius: 18px;
   border: 1px solid var(--line);
   background:
-    radial-gradient(circle at 50% 40%, rgba(6, 182, 212, 0.09), transparent 70%),
+    radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.09), transparent 70%),
     var(--surface);
 }
 /* The ring sits on top of the camera picture, so it shows over video too */
@@ -1163,7 +1144,7 @@ label.option:hover {
 .cam-float-tiles .mini.speaking::after {
   box-shadow:
     inset 0 0 0 2px var(--brand-400),
-    inset 0 0 22px rgba(34, 211, 238, 0.35);
+    inset 0 0 22px rgba(255, 255, 255, 0.35);
 }
 .tile video {
   display: block;
@@ -1184,8 +1165,8 @@ label.option:hover {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: rgba(6, 182, 212, 0.2);
-  box-shadow: inset 0 0 0 1px rgba(103, 232, 249, 0.25);
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
   color: var(--brand-300);
   font-size: 22px;
   font-weight: 800;
@@ -1215,14 +1196,14 @@ label.option:hover {
   flex: none;
   padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(6, 182, 212, 0.22);
-  box-shadow: inset 0 0 0 1px rgba(6, 182, 212, 0.55);
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55);
   color: var(--brand-300);
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
+  text-transform: none;
+  letter-spacing: 0;
 }
 .tile .sub {
   position: absolute;
@@ -1280,8 +1261,8 @@ label.option:hover {
   color: var(--text);
   font-size: 11px;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  text-transform: none;
+  letter-spacing: 0;
   cursor: pointer;
   transition:
     background 0.15s,
@@ -1290,9 +1271,9 @@ label.option:hover {
 }
 .tile .make-host:hover,
 .screen-label .make-host:hover {
-  border-color: rgba(34, 211, 238, 0.55);
-  background: rgba(6, 182, 212, 0.28);
-  color: #cffafe;
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.28);
+  color: #fff;
 }
 .tile .make-host.danger:hover,
 .screen-label .make-host.danger:hover {
@@ -1492,7 +1473,7 @@ label.option:hover {
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 800;
-  text-transform: uppercase;
+  text-transform: none;
   letter-spacing: 0.2em;
   cursor: grab;
   touch-action: none;
@@ -1523,10 +1504,10 @@ label.option:hover {
   padding: 3px 8px;
   border: 0;
   border-radius: 999px;
-  background: rgba(6, 182, 212, 0.18);
+  background: rgba(255, 255, 255, 0.18);
   color: var(--brand-300);
   font-size: 11px;
-  letter-spacing: 0.1em;
+  letter-spacing: 0;
   cursor: pointer;
 }
 .cam-float-tiles {
@@ -1711,8 +1692,8 @@ body.pip-body .chat-overlay {
 }
 .settings[open] > summary,
 .react-menu[open] > summary {
-  border-color: rgba(34, 211, 238, 0.48);
-  background-color: rgba(6, 182, 212, 0.18);
+  border-color: rgba(255, 255, 255, 0.48);
+  background-color: rgba(255, 255, 255, 0.18);
   color: var(--brand-300);
 }
 .settings-menu,
@@ -1815,12 +1796,12 @@ body.pip-body .chat-overlay {
 
 /* ---------- Hand raise and reactions ---------- */
 #hand-btn.on {
-  border-color: rgba(245, 158, 11, 0.6);
-  background-color: rgba(245, 158, 11, 0.2);
-  color: #fcd34d;
+  border-color: rgba(255, 255, 255, 0.6);
+  background-color: rgba(255, 255, 255, 0.2);
+  color: #fff;
 }
 .pill.hand {
-  background: rgba(245, 158, 11, 0.92);
+  background: rgba(255, 255, 255, 0.92);
   color: #1a1205;
   animation: hand-wave 1.2s ease-in-out 2;
 }
@@ -1951,7 +1932,7 @@ body.pip-body .chat-overlay {
   background: rgba(255, 255, 255, 0.5);
 }
 .toast.ok {
-  border-color: rgba(34, 211, 238, 0.38);
+  border-color: rgba(255, 255, 255, 0.38);
 }
 .toast.ok::before {
   background: var(--brand-400);
@@ -1965,7 +1946,7 @@ body.pip-body .chat-overlay {
   box-shadow: 0 0 10px var(--red-400);
 }
 .leave-warning {
-  border-color: rgba(245, 158, 11, 0.5);
+  border-color: rgba(255, 255, 255, 0.5);
 }
 .leave-warning::before {
   background: var(--amber);
@@ -2233,8 +2214,8 @@ body.pip-mode-call {
   font-size: 11px;
   font-weight: 800;
   line-height: 1.2;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   vertical-align: 1px;
 }
 body.has-pro .pro-tag {
@@ -2256,8 +2237,8 @@ body:not(.has-pro) .btn[data-pro]::after {
   background-color: var(--brand-300);
 }
 .btn.pro-chip.on {
-  border-color: rgba(34, 211, 238, 0.45);
-  background-color: rgba(34, 211, 238, 0.12);
+  border-color: rgba(255, 255, 255, 0.45);
+  background-color: rgba(255, 255, 255, 0.12);
   color: var(--brand-300);
 }
 .link-btn {
@@ -2302,7 +2283,7 @@ body:not(.has-pro) .btn[data-pro]::after {
 }
 /* Mute for me: amber while on, so you remember you muted them */
 .tile .make-host.hush.on {
-  border-color: rgba(245, 158, 11, 0.45);
+  border-color: rgba(255, 255, 255, 0.45);
   background: rgba(120, 72, 6, 0.85);
   color: #fde68a;
 }
@@ -2557,7 +2538,7 @@ body.calm .count-big.tick {
 .timeline-heat span {
   flex: 1;
   border-radius: 2px 2px 0 0;
-  background: rgba(103, 232, 249, 0.55);
+  background: rgba(255, 255, 255, 0.55);
 }
 .timeline-track {
   position: relative;
@@ -2592,7 +2573,7 @@ body.calm .count-big.tick {
   position: absolute;
   inset: 6px;
   border-radius: 50%;
-  background: #fcd34d;
+  background: #fff;
   box-shadow: 0 0 0 2px #0b0d13;
 }
 .timeline-mark.mine::after {
@@ -2733,9 +2714,9 @@ body.shielded .reaction-layer.page {
   height: 52px;
   margin-bottom: 4px;
   border-radius: 18px;
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  background: rgba(245, 158, 11, 0.12);
-  color: #fcd34d;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
 }
 .shield-mark::before {
   width: 24px !important;
@@ -2815,9 +2796,9 @@ body.calm .sheet[open] {
   margin: 0 0 16px;
   padding: 12px 14px;
   border-radius: 14px;
-  border: 1px solid rgba(245, 158, 11, 0.3);
-  background: rgba(245, 158, 11, 0.08);
-  color: #fcd34d;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
   font-size: 13.5px;
   font-weight: 600;
 }
@@ -2854,8 +2835,8 @@ body.calm .sheet[open] {
   margin: 0 0 18px;
   padding: 14px 16px;
   border-radius: 16px;
-  border: 1px solid rgba(34, 211, 238, 0.3);
-  background: rgba(34, 211, 238, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.08);
 }
 .pro-status p {
   margin: 0;
@@ -2872,8 +2853,8 @@ body.calm .sheet[open] {
   font-family: var(--mono);
   font-size: 16px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
 }
 .pro-error {
   margin: -4px 0 0;
@@ -2907,10 +2888,6 @@ body.calm .sheet[open] {
   .lobby-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
-  }
-  .orb-wrap {
-    width: 150px;
-    margin: 0 0 4px -10px;
   }
   .lobby h1 {
     font-size: clamp(30px, 8vw, 40px);
@@ -3118,4 +3095,306 @@ body.calm .btn.primary:hover::after {
 }
 body.calm .float-emoji {
   animation-duration: 2.6s;
+}
+
+/* =====================================================================
+   Cinema glass (the look JasMehr picked, 14 Dec 2026)
+   The movie fills the window on Big screen and clear liquid glass floats on it.
+   No accent color: white and black only, red only for leaving and danger.
+   ===================================================================== */
+:root {
+  --bg: #1d3a6e;
+  --text: #fff;
+  --text-2: rgba(255, 255, 255, 0.94);
+  --muted: rgba(255, 255, 255, 0.78);
+  --faint: rgba(255, 255, 255, 0.66);
+  --line: rgba(255, 255, 255, 0.18);
+  --line-2: rgba(255, 255, 255, 0.26);
+  --line-3: rgba(255, 255, 255, 0.45);
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --mono: var(--font);
+  --glass-bg: linear-gradient(170deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.06) 45%, rgba(255, 255, 255, 0.1)), rgba(14, 20, 36, 0.2);
+  --glass-blur: blur(22px) saturate(1.7) brightness(1.04);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.62), inset 1px 0 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.12), inset -1px 0 0 rgba(255, 255, 255, 0.12);
+  --glass-drop: 0 18px 50px -18px rgba(0, 0, 0, 0.45);
+}
+
+/* A bright evening sky behind everything, so the glass has color to bend */
+.atmos {
+  background:
+    radial-gradient(45% 35% at 72% 70%, rgba(255, 228, 180, 0.9), transparent 70%),
+    radial-gradient(60% 50% at 10% 10%, rgba(120, 170, 255, 0.55), transparent 70%),
+    linear-gradient(180deg, #2c5aa8 0%, #4f86d6 30%, #df8f8a 62%, #f3b985 80%, #2a5596 100%);
+}
+.atmos::before,
+.atmos::after {
+  display: none;
+}
+::selection {
+  background: rgba(255, 255, 255, 0.35);
+}
+:focus-visible {
+  outline-color: #fff;
+}
+
+/* Liquid glass: blurs and brightens whatever is behind it, with a bright rim where light catches the edge */
+.glass,
+.react-pop,
+.toast,
+.ready-card,
+.dock,
+.app[data-layout='big'].crew-open .side,
+.cam-float-tiles .mini {
+  background: var(--glass-bg);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), var(--glass-drop);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+.sheet {
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.04) 40%), rgba(16, 22, 38, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  backdrop-filter: blur(30px) saturate(1.8);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  box-shadow: var(--glass-edge), 0 40px 120px rgba(0, 0, 0, 0.45);
+}
+.sheet::backdrop {
+  background: rgba(8, 12, 22, 0.35);
+}
+
+/* Type: plain system font, sentence case */
+.eyebrow,
+.panel-head h3,
+.field-label {
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+.btn {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.28);
+  background-color: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.btn:hover {
+  background-color: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+}
+.btn.ghost {
+  background-color: transparent;
+  box-shadow: none;
+}
+.btn.primary,
+.btn.primary:hover {
+  border-color: #fff;
+  background-color: #fff;
+  color: #111;
+  text-shadow: none;
+}
+.btn.primary:hover {
+  background-color: rgba(255, 255, 255, 0.86);
+}
+.btn.on,
+.btn.on:hover {
+  border-color: #fff;
+  background-color: #fff;
+  color: #111;
+  text-shadow: none;
+}
+input[type='text'],
+input[type='url'],
+input:not([type]),
+textarea {
+  border-color: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.12);
+}
+input::placeholder {
+  color: rgba(255, 255, 255, 0.72);
+}
+input[type='checkbox'][role='switch'] {
+  border-color: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.16);
+}
+input[type='checkbox'][role='switch']:checked {
+  border-color: #fff;
+  background: #fff;
+}
+input[type='checkbox'][role='switch']:checked::before {
+  background: #111;
+}
+.timeline-mark::after {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px rgba(0, 0, 0, 0.35);
+}
+.timeline-mark.mine::after {
+  background: #fff;
+}
+
+.app[data-layout='big'].crew-open .side {
+  width: min(var(--side-w, 380px), calc(100% - 20px));
+}
+
+/* While the movie plays the controls slide away; moving the mouse, a tap or a key brings them back */
+.app[data-layout='big'] .topbar,
+.app[data-layout='big'] .dock,
+.app[data-layout='big'] .moviebar,
+.app[data-layout='big'] .side {
+  transition:
+    opacity 0.35s var(--ease),
+    transform 0.35s var(--ease);
+}
+body.idle .app[data-layout='big'] .topbar {
+  opacity: 0;
+  transform: translateY(-16px);
+  pointer-events: none;
+}
+body.idle .app[data-layout='big'] .dock,
+body.idle .app[data-layout='big'] .moviebar {
+  opacity: 0;
+  transform: translateY(16px);
+  pointer-events: none;
+}
+body.idle .app[data-layout='big'] .side {
+  opacity: 0;
+  transform: translateX(16px);
+  pointer-events: none;
+}
+body.idle {
+  cursor: none;
+}
+body.calm .app .topbar,
+body.calm .app .dock,
+body.calm .app .moviebar,
+body.calm .app .side {
+  transition: none;
+}
+
+/* Resize freely: a grip on the floating side panel's edge (the classic layout has the splitter) */
+.side-grip {
+  display: none;
+}
+.app[data-layout='big'].crew-open .side-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  display: block;
+  width: 14px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.app[data-layout='big'].crew-open .side-grip::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 4px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.55);
+}
+body.fixed-size .splitter,
+body.fixed-size .side-grip {
+  display: none !important;
+}
+body.fixed-size .cam-float {
+  resize: none;
+}
+
+/* The sky sits behind the page, so the page itself stays see-through */
+body {
+  background: transparent;
+}
+.lobby .btn {
+  letter-spacing: 0;
+}
+
+/* Cinema only where the screen is wide enough; phones keep the movie on top and the panels under it */
+@media (min-width: 761px) {
+  /* Big screen is the cinema: the movie fills the window and everything else floats on it */
+  .app[data-layout='big'] .stage {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .app[data-layout='big'] .stage:has(> #empty:not([hidden])) {
+    background: transparent;
+  }
+  .app[data-layout='big'] .stage-col {
+    justify-content: flex-end;
+  }
+  .app[data-layout='big'] .moviebar {
+    position: relative;
+    z-index: 20;
+  }
+  .app[data-layout='big'] .ambient {
+    display: none !important;
+  }
+  /* Big screen: keep the movie's own play bar free under the floating controls */
+  .app[data-layout='big'] {
+    padding-bottom: 62px;
+  }
+  .app[data-layout='big'] .cam-float {
+    top: 86px;
+  }
+  .app[data-layout='big'] .chat-overlay {
+    bottom: 250px;
+  }
+  .app[data-layout='big'].crew-open .cam-float {
+    right: calc(min(var(--side-w, 380px), 100% - 20px) + 24px);
+  }
+  body.idle .app[data-layout='big'] .mini-chat-form {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+/* Floating glass over a bright movie needs a little more shade so white text stays readable */
+.app[data-layout='big'] .topbar,
+.app[data-layout='big'] .moviebar,
+.app[data-layout='big'] .dock,
+.app[data-layout='big'].crew-open .side {
+  --glass-bg: linear-gradient(170deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.04) 45%, rgba(255, 255, 255, 0.07)), rgba(12, 16, 28, 0.42);
+}
+.tile {
+  background: rgba(0, 0, 0, 0.28);
+}
+.pro-account {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.pro-account p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+/* Sheets hold reading: frost them heavily so nothing behind competes with the text */
+.sheet {
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 50%), rgba(16, 22, 38, 0.72);
+  -webkit-backdrop-filter: blur(36px) saturate(1.6);
+  backdrop-filter: blur(36px) saturate(1.6);
+}
+@media (min-width: 761px) {
+  .app[data-layout='big'] ~ .toasts,
+  body:has(.app[data-layout='big']:not([hidden])) .toasts {
+    bottom: 150px;
+  }
 }

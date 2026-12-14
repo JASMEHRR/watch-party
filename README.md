@@ -35,10 +35,20 @@ Free rooms fit 4 people. Pro (12 people, links, screen share, pop out, more layo
 - Each code prints with a ready link like `https://onepieceit.vercel.app/#pro=OPI-XXXX-XXXX-XXXX`. Send either.
 - The codes are saved only in `private/pro-codes.csv` on this computer (git ignores it). The site gets hashes of them in `public/pro-codes.json`; the tool commits and pushes that file for you.
 - `node tools/pro-codes.mjs list` shows your codes. `node tools/pro-codes.mjs revoke OPI-XXXX-XXXX-XXXX` takes one back.
+- One code, one Google account: once sign-in is set up (below), a code belongs to the first Google account that unlocks it, and works on that person's devices only. Someone else gets "This code already belongs to another Google account." To free a code, delete its document in the Firestore `claims` collection.
 - It is a friendly lock: someone who edits the site's code in their own browser can get around it.
+
+## Turning on Google sign-in (one time, free Spark plan)
+1. https://console.firebase.google.com: Add project, name it `onepieceit` (Google Analytics off).
+2. Build > Authentication > Get started > Google > Enable, pick your support email, Save. Then Settings > Authorized domains: add `onepieceit.vercel.app` and `jasmehrr.github.io`.
+3. Build > Firestore Database > Create database, location `asia-south1`, production mode. Open the Rules tab, paste the whole of `firestore.rules` from this repo, Publish.
+4. Project settings > Your apps > Web (`</>`), register `onepieceit`, copy the four values (apiKey, authDomain, projectId, appId) into `src/firebase-config.ts`, then commit and push. These values are public by design; the rules protect the data.
+Until step 4, sign-in stays hidden and codes work on any device as before.
 
 ## OnePieceIt features
 - Pick a file, paste a local link (sent ahead peer to peer), or paste a YouTube or web video link (everyone streams it directly, in sync).
+- Look: Cinema glass. On Big screen the movie fills the window and the bars float on it as clear glass; while the movie plays they slide away after 3 seconds and come back on any mouse move, tap or key.
+- Resize freely (settings, on by default): drag the side panel's edge and the camera box's corner to any size.
 - Layouts: Big screen (default, small fading chat on the movie), Movie and side panel, Cameras below, Side by side.
 - Captain tools on each crew tile: Give control, Make captain, Lower hand, Mute mic, Remove. Everyone gets Mute for me on other people's tiles (only you stop hearing them).
 - Captain settings (Pro): Everyone sees my layout locks everyone's layout menu to the captain's. Mute everyone sits at the top of the crew list.

@@ -68,6 +68,8 @@ try {
   check('the friend has the movie', !!has);
 
   // Ambient light: on by default in a Pro room, can be turned off
+  // On a wide Big screen the movie fills the window, so the glow shows in the other layouts.
+  for (const p of [cap, friend]) await p.selectOption('#layout-select', 'classic');
   check('the movie glows around its edges', !!(await waitFor(() => glowing(cap), 8000)));
   check('for the friend too (the room has Pro)', !!(await waitFor(() => glowing(friend), 8000)));
   await openSettings(friend);

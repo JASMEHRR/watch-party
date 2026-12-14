@@ -2,6 +2,8 @@
 // The site only holds slow hashes of valid codes (public/pro-codes.json), never the codes.
 // This is a friendly lock, not DRM: someone who edits the site in their own browser can get
 // around it. Whoever has Pro covers the whole party they are in.
+// With sign-in turned on (src/firebase-config.ts), a code also belongs to one Google account.
+import { accountsOn, claimCode } from './account';
 
 export const PRO_SALT = 'onepieceit-pro-v1';
 export const PRO_ITERATIONS = 100_000;
@@ -33,6 +35,8 @@ export interface ProState {
   until: number | null; // ms; null means it does not run out
   code: string | null; // the 12-character body, when this device has one
   expired: boolean;
+  /** Sign-in is on and this code has not been confirmed for the signed-in account yet. */
+  pending: boolean;
 }
 
 /** Turns what someone typed into the 12-character code body, or null if it can't be a code. */
@@ -80,6 +84,18 @@ function loadSaved(): Saved | null {
 }
 
 let saved: Saved | null = loadSaved();
+/** The code last confirmed as the signed-in Google account's own. Kept on the device so Pro still works offline. */
+const CLAIMED_KEY = 'opi-pro-claimed';
+let claimed: string | null = readJson<string>(CLAIMED_KEY);
+function setClaimed(code: string | null): void {
+  claimed = code;
+  try {
+    if (code) localStorage.setItem(CLAIMED_KEY, JSON.stringify(code));
+    else localStorage.removeItem(CLAIMED_KEY);
+  } catch {
+    // Storage full or blocked: the claim is remembered until the tab closes.
+  }
+}
 const listeners = new Set<() => void>();
 
 function persist(): void {
@@ -102,10 +118,11 @@ function endOf(terms: ProTerms, since: number): number | null {
 }
 
 export function proState(): ProState {
-  if (!saved) return { active: false, until: null, code: null, expired: false };
+  if (!saved) return { active: false, until: null, code: null, expired: false, pending: false };
   const until = endOf(saved.terms, saved.since);
   const expired = until !== null && until <= Date.now();
-  return { active: !expired, until, code: saved.code, expired };
+  const pending = accountsOn() && claimed !== saved.code;
+  return { active: !expired && !pending, until, code: saved.code, expired, pending };
 }
 
 export function onProChange(fn: () => void): void {
@@ -147,10 +164,20 @@ export async function redeemCode(raw: string): Promise<string | null> {
   const entry = list.codes.find((e) => e.h === hash);
   if (!entry) return "That code isn't valid. Check it and try again.";
   const terms: ProTerms = { days: entry.days, until: entry.until };
-  const since = firstUse(hash);
+  let since = firstUse(hash);
+  if (accountsOn()) {
+    const c = await claimCode(body);
+    if (!c.ok) {
+      if (c.why === 'taken') return 'This code already belongs to another Google account.';
+      if (c.why === 'signin') return 'Sign in with Google first, then unlock.';
+      return "Couldn't reach the code check. Check your internet and try again.";
+    }
+    since = c.since;
+  }
   const until = endOf(terms, since);
   if (until !== null && until <= Date.now()) return 'That code has run out.';
   saved = { code: body, since, terms };
+  setClaimed(body);
   persist();
   return null;
 }
@@ -159,7 +186,7 @@ export async function redeemCode(raw: string): Promise<string | null> {
  * Checks the saved code against the latest list: a code that was taken back stops working.
  * Offline, the saved code keeps working. Returns 'revoked' when the code was dropped.
  */
-export async function recheckCode(): Promise<'none' | 'ok' | 'revoked' | 'offline'> {
+export async function recheckCode(): Promise<'none' | 'ok' | 'revoked' | 'offline' | 'signin' | 'taken'> {
   if (!saved || !globalThis.crypto?.subtle) return 'none';
   const code = saved.code;
   let list: ProList;
@@ -176,12 +203,30 @@ export async function recheckCode(): Promise<'none' | 'ok' | 'revoked' | 'offlin
     persist();
     return 'revoked';
   }
-  saved = { ...saved, terms: { days: entry.days, until: entry.until } };
+  const terms: ProTerms = { days: entry.days, until: entry.until };
+  if (accountsOn()) {
+    const c = await claimCode(code);
+    if (!saved || saved.code !== code) return 'none';
+    if (!c.ok) {
+      // Offline keeps the last confirmed claim; another owner or no sign-in ends it.
+      if (c.why === 'offline') return 'offline';
+      if (c.why === 'taken') saved = null;
+      setClaimed(null);
+      persist();
+      return c.why;
+    }
+    setClaimed(code);
+    saved = { ...saved, since: c.since, terms };
+    persist();
+    return 'ok';
+  }
+  saved = { ...saved, terms };
   persist();
   return 'ok';
 }
 
 export function removeCode(): void {
   saved = null;
+  setClaimed(null);
   persist();
 }
