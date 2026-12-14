@@ -107,3 +107,12 @@
 - Calm motion no longer turns on from the Windows reduced-motion setting; it is off until chosen in Settings. His PC asks for reduced motion, which had switched most animation off.
 - Backdrop picker in Settings: Ocean (default), Sunset, Steel, Night (localStorage opi-backdrop). The drifting light runs on the start page and pauses inside a room, because repainting blurred glass every frame starved the call audio in tests.
 - More motion: panels rise in on entering, buttons lift on hover and press in on click, sheets scale in.
+
+## One bar, pirate themes, real lens (his feedback round 3)
+- The movie bar is gone as a separate bar. Full screen and a Movie button sit on the call bar; the Movie button opens a panel with everything else (title, progress, volume, sync, captions, ready check, Up next, pop out, change movie). An action closes the panel; mute and captions keep it open. The bar does not hide while the panel is open.
+- On phones the call bar drops screen share and pop out (phone browsers support neither) so it fits.
+- "Cameras below" layout removed (his request). A saved 'row' layout falls back to Big screen.
+- Themes replace backdrops: Grand voyage (default), Treasure map, Night at sea. All art is original CSS/SVG (waves, sun, moon, stars, lantern, parchment, inked route, compass rose); no One Piece characters, logo or Jolly Roger because the site is public. Picker on the start page and in Settings (localStorage opi-theme).
+- Messages (toasts) moved to the top-left under the top bar, clear of the call bar, its panel and the camera box.
+- Liquid glass lens ported from his portfolio (src/glass/liquidLens.ts there) to src/lens.ts: SVG displacement refraction at the rim. Chromium only, computers with a mouse and more than 4 cores, on the start card, theme buttons, top bar and call bar; dropped while those bars are hidden. liquid-glass-react was not added: it needs React and does the same displacement trick.
+- Known external flake: the pop-out test's "YouTube plays" step now fails on the live site too (YouTube in the headless test browser), so it is YouTube's side, not this change.

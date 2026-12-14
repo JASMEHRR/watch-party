@@ -10,7 +10,12 @@
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
-    <div class="atmos" aria-hidden="true"></div>
+    <div class="atmos" aria-hidden="true">
+      <div class="sky-light"></div>
+      <div class="stars"></div>
+      <div class="map-art"><svg class="map-route" viewBox="0 0 1000 600" preserveAspectRatio="none"><path d="M60 520 C 220 430, 260 300, 420 330 S 640 470, 720 300 S 880 100, 960 60" fill="none" stroke="#5a3b1e" stroke-width="3" stroke-dasharray="10 12" stroke-linecap="round" opacity=".55"/><g stroke="#8b1d14" stroke-width="7" stroke-linecap="round" opacity=".8"><line x1="945" y1="40" x2="985" y2="80"/><line x1="985" y1="40" x2="945" y2="80"/></g></svg><svg class="map-rose" viewBox="0 0 200 200"><g fill="none" stroke="#5a3b1e" stroke-width="1.4"><circle cx="100" cy="100" r="92"/><circle cx="100" cy="100" r="84" stroke-dasharray="2 5"/><circle cx="100" cy="100" r="40"/></g><g fill="#5a3b1e"><polygon points="100,14 108,92 100,100 92,92"/><polygon points="100,186 92,108 100,100 108,108" opacity=".55"/><polygon points="14,100 92,92 100,100 92,108" opacity=".55"/><polygon points="186,100 108,108 100,100 108,92" opacity=".55"/><polygon points="40,40 96,92 100,100 92,96" opacity=".35"/><polygon points="160,160 104,108 100,100 108,104" opacity=".35"/><polygon points="160,40 108,96 100,100 104,92" opacity=".35"/><polygon points="40,160 92,104 100,100 96,108" opacity=".35"/></g><text x="100" y="10" text-anchor="middle" font-family="Georgia,serif" font-size="12" fill="#5a3b1e">N</text></svg></div>
+      <div class="waves"><i></i><i></i><i></i></div>
+    </div>
 
     <main id="lobby" class="lobby" hidden>
       <div class="lobby-grid">
@@ -46,6 +51,11 @@
             <p class="eyebrow">Jump back in</p>
             <ul class="recent-list" id="recent-list"></ul>
           </div>
+          <div class="theme-pick" role="group" aria-label="Theme">
+            <button type="button" data-theme-pick="voyage" data-icon="sun">Grand voyage</button>
+            <button type="button" data-theme-pick="map" data-icon="compass">Treasure map</button>
+            <button type="button" data-theme-pick="night" data-icon="moon">Night at sea</button>
+          </div>
           <button class="link-btn" id="lobby-pro-btn" type="button" data-icon="ticket">Have a Pro code?</button>
           <p class="fine">Free and private: the movie, video and chat go straight between your browsers.</p>
           <details class="pun">
@@ -68,7 +78,6 @@
           <select class="btn select" id="layout-select" aria-label="Layout" title="Layout">
             <option value="big">Big screen</option>
             <option value="classic">Movie and side panel</option>
-            <option value="row">Cameras below</option>
             <option value="split">Side by side</option>
             <option value="meet">Cameras only (call)</option>
           </select>
@@ -100,7 +109,6 @@
                   <option value="off">Keep my layout</option>
                   <option value="big">Switch to Big screen</option>
                   <option value="classic">Switch to Movie and side panel</option>
-                  <option value="row">Switch to Cameras below</option>
                   <option value="split">Switch to Side by side</option>
                 </select>
               </label>
@@ -131,12 +139,11 @@
               <label class="switch-line"><span>Hide controls when idle</span><input type="checkbox" role="switch" id="autohide-check" /></label>
               <label class="switch-line"><span>Resize freely</span><input type="checkbox" role="switch" id="resize-check" /></label>
               <p class="hint">Drag the edge of the side panel and the corner of the camera box to any size.</p>
-              <label class="field-row"><span>Backdrop</span>
-                <select id="backdrop-select" aria-label="Backdrop">
-                  <option value="ocean">Ocean</option>
-                  <option value="sunset">Sunset</option>
-                  <option value="steel">Steel</option>
-                  <option value="night">Night</option>
+              <label class="field-row"><span>Theme</span>
+                <select id="theme-select" aria-label="Theme">
+                  <option value="voyage">Grand voyage</option>
+                  <option value="map">Treasure map</option>
+                  <option value="night">Night at sea</option>
                 </select>
               </label>
               <label class="switch-line"><span>Ambient light <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="ambient-check" /></label>
@@ -225,61 +232,6 @@
           <div class="buffering" id="buffering" hidden>Getting the next part of the movie…</div>
         </div>
 
-        <div class="moviebar glass" id="moviebar" hidden>
-          <div class="movie-info">
-            <div class="movie-name" id="movie-name"></div>
-            <div class="movie-sub" id="movie-sub"></div>
-            <div class="progress" id="progress-wrap"><div class="progress-fill" id="progress-fill"></div></div>
-            <div class="timeline" id="timeline" hidden>
-              <div class="timeline-heat" id="timeline-heat" title="Where the crew reacted the most" hidden></div>
-              <div class="timeline-track" id="timeline-track"><div class="timeline-now" id="timeline-now"></div></div>
-            </div>
-          </div>
-          <div class="movie-actions">
-            <button class="btn primary" id="resume-btn" type="button" data-icon="upload" hidden>Keep sending from this device</button>
-            <div class="viewer-controls" id="viewer-controls">
-              <button class="btn icon" id="mute-movie-btn" type="button" aria-label="Mute movie"></button>
-              <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Movie volume" />
-              <button class="btn" id="sync-btn" type="button" data-icon="sync">Sync</button>
-            </div>
-            <button class="btn" id="cc-btn" type="button" data-icon="captions" hidden>Captions on</button>
-            <select class="btn select" id="cc-size" title="Caption size" aria-label="Caption size" hidden>
-              <option value="s">Small text</option>
-              <option value="m">Medium text</option>
-              <option value="l">Large text</option>
-              <option value="xl">Extra large text</option>
-            </select>
-            <select class="btn select" id="cc-shift" title="Move the captions for everyone when they come early or late" aria-label="Caption timing" hidden>
-              <option value="-10">Captions 10 s earlier</option>
-              <option value="-5">Captions 5 s earlier</option>
-              <option value="-3">Captions 3 s earlier</option>
-              <option value="-2">Captions 2 s earlier</option>
-              <option value="-1">Captions 1 s earlier</option>
-              <option value="-0.5">Captions 0.5 s earlier</option>
-              <option value="0">Captions on time</option>
-              <option value="0.5">Captions 0.5 s later</option>
-              <option value="1">Captions 1 s later</option>
-              <option value="2">Captions 2 s later</option>
-              <option value="3">Captions 3 s later</option>
-              <option value="5">Captions 5 s later</option>
-              <option value="10">Captions 10 s later</option>
-            </select>
-            <label class="btn" id="add-captions-btn" data-icon="captions" hidden>
-              Add captions
-              <input type="file" id="captions-input" accept=".srt,.vtt" hidden />
-            </label>
-            <button class="btn" id="ready-check-btn" type="button" data-pro data-icon="check" title="Everyone says ready, then a 3 2 1 countdown starts the movie" hidden>Ready check</button>
-            <button class="btn" id="upnext-btn" type="button" data-pro data-icon="queue" title="Links that play one after another" hidden>Up next</button>
-            <button class="btn" id="cams-btn" type="button" data-icon="cam">Cameras on video</button>
-            <button class="btn" id="pip-btn" type="button" data-pro data-icon="popout" title="Keep the movie and cameras in a small window on top of other apps">Pop out</button>
-            <button class="btn" id="fullscreen-btn" type="button" data-icon="maximize">Full screen</button>
-            <label class="btn" id="add-device-btn" data-icon="upload" hidden>
-              Send from this device too
-              <input type="file" id="file-input-2" accept="video/*,.mkv,.mov,.m4v" hidden />
-            </label>
-            <button class="btn ghost" id="change-movie-btn" type="button" data-icon="film" hidden>Change movie</button>
-          </div>
-        </div>
       </section>
 
       <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabindex="0"></div>
@@ -336,6 +288,65 @@
             <summary class="btn icon" data-icon="smile" aria-label="Send a reaction" title="Send a reaction"></summary>
             <div class="react-pop" id="react-pop"></div>
           </details>
+        </div>
+        <div class="dock-group dock-movie" id="dock-movie" hidden>
+          <span class="dock-sep" aria-hidden="true"></span>
+          <button class="btn icon" id="movie-menu-btn" type="button" data-icon="film" aria-label="Movie options" title="Movie options" aria-expanded="false" aria-controls="moviebar"></button>
+          <button class="btn icon" id="fullscreen-btn" type="button" data-icon="maximize" aria-label="Full screen" title="Full screen"></button>
+            <div class="moviebar glass" id="moviebar" role="dialog" aria-label="Movie options" hidden>
+              <div class="movie-info">
+                <div class="movie-name" id="movie-name"></div>
+                <div class="movie-sub" id="movie-sub"></div>
+                <div class="progress" id="progress-wrap"><div class="progress-fill" id="progress-fill"></div></div>
+                <div class="timeline" id="timeline" hidden>
+                  <div class="timeline-heat" id="timeline-heat" title="Where the crew reacted the most" hidden></div>
+                  <div class="timeline-track" id="timeline-track"><div class="timeline-now" id="timeline-now"></div></div>
+                </div>
+              </div>
+              <div class="movie-actions">
+                <button class="btn primary" id="resume-btn" type="button" data-icon="upload" hidden>Keep sending from this device</button>
+                <div class="viewer-controls" id="viewer-controls">
+                  <button class="btn icon" id="mute-movie-btn" type="button" aria-label="Mute movie"></button>
+                  <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Movie volume" />
+                  <button class="btn" id="sync-btn" type="button" data-icon="sync">Sync</button>
+                </div>
+                <button class="btn" id="cc-btn" type="button" data-icon="captions" hidden>Captions on</button>
+                <select class="btn select" id="cc-size" title="Caption size" aria-label="Caption size" hidden>
+                  <option value="s">Small text</option>
+                  <option value="m">Medium text</option>
+                  <option value="l">Large text</option>
+                  <option value="xl">Extra large text</option>
+                </select>
+                <select class="btn select" id="cc-shift" title="Move the captions for everyone when they come early or late" aria-label="Caption timing" hidden>
+                  <option value="-10">Captions 10 s earlier</option>
+                  <option value="-5">Captions 5 s earlier</option>
+                  <option value="-3">Captions 3 s earlier</option>
+                  <option value="-2">Captions 2 s earlier</option>
+                  <option value="-1">Captions 1 s earlier</option>
+                  <option value="-0.5">Captions 0.5 s earlier</option>
+                  <option value="0">Captions on time</option>
+                  <option value="0.5">Captions 0.5 s later</option>
+                  <option value="1">Captions 1 s later</option>
+                  <option value="2">Captions 2 s later</option>
+                  <option value="3">Captions 3 s later</option>
+                  <option value="5">Captions 5 s later</option>
+                  <option value="10">Captions 10 s later</option>
+                </select>
+                <label class="btn" id="add-captions-btn" data-icon="captions" hidden>
+                  Add captions
+                  <input type="file" id="captions-input" accept=".srt,.vtt" hidden />
+                </label>
+                <button class="btn" id="ready-check-btn" type="button" data-pro data-icon="check" title="Everyone says ready, then a 3 2 1 countdown starts the movie" hidden>Ready check</button>
+                <button class="btn" id="upnext-btn" type="button" data-pro data-icon="queue" title="Links that play one after another" hidden>Up next</button>
+                <button class="btn" id="cams-btn" type="button" data-icon="cam">Cameras on video</button>
+                <button class="btn" id="pip-btn" type="button" data-pro data-icon="popout" title="Keep the movie and cameras in a small window on top of other apps">Pop out</button>
+                <label class="btn" id="add-device-btn" data-icon="upload" hidden>
+                  Send from this device too
+                  <input type="file" id="file-input-2" accept="video/*,.mkv,.mov,.m4v" hidden />
+                </label>
+                <button class="btn ghost" id="change-movie-btn" type="button" data-icon="film" hidden>Change movie</button>
+              </div>
+            </div>
         </div>
         <span class="dock-sep" aria-hidden="true"></span>
         <button class="btn danger" id="leave-btn" type="button" data-icon="leave"><span class="btn-label">Leave</span></button>
@@ -410,7 +421,7 @@
         <li data-icon="link">YouTube, web and local links, and your sites</li>
         <li data-icon="screen">Screen share</li>
         <li data-icon="popout">Pop out, and pop out by itself when you switch tabs</li>
-        <li data-icon="layout">Every layout: side panel, cameras below, side by side</li>
+        <li data-icon="layout">Every layout: side panel, side by side, cameras only</li>
         <li data-icon="speaker">The movie gets quieter when someone talks</li>
         <li data-icon="timer">Leave the room automatically</li>
         <li data-icon="smile">All the reactions</li>

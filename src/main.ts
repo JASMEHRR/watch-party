@@ -4,6 +4,7 @@ import { Party, fetchTurnServers, type Playback, type Profile, type ReadyCheck, 
 import { ICONS, installIconStyles } from './icons';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
+import { startLens } from './lens';
 import { FaceWatcher, type WatchState } from './facewatch';
 import { GuardWatch, SleepWatch, type FaceReading } from './watchers';
 import { encode } from 'uqr';
@@ -1354,6 +1355,8 @@ function renderStage(): void {
   const host = party.isHost();
   empty.hidden = !!m;
   moviebar.hidden = !m;
+  $('dock-movie').hidden = !m;
+  if (!m) closeMovieMenu();
   addOptions.hidden = !host;
   sitesBlock.hidden = !host;
   addLead.hidden = !host;
@@ -1602,7 +1605,7 @@ function renderTiles(): void {
     if (userId === hostId) {
       const badge = document.createElement('span');
       badge.className = 'badge';
-      badge.textContent = 'CAPTAIN';
+      badge.textContent = 'Captain';
       badge.dataset.icon = 'crown';
       badge.title = 'Captain';
       label.append(badge);
@@ -2702,7 +2705,7 @@ async function kickedOut(): Promise<void> {
 }
 
 // ---------- Layouts and settings ----------
-const LAYOUTS = ['big', 'classic', 'row', 'split', 'meet'] as const;
+const LAYOUTS = ['big', 'classic', 'split', 'meet'] as const;
 type Layout = (typeof LAYOUTS)[number];
 
 function setLayout(layout: Layout, remember = true): void {
@@ -4632,7 +4635,7 @@ autohideCheck.addEventListener('change', () => {
 function restState(): { dock: boolean; all: boolean } {
   const none = { dock: false, all: false };
   if (!autohideCheck.checked || app.hidden || Date.now() - lastActive < 3000) return none;
-  if (document.querySelector('dialog[open], details[open]')) return none;
+  if (document.querySelector('dialog[open], details[open], #moviebar.open')) return none;
   if (document.querySelector('.topbar:hover, .dock:hover, .moviebar:hover, .side:hover')) return none;
   if (document.activeElement?.matches('input, textarea, select')) return none;
   const all = app.dataset.layout === 'big' && window.innerWidth > 760 && !!party?.movie.get() && !media.paused;
@@ -4658,20 +4661,51 @@ for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'
 }
 window.setInterval(applyRest, 400);
 
-// ---------- Backdrop ----------
-const backdropSelect = $<HTMLSelectElement>('backdrop-select');
-const BACKDROPS = ['ocean', 'sunset', 'steel', 'night'];
-function applyBackdrop(): void {
-  const saved = localStorage.getItem('opi-backdrop') ?? '';
-  const pick = BACKDROPS.includes(saved) ? saved : 'ocean';
-  document.body.dataset.backdrop = pick;
-  backdropSelect.value = pick;
+// ---------- Movie options: a panel that opens from the call bar ----------
+const movieMenuBtn = $('movie-menu-btn');
+function closeMovieMenu(): void {
+  moviebar.classList.remove('open');
+  movieMenuBtn.setAttribute('aria-expanded', 'false');
+  movieMenuBtn.classList.remove('on');
 }
-applyBackdrop();
-backdropSelect.addEventListener('change', () => {
-  localStorage.setItem('opi-backdrop', backdropSelect.value);
-  applyBackdrop();
+movieMenuBtn.addEventListener('click', () => {
+  const open = !moviebar.classList.contains('open');
+  moviebar.classList.toggle('open', open);
+  movieMenuBtn.setAttribute('aria-expanded', String(open));
+  movieMenuBtn.classList.toggle('on', open);
 });
+// An action closes the panel; volume, mute and caption choices keep it open.
+moviebar.addEventListener('click', (e) => {
+  const hit = (e.target as Element).closest('button');
+  if (hit && hit.id !== 'mute-movie-btn' && hit.id !== 'cc-btn') closeMovieMenu();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (moviebar.classList.contains('open') && !$('dock').contains(e.target as Node)) closeMovieMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && moviebar.classList.contains('open')) closeMovieMenu();
+});
+
+// ---------- Theme: Grand voyage, Treasure map or Night at sea ----------
+const themeSelect = $<HTMLSelectElement>('theme-select');
+const THEMES = ['voyage', 'map', 'night'];
+const themePicks = document.querySelectorAll<HTMLButtonElement>('[data-theme-pick]');
+function applyTheme(): void {
+  const saved = localStorage.getItem('opi-theme') ?? (localStorage.getItem('opi-backdrop') === 'night' ? 'night' : '');
+  const pick = THEMES.includes(saved) ? saved : 'voyage';
+  document.body.dataset.theme = pick;
+  themeSelect.value = pick;
+  themePicks.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themePick === pick)));
+}
+function chooseTheme(pick: string): void {
+  if (!THEMES.includes(pick)) return;
+  localStorage.setItem('opi-theme', pick);
+  applyTheme();
+}
+applyTheme();
+startLens();
+themeSelect.addEventListener('change', () => chooseTheme(themeSelect.value));
+themePicks.forEach((b) => b.addEventListener('click', () => chooseTheme(b.dataset.themePick ?? '')));
 
 hookFilePicker(fileInput2);
 

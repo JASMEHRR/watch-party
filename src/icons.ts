@@ -1,6 +1,8 @@
 // Icons: lucide (the set Ascend uses), turned into inline SVG strings for buttons.
 import {
   Bookmark,
+  Compass,
+  Sun,
   Camera,
   Captions,
   Check,
@@ -99,6 +101,8 @@ export const ICONS = {
   micOff: n(MicOff),
   screen: n(MonitorUp),
   moon: n(Moon),
+  sun: n(Sun),
+  compass: n(Compass),
   palette: n(Palette),
   leave: n(PhoneOff),
   popout: n(PictureInPicture2),

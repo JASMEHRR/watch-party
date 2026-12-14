@@ -1999,37 +1999,8 @@ body.pip-body .chat-overlay {
   }
 }
 
-/* Cameras below: movie on top, a strip of crew cameras underneath */
-.app[data-layout='row'] {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
-  grid-template-areas: 'top' 'stage' 'side' 'dock';
-}
-.app[data-layout='row'] .side {
-  border-radius: 22px;
-}
-.app[data-layout='row'] .chat-panel,
 .app[data-layout='split'] .chat-panel {
   display: none;
-}
-.app[data-layout='row'] .people-panel {
-  max-height: none;
-  padding: 10px 12px;
-  border-bottom: 0;
-}
-.app[data-layout='row'] .people-panel .panel-head {
-  display: none;
-}
-.app[data-layout='row'] .tiles {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-}
-.app[data-layout='row'] .tile {
-  flex: 0 0 auto;
-  width: auto;
-  height: 150px;
-  aspect-ratio: 4 / 3;
 }
 
 /* Side by side: movie and big crew cameras share the screen */
@@ -2048,7 +2019,6 @@ body.pip-body .chat-overlay {
 }
 
 /* Where the crew is already on screen, the floating camera box only shows in full screen */
-.app[data-layout='row'] .stage:not(:fullscreen) .cam-float,
 .app[data-layout='split'] .stage:not(:fullscreen) .cam-float {
   display: none;
 }
@@ -3353,7 +3323,7 @@ body {
     top: 86px;
   }
   .app[data-layout='big'] .chat-overlay {
-    bottom: 250px;
+    bottom: 150px;
   }
   .app[data-layout='big'].crew-open .cam-float {
     right: calc(min(var(--side-w, 380px), 100% - 20px) + 24px);
@@ -3391,48 +3361,6 @@ body {
   background: linear-gradient(170deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 50%), rgba(16, 22, 38, 0.72);
   -webkit-backdrop-filter: blur(36px) saturate(1.6);
   backdrop-filter: blur(36px) saturate(1.6);
-}
-@media (min-width: 761px) {
-  .app[data-layout='big'] ~ .toasts,
-  body:has(.app[data-layout='big']:not([hidden])) .toasts {
-    bottom: 150px;
-  }
-}
-
-/* ---------- Backdrops: picked in Settings, each with slow drifting light ---------- */
-body[data-backdrop] .atmos::before,
-body[data-backdrop] .atmos::after {
-  display: block;
-}
-body[data-backdrop='ocean'] .atmos {
-  background:
-    radial-gradient(55% 45% at 80% 85%, rgba(140, 215, 255, 0.55), transparent 70%),
-    linear-gradient(180deg, #17407f 0%, #2d6cc0 38%, #5c9be0 70%, #2a62b2 100%);
-}
-body[data-backdrop='sunset'] .atmos {
-  background:
-    radial-gradient(45% 35% at 72% 70%, rgba(255, 228, 180, 0.9), transparent 70%),
-    radial-gradient(60% 50% at 10% 10%, rgba(120, 170, 255, 0.55), transparent 70%),
-    linear-gradient(180deg, #2c5aa8 0%, #4f86d6 30%, #df8f8a 62%, #f3b985 80%, #2a5596 100%);
-}
-body[data-backdrop='steel'] .atmos {
-  background:
-    radial-gradient(60% 50% at 75% 20%, rgba(255, 255, 255, 0.22), transparent 70%),
-    linear-gradient(170deg, #4b5666 0%, #6d7a8c 45%, #56616f 75%, #353d48 100%);
-}
-body[data-backdrop='night'] .atmos {
-  background:
-    radial-gradient(55% 45% at 50% 0%, rgba(160, 180, 220, 0.22), transparent 70%),
-    linear-gradient(180deg, #121826 0%, #0b0f18 60%, #07090e 100%);
-}
-body[data-backdrop] .atmos::before {
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.2), transparent 62%);
-}
-body[data-backdrop] .atmos::after {
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.12), transparent 62%);
-}
-body[data-backdrop='night'] .atmos::before {
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.08), transparent 62%);
 }
 
 /* ---------- The call bar slides away when nobody is using it ---------- */
@@ -3494,4 +3422,439 @@ body:not(.calm) .app:not([hidden]) .dock {
 body:has(#app:not([hidden])) .atmos::before,
 body:has(#app:not([hidden])) .atmos::after {
   animation-play-state: paused;
+}
+
+/* ---------- Movie options live in the call bar: a panel that opens upward ---------- */
+.dock-movie {
+  align-items: center;
+}
+#dock #moviebar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 12px);
+  z-index: 40;
+  width: min(620px, calc(100vw - 24px));
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 24px;
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 50%), rgba(16, 22, 38, 0.74);
+  -webkit-backdrop-filter: blur(36px) saturate(1.6);
+  backdrop-filter: blur(36px) saturate(1.6);
+  visibility: hidden;
+  opacity: 0;
+  transform: translate(-50%, 10px) scale(0.98);
+  pointer-events: none;
+  transition:
+    opacity 0.22s var(--ease),
+    transform 0.22s var(--ease),
+    visibility 0s linear 0.22s;
+}
+#dock #moviebar.open {
+  visibility: visible;
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+  transition:
+    opacity 0.22s var(--ease),
+    transform 0.22s var(--ease);
+}
+#dock #moviebar[hidden] {
+  display: none;
+}
+#dock #moviebar .movie-info {
+  min-width: 0;
+}
+#dock #moviebar .movie-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+body.calm #dock #moviebar {
+  transition: none;
+}
+@media (max-width: 760px) {
+  /* Phones can't share a screen or pop out, so the bar keeps only what works there */
+  .dock #share-btn,
+  .dock #popout-btn {
+    display: none;
+  }
+  /* The phone bar is centred with a transform, so hiding and rising keep that centring */
+  body.dock-rest .app .dock {
+    transform: translate(-50%, 20px);
+  }
+  body:not(.calm) .app:not([hidden]) .dock {
+    animation: none;
+  }
+}
+
+/* ================= Themes: Grand voyage, Treasure map, Night at sea (original art, drawn in CSS and SVG) ================= */
+.atmos {
+  overflow: hidden;
+}
+.atmos > * {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+}
+.waves {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44%;
+}
+.waves i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 200%;
+  background: var(--wave, #fff);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20600%20100'%20preserveAspectRatio%3D'none'%3E%3Cpath%20d%3D'M0%2050%20Q75%2020%20150%2050%20T300%2050%20T450%2050%20T600%2050%20V100%20H0Z'%2F%3E%3C%2Fsvg%3E") repeat-x 0 0 / 50% 100%;
+  mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20600%20100'%20preserveAspectRatio%3D'none'%3E%3Cpath%20d%3D'M0%2050%20Q75%2020%20150%2050%20T300%2050%20T450%2050%20T600%2050%20V100%20H0Z'%2F%3E%3C%2Fsvg%3E") repeat-x 0 0 / 50% 100%;
+  animation: wave-roll 36s linear infinite;
+}
+.waves i:nth-child(1) {
+  height: 100%;
+  --wave: var(--wave-1);
+}
+.waves i:nth-child(2) {
+  height: 74%;
+  --wave: var(--wave-2);
+  animation-duration: 24s;
+  animation-direction: reverse;
+}
+.waves i:nth-child(3) {
+  height: 46%;
+  --wave: var(--wave-3);
+  animation-duration: 16s;
+}
+@keyframes wave-roll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes light-breathe {
+  50% {
+    opacity: 0.82;
+    transform: scale(1.06);
+  }
+}
+@keyframes twinkle {
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes lantern {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  45% {
+    opacity: 0.68;
+  }
+  70% {
+    opacity: 0.95;
+  }
+}
+@keyframes rose-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* --- Grand voyage: a bright day on open water --- */
+body[data-theme='voyage'] .atmos {
+  --wave-1: #3d97dd;
+  --wave-2: #2479c0;
+  --wave-3: #145b9b;
+  background: linear-gradient(180deg, #2a78d0 0%, #5ea6ea 34%, #bfe2f8 55.5%, #3b93d6 56%, #1c66a8 78%, #0f4577 100%);
+}
+body[data-theme='voyage'] .waves,
+body[data-theme='voyage'] .sky-light,
+body[data-theme='night'] .waves,
+body[data-theme='night'] .sky-light,
+body[data-theme='night'] .stars,
+body[data-theme='map'] .map-art {
+  display: block;
+}
+body[data-theme='voyage'] .sky-light {
+  top: 9%;
+  right: 13%;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffdf0 0 30%, rgba(255, 244, 205, 0.75) 42%, rgba(255, 236, 190, 0) 70%);
+  box-shadow: 0 0 140px 70px rgba(255, 246, 215, 0.35);
+  animation: light-breathe 9s ease-in-out infinite;
+}
+body[data-theme='voyage'] .btn.primary {
+  background: linear-gradient(180deg, #ffe28f, #f4b938);
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #2b1b04;
+  text-shadow: none;
+}
+
+/* --- Night at sea: moonlight, stars, a lantern and a wooden deck --- */
+body[data-theme='night'] .atmos {
+  --wave-1: #10264c;
+  --wave-2: #0b1c3b;
+  --wave-3: #06122a;
+  background: linear-gradient(180deg, #03060f 0%, #0a1530 42%, #1a2d55 55.5%, #10264c 56%, #07142b 80%, #030a17 100%);
+}
+body[data-theme='night'] .sky-light {
+  top: 10%;
+  left: 14%;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 36%, #fffdf2, #e9e4cf 60%, #cfc8ad);
+  box-shadow:
+    0 0 40px 10px rgba(240, 236, 210, 0.35),
+    0 0 160px 60px rgba(170, 190, 240, 0.18);
+}
+body[data-theme='night'] .stars {
+  inset: 0 0 45% 0;
+  background-image:
+    radial-gradient(1.4px 1.4px at 30px 40px, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 120px 90px, rgba(255, 255, 255, 0.8) 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 210px 30px, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 280px 150px, rgba(255, 255, 255, 0.7) 50%, transparent 51%),
+    radial-gradient(1.6px 1.6px at 60px 190px, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 170px 230px, rgba(255, 255, 255, 0.75) 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 320px 250px, #fff 50%, transparent 51%);
+  background-size: 360px 280px;
+  animation: twinkle 7s ease-in-out infinite;
+}
+body[data-theme='night'] .atmos::after {
+  display: block;
+  top: auto;
+  left: auto;
+  right: -12vmax;
+  bottom: -14vmax;
+  width: 46vmax;
+  height: 46vmax;
+  background: radial-gradient(circle, rgba(255, 180, 90, 0.42), rgba(255, 150, 60, 0.12) 40%, transparent 68%);
+  animation: lantern 3.2s ease-in-out infinite;
+}
+body[data-theme='night'] .btn.primary {
+  background: linear-gradient(180deg, #ffd28a, #f29a3f);
+  border-color: rgba(255, 230, 190, 0.55);
+  color: #2a1404;
+  text-shadow: none;
+}
+body[data-theme='night'] .dock {
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.07) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.3) 0 2px, transparent 2px 72px),
+    linear-gradient(180deg, #6d4628, #4b2d16);
+  border-color: #2b190b;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 222, 170, 0.3),
+    0 18px 40px -16px rgba(0, 0, 0, 0.75);
+}
+body[data-theme='night'] .dock .btn.icon,
+body[data-theme='night'] .dock .react-menu > summary {
+  background: rgba(20, 10, 3, 0.3);
+  border-color: rgba(255, 222, 170, 0.2);
+}
+
+/* --- Treasure map: parchment, an inked route and a compass rose --- */
+body[data-theme='map'] .atmos {
+  background:
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'220'%20height%3D'220'%3E%3Cfilter%20id%3D'n'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'.85'%20numOctaves%3D'3'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20values%3D'0%200%200%200%20.35%200%200%200%200%20.22%200%200%200%200%20.1%200%200%200%20.55%200'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'220'%20height%3D'220'%20filter%3D'url(%23n)'%2F%3E%3C%2Fsvg%3E"),
+    radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(96, 60, 24, 0.5) 100%),
+    linear-gradient(160deg, #efdfba, #e3cc9c 55%, #d9bd86);
+}
+body[data-theme='map'] .map-art {
+  inset: 0;
+}
+body[data-theme='map'] .map-route {
+  position: absolute;
+  inset: 6% 5%;
+  width: 90%;
+  height: 88%;
+}
+body[data-theme='map'] .map-rose {
+  position: absolute;
+  left: 4%;
+  bottom: 6%;
+  width: min(220px, 30vmin);
+  opacity: 0.75;
+  animation: rose-turn 240s linear infinite;
+}
+body[data-theme='map'] {
+  --glass-bg: linear-gradient(170deg, rgba(255, 236, 200, 0.14), rgba(255, 236, 200, 0.03) 50%), rgba(58, 37, 18, 0.8);
+  --glass-edge: inset 0 1px 0 rgba(255, 232, 190, 0.4), inset 0 -1px 0 rgba(255, 232, 190, 0.1);
+}
+body[data-theme='map'] .app[data-layout='big'] .topbar,
+body[data-theme='map'] .app[data-layout='big'] .dock,
+body[data-theme='map'] .app[data-layout='big'].crew-open .side {
+  --glass-bg: linear-gradient(170deg, rgba(255, 236, 200, 0.14), rgba(255, 236, 200, 0.03) 50%), rgba(58, 37, 18, 0.8);
+}
+body[data-theme='map'] .sheet,
+body[data-theme='map'] #dock #moviebar {
+  background: linear-gradient(170deg, rgba(255, 236, 200, 0.12), transparent 50%), rgba(48, 30, 14, 0.9);
+}
+body[data-theme='map'] :is(h1, h2, h3, .wordmark) {
+  font-family: Georgia, 'Times New Roman', serif;
+  letter-spacing: 0;
+}
+body[data-theme='map'] .hero,
+body[data-theme='map'] .hero :is(p, h1, li, span, div) {
+  color: #3a2412;
+  text-shadow: none;
+}
+body[data-theme='map'] .hero-points li {
+  background: rgba(90, 59, 30, 0.08);
+  border-color: rgba(90, 59, 30, 0.4);
+}
+body[data-theme='map'] .btn.primary {
+  background: linear-gradient(180deg, #f6e9cb, #e2cb98);
+  border-color: rgba(255, 245, 220, 0.6);
+  color: #2e1c0c;
+  text-shadow: none;
+}
+body[data-theme='map'] #leave-btn {
+  background: radial-gradient(circle at 35% 30%, #d4473a, #8d1a12 72%);
+  color: #fdebd8;
+  border: 0;
+  border-radius: 46% 54% 50% 50% / 54% 46% 54% 46%;
+  box-shadow:
+    inset 0 -3px 6px rgba(0, 0, 0, 0.38),
+    inset 0 2px 3px rgba(255, 255, 255, 0.25),
+    0 6px 14px -6px rgba(0, 0, 0, 0.6);
+}
+body[data-theme='map'] .tile,
+body[data-theme='map'] .cam-float-tiles .mini {
+  border: 5px solid #e6d2a4;
+  border-radius: 6px;
+  background: #2b1d10;
+  box-shadow:
+    0 0 0 1px #8a6a3c,
+    0 12px 24px -12px rgba(0, 0, 0, 0.6);
+}
+body[data-theme='map'] .mini-chat-form input {
+  background: rgba(48, 30, 14, 0.78);
+  color: #f6ead2;
+}
+
+/* The lobby's theme chooser */
+.theme-pick {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.theme-pick button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: 600 13px/1 var(--font);
+  cursor: pointer;
+}
+.theme-pick button[data-icon]::before {
+  width: 15px;
+  height: 15px;
+}
+.theme-pick button[aria-pressed='true'] {
+  background: #fff;
+  border-color: #fff;
+  color: #111;
+  text-shadow: none;
+}
+
+/* Inside a room the sky stands still: repainting blurred glass every frame costs the calls */
+body:has(#app:not([hidden])) .atmos *,
+body:has(#app:not([hidden])) .atmos::after {
+  animation-play-state: paused;
+}
+body.calm .atmos *,
+body.calm .atmos::after {
+  animation: none;
+}
+
+/* Fixes after the theme screenshots */
+@media (min-width: 761px) {
+  /* An empty Big screen shows the theme behind it */
+  .app[data-layout='big'] #empty {
+    background: transparent;
+  }
+}
+/* Messages appear at the top, clear of the call bar and its movie panel */
+.toasts {
+  top: 84px;
+  bottom: auto;
+}
+.cam-float-bar span {
+  letter-spacing: 0;
+}
+body[data-theme='night'] .dock .btn.icon.on {
+  background: #fff;
+  border-color: #fff;
+}
+body[data-theme='map'] .hero .wordmark,
+body[data-theme='map'] .hero .wordmark * {
+  color: #3a2412;
+  -webkit-text-fill-color: #3a2412;
+  background: none;
+}
+/* Grand voyage: a soft sun with no hard edge, a deeper horizon, and readable intro text */
+body[data-theme='voyage'] .sky-light {
+  box-shadow: none;
+  background: radial-gradient(circle, #fffdf0 0 18%, rgba(255, 244, 205, 0.7) 30%, rgba(255, 236, 190, 0.25) 50%, rgba(255, 236, 190, 0) 70%);
+  width: 320px;
+  height: 320px;
+  top: 2%;
+  right: 6%;
+}
+body[data-theme='voyage'] .atmos {
+  background: linear-gradient(180deg, #2a78d0 0%, #5ea6ea 40%, #a5d3f3 63.5%, #3b93d6 64%, #1c66a8 82%, #0f4577 100%);
+}
+body[data-theme='voyage'] .waves {
+  height: 36%;
+}
+body[data-theme='voyage'] .hero :is(p, li) {
+  text-shadow: 0 1px 10px rgba(0, 40, 90, 0.45);
+}
+body[data-theme='map'] .map-route {
+  opacity: 0.7;
+}
+@media (min-width: 761px) {
+  .app[data-layout='big'] .stage:has(> #empty:not([hidden])) #player {
+    visibility: hidden;
+  }
+}
+body[data-theme='map'] .tile .tile-name,
+body[data-theme='map'] .tile .name {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+@media (max-width: 760px) {
+  body[data-theme='voyage'] .sky-light {
+    width: 170px;
+    height: 170px;
+    top: -50px;
+    right: -50px;
+  }
+}
+/* Messages sit top-left under the top bar: clear of the call bar, its movie panel and the camera box */
+.toasts {
+  left: 12px;
+  transform: none;
+  width: min(440px, calc(100% - 24px));
+}
+/* A hidden bar drops its lens (set inline by lens.ts), so nothing refracts a playing movie unseen */
+body.idle .app .topbar,
+body.dock-rest .app .dock {
+  backdrop-filter: none !important;
 }

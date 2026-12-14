@@ -77,7 +77,7 @@ try {
   check('small chat messages fade away', !!gone);
 
   // Layouts
-  for (const layout of ['classic', 'row', 'split', 'big']) {
+  for (const layout of ['classic', 'split', 'big']) {
     await host.selectOption('#layout-select', layout);
     await sleep(200);
     await host.screenshot({ path: `E:/imp/scratch/watch-party/layout-${layout}.png` });

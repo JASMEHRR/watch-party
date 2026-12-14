@@ -80,8 +80,8 @@ try {
   check('the captain locks everyone to their layout', !!locked, `${await layoutOf(asha)} locked=${await menuLocked(asha)}`);
   check('friends are told', (await toasts(asha)).includes("The captain set everyone's layout to Big screen"), await toasts(asha));
   check("the captain's own menu stays open", !(await menuLocked(cap)));
-  await cap.selectOption('#layout-select', 'row');
-  const followed = await waitFor(async () => (await layoutOf(asha)) === 'row' && (await layoutOf(bilal)) === 'row', 10000);
+  await cap.selectOption('#layout-select', 'split');
+  const followed = await waitFor(async () => (await layoutOf(asha)) === 'split' && (await layoutOf(bilal)) === 'split', 10000);
   check('everyone follows when the captain changes it', !!followed);
   await openSettings(cap);
   await cap.click('#lock-check');

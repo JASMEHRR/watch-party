@@ -11,7 +11,7 @@ try {
   await cap.goto(url);
   check('the orb is gone', (await cap.$$('.orb, .orb-wrap')).length === 0);
   check('Calm motion is off unless chosen', !(await cap.evaluate(() => document.body.classList.contains('calm'))));
-  check('the Ocean backdrop is the default', (await cap.evaluate(() => document.body.dataset.backdrop)) === 'ocean');
+  check('Grand voyage is the default theme', (await cap.evaluate(() => document.body.dataset.theme)) === 'voyage');
   check('the sign-in box stays hidden until sign-in is set up', await cap.$eval('#pro-account', (e) => e.hidden));
   await join(cap, 'Cap', url, { cam: false, mic: false });
   await waitFor(() => cap.$eval('#status', (e) => e.textContent.includes('captain')));

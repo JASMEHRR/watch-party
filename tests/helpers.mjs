@@ -63,8 +63,33 @@ export async function givePro(ctx) {
 }
 
 /** A new person in their own browser profile. init runs before the page's own scripts. */
+/**
+ * Movie options sit in a panel that opens from the call bar. Like a person would, open it before
+ * clicking, picking or ticking anything inside it.
+ */
+function openMovieMenuFirst(page) {
+  if (page.__movieMenu) return;
+  page.__movieMenu = true;
+  for (const m of ['click', 'selectOption', 'check', 'uncheck', 'fill']) {
+    const orig = page[m].bind(page);
+    page[m] = async (sel, ...rest) => {
+      if (typeof sel === 'string') {
+        await page
+          .evaluate((s) => {
+            const el = document.querySelector(s);
+            const panel = el?.closest('#moviebar');
+            if (panel && !panel.classList.contains('open') && !el.closest('#movie-menu-btn')) document.getElementById('movie-menu-btn')?.click();
+          }, sel)
+          .catch(() => {});
+      }
+      return orig(sel, ...rest);
+    };
+  }
+}
+
 /** Controls that slide away when idle would hide buttons from tests that click without moving first. */
 export async function steadyControls(ctx) {
+  ctx.on('page', openMovieMenuFirst);
   await ctx.addInitScript(() => localStorage.getItem('opi-autohide') || localStorage.setItem('opi-autohide', 'off'));
 }
 
@@ -74,6 +99,7 @@ export async function person(browser, label, { viewport = { width: 1280, height:
   if (pro) await givePro(ctx);
   // Controls that slide away during play would hide buttons from older tests; tests/cinema.mjs turns it on.
   if (!autohide) await steadyControls(ctx);
+  else ctx.on('page', openMovieMenuFirst);
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${label} pageerror] ${e.message}`));
