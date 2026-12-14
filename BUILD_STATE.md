@@ -21,10 +21,10 @@ Finish line, all checkable on https://onepieceit.vercel.app after the last push:
 7. done  Extras A: keyboard shortcuts + cheat sheet, push to talk, QR invite, recent rooms (extras 28/28)
 8. done  Extras B: ready check + 3 2 1 countdown, moments + reaction timeline (moments 17/17)
 9. done  Extras C: caption timing, ambient light, up next (polish 22/22). Accent themes and knock to join dropped (DECISIONS).
-10. todo Final: security review, full live test pass, README, report
+10. done Final: security review (DECISIONS), README, full live pass on https://onepieceit.vercel.app: polish 22/22, moments 17/17, extras 28/28, captain 24/24, features 31/31, e2e 38/38, pro 30/30, camera 9/9, popout 7/7, face 16/16, resume 3/3
 
 ## Now
-Stage 9 pushed; full local regression passed (regress11.txt, every suite green). Running every suite on the live site (regress-live.txt). Then Stage 10: security review, full live pass, final report, stop the preview server.
+Finished. All 10 stages are live on both sites and every suite passed on the live site (E:/imp/scratch/watch-party/regress-live.txt). Still unverified: Chrome popping out by itself on a real tab switch, and face tracking on real faces and in low light.
 
 ## Known test flakes
 - features "movie gets quieter when someone talks": in some runs the friend's audio track arrives muted at the host (no sound flowing; peak 0.02 against 0.45 for the host's own mic), so there is nothing to duck under. Passed in other runs on the same code. Not caused by the app's ducking code.

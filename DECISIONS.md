@@ -86,3 +86,8 @@
 - Up next takes YouTube and web video links only. Links on this computer or the home network are refused, because the captain's device would fetch them and send them to everyone; a forged list could otherwise make it fetch something private. They still play with Change movie.
 - Only the captain adds, removes or plays items (links already were captain only and Pro). At most 20 items. The next one starts 5 seconds after the end, unless the movie was changed or played again meanwhile.
 - Ambient light (Pro) is on by default once the room has Pro, so people see what Pro adds; the switch turns it off. It paints a 32 by 18 copy of the frame 4 times a second and the page blurs it, which costs very little.
+
+## Stage 10: security review
+- Checked: no page markup is built from anyone's text (only fixed icons and the QR code, which is numbers only); captain commands (mute, lower hand) are obeyed only from the captain; no Pro codes or secrets are in the repo (the one code in the tests is a deliberately wrong one); shared room state from others is checked before use (layout lock, ready check, Up next, caption timing, moments).
+- Fixed: the ready check ignores malformed state; Up next refuses links on this computer or the home network.
+- Accepted, same as before this run: Pro is a friendly lock. Someone who edits the site's code in their own browser can get around it, and a modified copy can also write shared room state (start a ready check, change Up next). The captain can remove and ban them.

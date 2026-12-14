@@ -29,7 +29,7 @@ node tests/e2e.mjs http://localhost:4173/ path/to/test.mp4 file   # or: link
 ```
 
 ## Pro codes (no payments on the site)
-Free rooms fit 4 people. Pro (12 people, links, screen share, pop out, more layouts and reactions, HD camera, auto leave, ducking) is unlocked with a code, and one person's code covers the whole room.
+Free rooms fit 4 people. Pro (12 people, links, screen share, pop out, more layouts and reactions, HD camera, auto leave, ducking, privacy guard and sleep timer, layout lock and switch on play, ready check with 3 2 1, reaction timeline, ambient light, Up next) is unlocked with a code, and one person's code covers the whole room.
 
 - Make codes: double-click `Make Pro codes.bat`, or run `node tools/pro-codes.mjs new 3 --days 30 --note "for Aman"` (`--lifetime` for codes that never run out, `--until 2027-01-31` for a fixed end).
 - Each code prints with a ready link like `https://onepieceit.vercel.app/#pro=OPI-XXXX-XXXX-XXXX`. Send either.
