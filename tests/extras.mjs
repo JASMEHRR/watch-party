@@ -79,7 +79,7 @@ try {
   check('L moves to the next layout', before !== after, `${before} to ${after}`);
   await cap.keyboard.press('?');
   check('? opens the shortcuts', await isOpen(cap, 'keys-sheet'));
-  check('the list has every shortcut', (await cap.$$('#keys-list dt')).length === 12);
+  check('the list has every shortcut', (await cap.$$('#keys-list dt')).length === 13);
   await cap.keyboard.press('Escape');
   await cap.focus('#chat-input');
   await cap.keyboard.type('m');

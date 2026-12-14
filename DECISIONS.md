@@ -69,3 +69,14 @@
 - Recent rooms live in localStorage opi-recent on this device only: the last 6 within 14 days, names of who was there and the movie. Forget per room. A room you were removed from is dropped.
 - The Pro sheet now lists the privacy guard and sleep timer, and the layout lock.
 - The voice meter test readout also reports the loudest level lately, so the next time the ducking test misses (2 of the last 4 runs) it shows whether the friend's voice reached the meter at all.
+
+## Stage 8: ready check, moments, reaction timeline
+- Ready check (Pro): shared room state "ready-check" {id, go}. Each person's "ready" sits in their own profile, so nobody overwrites anyone. The captain counts as ready by starting it. When all are ready (or Start now), every screen counts 3 2 1 and the captain's device presses play at the end; the normal sync does the rest.
+- Moments (free): kept in each person's profile, up to 20 for the movie on now, so late joiners see them too. The chat only announces moments made while you are there. A second mark within 2 seconds of one of yours is refused.
+- Clicking a moment jumps 3 seconds before it (only for people who can control play). Clicking the timeline track seeks there, same rule.
+- Reaction timeline (Pro): counted on each device from the reactions it saw, so someone who joins late sees only what happened since. 60 bars across the movie.
+- Mark moment lives in the reactions menu, not the dock, so the dock still fits on a 360 px phone.
+
+## Stage 9 scope
+- Dropped accent themes: the brief asked for the Ascend look, and the cyan accent is that look. More color themes would water it down. Undo: add a theme select that swaps the --brand-* variables.
+- Dropped knock to join: in a peer to peer room, anyone with the link already connects to everyone, so a waiting room could only be an honest-client gate (like bans are). The link stays the key; the captain can remove and ban. Undo: hold new people in the lobby until the captain lets them in.

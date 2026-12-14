@@ -217,6 +217,10 @@
             <div class="movie-name" id="movie-name"></div>
             <div class="movie-sub" id="movie-sub"></div>
             <div class="progress" id="progress-wrap"><div class="progress-fill" id="progress-fill"></div></div>
+            <div class="timeline" id="timeline" hidden>
+              <div class="timeline-heat" id="timeline-heat" title="Where the crew reacted the most" hidden></div>
+              <div class="timeline-track" id="timeline-track"><div class="timeline-now" id="timeline-now"></div></div>
+            </div>
           </div>
           <div class="movie-actions">
             <button class="btn primary" id="resume-btn" type="button" data-icon="upload" hidden>Keep sending from this device</button>
@@ -236,6 +240,7 @@
               Add captions
               <input type="file" id="captions-input" accept=".srt,.vtt" hidden />
             </label>
+            <button class="btn" id="ready-check-btn" type="button" data-pro data-icon="check" title="Everyone says ready, then a 3 2 1 countdown starts the movie" hidden>Ready check</button>
             <button class="btn" id="cams-btn" type="button" data-icon="cam">Cameras on video</button>
             <button class="btn" id="pip-btn" type="button" data-pro data-icon="popout" title="Keep the movie and cameras in a small window on top of other apps">Pop out</button>
             <button class="btn" id="fullscreen-btn" type="button" data-icon="maximize">Full screen</button>
@@ -277,6 +282,18 @@
           </form>
         </section>
       </aside>
+
+      <div class="ready-card" id="ready-card" role="region" aria-label="Ready check" hidden>
+        <p class="eyebrow">Ready check</p>
+        <h3 id="ready-title">Ready to start?</h3>
+        <p class="ready-count" id="ready-count"></p>
+        <div class="ready-actions">
+          <button class="btn primary" id="ready-btn" type="button" data-icon="check">I'm ready</button>
+          <button class="btn" id="ready-go-btn" type="button" data-icon="play" hidden>Start now</button>
+          <button class="btn ghost" id="ready-cancel-btn" type="button" hidden>Cancel</button>
+        </div>
+      </div>
+      <div class="count-big" id="count-big" aria-live="assertive" hidden></div>
 
       <nav class="dock glass" id="dock" aria-label="Call controls">
         <div class="dock-group">
@@ -358,6 +375,7 @@
         <li data-icon="cam">HD camera</li>
         <li data-icon="shield">Privacy guard and sleep timer</li>
         <li data-icon="lock">Lock everyone's layout, switch it when the movie starts</li>
+        <li data-icon="check">Ready check with a 3 2 1 countdown, and the reaction timeline</li>
       </ul>
       <div class="pro-status" id="pro-status" hidden>
         <p id="pro-status-text"></p>

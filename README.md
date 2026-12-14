@@ -47,7 +47,10 @@ Free rooms fit 4 people. Pro (12 people, links, screen share, pop out, more layo
 - Privacy guard (Pro): if a second face shows up behind you for about a second, your camera and mic turn off, the sound stops and the screen blurs until you press Show the screen.
 - Sleep timer (Pro): if your eyes stay closed for the minutes you pick (2 to 30), a 60 second countdown starts, then you leave the room. Opening your eyes or "I'm awake" stops it.
 - Keyboard: K or Space play and pause, arrows skip 10 seconds, M mic, V camera, H hand, hold T to talk while muted, 1 to 8 reactions, F full screen, P pop out, L next layout, ? shows the list.
+- Ready check (Pro): the captain asks, everyone taps I'm ready, then a big 3 2 1 on every screen and the movie starts.
+- Moments: press B or Mark moment in the reactions menu. Everyone's moments show as dots under the movie; click one to jump a few seconds before it.
+- Reaction timeline (Pro): bars over the timeline show where the crew reacted the most.
 - Invite opens a sheet with the link (copied for you), a QR code to join from a phone, and Share where the browser has it.
 - The start page lists rooms you were in lately, with who was there and the movie, so you can jump back in. Kept on your device only.
 - Both run Google's MediaPipe face landmarker in the browser on your own camera picture. Nothing is recorded or sent. The model loads only when you turn one of them on.
-- Tests: `node tests/e2e.mjs <site> <video> file`, `node tests/features.mjs <site> <video>`, `node tests/resume.mjs <site> <video>`, `node tests/pro.mjs <site>`, `node tests/face.mjs <site>`, `node tests/captain.mjs <site> <video>`, `node tests/extras.mjs <site> <video>` (needs the test code: `node tools/pro-codes.mjs new 1 --lifetime --note test --no-push`, then publish the list).
+- Tests: `node tests/e2e.mjs <site> <video> file`, `node tests/features.mjs <site> <video>`, `node tests/resume.mjs <site> <video>`, `node tests/pro.mjs <site>`, `node tests/face.mjs <site>`, `node tests/captain.mjs <site> <video>`, `node tests/extras.mjs <site> <video>`, `node tests/moments.mjs <site> <video>` (needs the test code: `node tools/pro-codes.mjs new 1 --lifetime --note test --no-push`, then publish the list).

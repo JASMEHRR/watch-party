@@ -21,6 +21,9 @@ export interface Profile {
   joined?: number; // when they first joined this room (their clock, ms), for seat order
   seated?: boolean; // false while a newcomer waits to see if the room has space
   away?: 'full'; // set just before leaving because the room was full
+  ready?: string; // the ready check they said they are ready for
+  marks?: number[]; // moments they marked, in seconds into the movie
+  marksFor?: string; // the movie those moments belong to
 }
 
 export interface Playback {
@@ -34,6 +37,12 @@ export interface Playback {
 export interface Control {
   everyone: boolean;
   users: string[];
+}
+
+/** The captain's ready check: everyone says ready, then a 3 2 1 countdown starts the movie. */
+export interface ReadyCheck {
+  id: string;
+  go: boolean;
 }
 
 /** Small pointer kept in shared state; the caption text itself is fetched from whoever has it. */
@@ -96,6 +105,8 @@ export class Party {
   readonly control: SharedState<Control>;
   /** The layout the captain locked for everyone, or null when each person picks their own. */
   readonly layoutLock: SharedState<string | null>;
+  /** The captain's ready check, or null when there is none. */
+  readonly readyCheck: SharedState<ReadyCheck | null>;
   readonly captions: SharedState<CaptionsRef | null>;
   readonly captionText: RequestAction<{ id: string }, string>;
   readonly chat: MessageAction<ChatMessage>;
@@ -121,6 +132,7 @@ export class Party {
     this.profiles = this.room.makeUserState<Profile | null>('profile', null, { maxBytes: 16384 });
     this.control = this.room.makeState<Control>('control', { everyone: true, users: [] });
     this.layoutLock = this.room.makeState<string | null>('layout-lock', null);
+    this.readyCheck = this.room.makeState<ReadyCheck | null>('ready-check', null);
     this.captions = this.room.makeState<CaptionsRef | null>('captions', null);
     this.captionText = this.room.makeAction<{ id: string }, string>('caption-text', { kind: 'request' });
     this.chat = this.room.makeAction<ChatMessage>('chat');

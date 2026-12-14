@@ -1,6 +1,6 @@
 import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/jetbrains-mono';
-import { Party, fetchTurnServers, type Playback, type Profile } from './party';
+import { Party, fetchTurnServers, type Playback, type Profile, type ReadyCheck } from './party';
 import { ICONS, installIconStyles } from './icons';
 import { startOrb } from './orb';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
@@ -262,6 +262,10 @@ const fakeFaces = localStorage.getItem('opi-test') === 'faces';
 const mutedForMe = new Set<string>();
 // Push to talk: the mic is on only while T is held
 let pttActive = false;
+// Ready check and moments
+let readyFor: string | null = null;
+let myMarks: number[] = [];
+let myMarksFor: string | null = null;
 let handUp: number | null = null;
 const handSeen = new Map<string, number>(); // userId -> when we last announced their hand
 
@@ -503,6 +507,7 @@ function wireRoom(): void {
   });
 
   party.layoutLock.onChange(() => onLayoutLock());
+  party.readyCheck.onChange(() => renderReady());
 
   party.removed.onChange((list) => {
     if (party.selfId && list.includes(party.selfId)) void kickedOut();
@@ -642,6 +647,9 @@ function myProfile(): Profile {
     joined: seat.joined || undefined,
     seated: seat.seated,
     away: turnedAwayNow ? 'full' : undefined,
+    ready: readyFor ?? undefined,
+    marks: m && myMarksFor === m.id && myMarks.length ? myMarks : undefined,
+    marksFor: m && myMarksFor === m.id && myMarks.length ? m.id : undefined,
   };
 }
 
@@ -1643,6 +1651,9 @@ function renderTiles(): void {
   renderPipCall();
   refreshCallAudio();
   renderMuteAll();
+  announceMarks();
+  renderReady();
+  renderMoments();
 }
 
 // ---------- Screen sharing ----------
@@ -2778,6 +2789,7 @@ function sendReaction(emoji: string): void {
 
 /** Floats the emoji up over the movie (or over the page in the call layout) and flashes it on their tile. */
 function showReaction(userId: string, emoji: string): void {
+  noteReactionTime();
   const onStage = app.dataset.layout !== 'meet' || !!stage.ownerDocument.fullscreenElement || stage.ownerDocument !== document;
   const layer = onStage ? stageReactions : pageReactions;
   const el = document.createElement('div');
@@ -3894,6 +3906,7 @@ const KEYS: ReadonlyArray<readonly [string, string]> = [
   ['F', 'Full screen'],
   ['P', 'Pop out'],
   ['L', 'Next layout'],
+  ['B', 'Mark a moment'],
   ['Enter', 'Chat over the movie'],
   ['?', 'This list'],
 ];
@@ -4013,6 +4026,10 @@ document.addEventListener('keydown', (e) => {
     case 'L':
       nextLayout();
       break;
+    case 'b':
+    case 'B':
+      markMoment();
+      break;
     case 't':
     case 'T':
       if (!e.repeat) startTalk();
@@ -4033,6 +4050,264 @@ document.addEventListener('keyup', (e) => {
 });
 window.addEventListener('blur', stopTalk);
 
+// ---------- Ready check and the 3 2 1 countdown (Pro) ----------
+const readyCard = $('ready-card');
+const readyTitle = $('ready-title');
+const readyCount = $('ready-count');
+const readyBtn = $<HTMLButtonElement>('ready-btn');
+const readyGoBtn = $<HTMLButtonElement>('ready-go-btn');
+const readyCancelBtn = $<HTMLButtonElement>('ready-cancel-btn');
+const readyCheckBtn = $<HTMLButtonElement>('ready-check-btn');
+const countBig = $('count-big');
+let countingFor: string | null = null;
+
+/** The ready check in progress, while it applies: Pro is on and the captain who runs it is here. */
+function activeCheck(): ReadyCheck | null {
+  const check = party?.selfId ? party.readyCheck.get() : null;
+  const hostId = party?.host.get();
+  if (!check || !roomProOn || !hostId || !party.online().has(hostId)) return null;
+  return check;
+}
+
+function renderReady(): void {
+  if (!party?.selfId) return;
+  const check = activeCheck();
+  const host = party.isHost();
+  readyCheckBtn.hidden = !host || !party.movie.get() || !media.paused || !!check;
+  if (check?.go) runCountdown(check.id);
+  readyCard.hidden = !check || check.go;
+  if (!check || check.go) return;
+  const people = [...party.online()];
+  const isReady = (id: string) => (id === party.selfId ? readyFor : party.profiles.get(id)?.ready) === check.id;
+  const waiting = people.filter((id) => !isReady(id));
+  const meReady = readyFor === check.id;
+  readyTitle.textContent = meReady ? "You're ready" : 'Ready to start?';
+  readyCount.textContent = waiting.length
+    ? `${people.length - waiting.length} of ${people.length} ready · waiting for ${listNames(waiting.map(nameOf))}`
+    : 'Everyone is ready';
+  readyBtn.hidden = meReady;
+  readyGoBtn.hidden = !host;
+  readyCancelBtn.hidden = !host;
+  if (host && !waiting.length) startCountdown();
+}
+
+function startCountdown(): void {
+  const check = activeCheck();
+  if (!check || check.go || !party.isHost()) return;
+  party.readyCheck.set({ id: check.id, go: true }).catch((e) => toast(errorText(e), 'error'));
+}
+
+/** 3, 2, 1 on every screen; when it ends the captain presses play for everyone. */
+function runCountdown(id: string): void {
+  if (countingFor === id) return;
+  countingFor = id;
+  let n = 3;
+  const show = () => {
+    countBig.textContent = String(n);
+    countBig.hidden = false;
+    countBig.classList.remove('tick');
+    void countBig.offsetWidth; // restarts the pop for each number
+    countBig.classList.add('tick');
+  };
+  show();
+  const timer = window.setInterval(() => {
+    n--;
+    if (n > 0) {
+      show();
+      return;
+    }
+    window.clearInterval(timer);
+    countBig.hidden = true;
+    if (party.isHost()) {
+      media.play().catch(() => undefined);
+      party.readyCheck.set(null).catch(() => undefined);
+    }
+  }, 1000);
+}
+
+readyCheckBtn.addEventListener('click', () => {
+  if (!requirePro('The ready check and the 3 2 1 countdown are part of Pro.')) return;
+  if (!party.isHost() || !party.movie.get()) return;
+  const id = Math.random().toString(36).slice(2, 10);
+  readyFor = id; // the captain is ready by starting it
+  publishProfileNow();
+  party.readyCheck.set({ id, go: false }).catch((e) => toast(errorText(e), 'error'));
+});
+readyBtn.addEventListener('click', () => {
+  const check = activeCheck();
+  if (!check) return;
+  readyFor = check.id;
+  publishProfileNow();
+  renderReady();
+});
+readyGoBtn.addEventListener('click', startCountdown);
+readyCancelBtn.addEventListener('click', () => {
+  if (party.isHost()) party.readyCheck.set(null).catch((e) => toast(errorText(e), 'error'));
+});
+
+// ---------- Moments and the reaction timeline ----------
+const timeline = $('timeline');
+const timelineHeat = $('timeline-heat');
+const timelineTrack = $('timeline-track');
+const timelineNow = $('timeline-now');
+const MAX_MARKS = 20;
+const HEAT_BARS = 60;
+let marksKey = '';
+let heat: number[] = [];
+let heatFor: string | null = null;
+let heatKey = '';
+const seenMarks = new Set<string>();
+const primedMarks = new Set<string>();
+
+function cleanMarks(list: unknown): number[] {
+  return Array.isArray(list) ? list.filter((t): t is number => typeof t === 'number' && Number.isFinite(t) && t >= 0).slice(-MAX_MARKS) : [];
+}
+
+/** Everyone's moments for the movie on now, in time order. */
+function allMarks(): Array<{ t: number; who: string; self: boolean }> {
+  const m = party.movie.get();
+  if (!m) return [];
+  const out: Array<{ t: number; who: string; self: boolean }> = [];
+  for (const id of party.online()) {
+    const self = id === party.selfId;
+    const p = self ? null : party.profiles.get(id);
+    const marks = self ? (myMarksFor === m.id ? myMarks : []) : p?.marksFor === m.id ? cleanMarks(p.marks) : [];
+    for (const t of marks) out.push({ t, who: self ? 'You' : nameOf(id), self });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+/** Says in the chat when someone marks a moment. Marks made before you saw them arrive quietly. */
+function announceMarks(): void {
+  const m = party?.selfId ? party.movie.get() : null;
+  if (!m) return;
+  for (const id of party.online()) {
+    if (id === party.selfId) continue;
+    const p = party.profiles.get(id);
+    if (!p) continue;
+    const first = !primedMarks.has(`${id}:${m.id}`);
+    primedMarks.add(`${id}:${m.id}`);
+    if (p.marksFor !== m.id) continue;
+    for (const t of cleanMarks(p.marks)) {
+      const key = `${id}:${m.id}:${t}`;
+      if (seenMarks.has(key)) continue;
+      seenMarks.add(key);
+      if (!first) systemMessage(`★ ${nameOf(id)} marked a moment at ${formatDuration(t)}`);
+    }
+  }
+}
+
+function markMoment(): void {
+  const m = party?.selfId ? party.movie.get() : null;
+  const t = media.currentTime;
+  if (!m || !Number.isFinite(t) || t <= 0) {
+    toast('Start the movie, then mark a moment.');
+    return;
+  }
+  if (myMarksFor !== m.id) {
+    myMarks = [];
+    myMarksFor = m.id;
+  }
+  const at = Math.round(t * 10) / 10;
+  if (myMarks.some((x) => Math.abs(x - at) < 2)) {
+    toast('You marked this moment already.');
+    return;
+  }
+  myMarks = [...myMarks, at].slice(-MAX_MARKS);
+  publishProfileNow();
+  systemMessage(`★ You marked a moment at ${formatDuration(at)}`);
+  renderMoments();
+}
+
+function jumpTo(t: number): void {
+  if (!canSteer()) return;
+  media.currentTime = Math.max(0, t - 3); // a few seconds early, to see it coming
+}
+
+/** Counts reactions against the movie time, on this device, for the timeline. */
+function noteReactionTime(): void {
+  const m = party?.selfId ? party.movie.get() : null;
+  const t = media.currentTime;
+  if (!m || !Number.isFinite(t) || t <= 0) return;
+  if (heatFor !== m.id) {
+    heat = [];
+    heatFor = m.id;
+  }
+  heat.push(t);
+  if (heat.length > 3000) heat = heat.slice(-3000);
+  renderMoments();
+}
+
+function renderMoments(): void {
+  if (!party?.selfId) return;
+  const m = party.movie.get();
+  const d = media.duration;
+  const show = !!m && Number.isFinite(d) && d > 0;
+  timeline.hidden = !show;
+  if (!show) return;
+  const marks = allMarks();
+  const key = `${d}|${marks.map((x) => `${x.t}:${x.who}`).join(',')}`;
+  if (key !== marksKey) {
+    marksKey = key;
+    timelineTrack.querySelectorAll('.timeline-mark').forEach((n) => n.remove());
+    for (const x of marks) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `timeline-mark${x.self ? ' mine' : ''}`;
+      b.style.left = `${Math.min(100, (x.t / d) * 100)}%`;
+      b.title = `${x.who} · ${formatDuration(x.t)}`;
+      b.setAttribute('aria-label', `Moment marked by ${x.who} at ${formatDuration(x.t)}. Jump there.`);
+      b.addEventListener('click', () => jumpTo(x.t));
+      timelineTrack.append(b);
+    }
+  }
+  const heatOn = roomProOn && heatFor === m.id && heat.length > 0;
+  const hk = heatOn ? `${d}|${heat.length}` : 'off';
+  if (hk !== heatKey) {
+    heatKey = hk;
+    timelineHeat.hidden = !heatOn;
+    if (heatOn) {
+      const counts = new Array<number>(HEAT_BARS).fill(0);
+      for (const t of heat) counts[Math.min(HEAT_BARS - 1, Math.floor((t / d) * HEAT_BARS))]++;
+      const top = Math.max(...counts);
+      timelineHeat.replaceChildren(
+        ...counts.map((n) => {
+          const bar = document.createElement('span');
+          bar.style.height = n ? `${Math.max(14, (n / top) * 100)}%` : '0';
+          return bar;
+        }),
+      );
+    }
+  }
+  timelineNow.style.left = `${Math.min(100, (media.currentTime / d) * 100)}%`;
+}
+
+timelineTrack.addEventListener('click', (e) => {
+  if (e.target !== timelineTrack) return; // the moment dots jump by themselves
+  const d = media.duration;
+  if (!Number.isFinite(d) || d <= 0 || !canSteer()) return;
+  const r = timelineTrack.getBoundingClientRect();
+  media.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * d;
+});
+window.setInterval(() => {
+  renderReady();
+  renderMoments();
+}, 1000);
+
+{
+  const mark = document.createElement('button');
+  mark.className = 'btn mark-btn';
+  mark.id = 'mark-btn';
+  mark.type = 'button';
+  mark.dataset.icon = 'star';
+  mark.textContent = 'Mark moment';
+  mark.title = 'Mark this moment (B)';
+  mark.addEventListener('click', () => {
+    $<HTMLDetailsElement>('react-menu').open = false;
+    markMoment();
+  });
+  $('react-pop').append(mark);
+}
 hookFilePicker(fileInput2);
 
 initFloat();
