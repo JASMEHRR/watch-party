@@ -119,12 +119,10 @@ const captainSettings = $('captain-settings');
 
 // ---------- Look: icons, calm motion, the lobby sphere ----------
 installIconStyles();
-// Calm motion slows and softens animation. It starts on when the system asks for
-// less motion, but nothing is ever frozen, and the switch in Settings wins.
+// Calm motion slows and softens animation. It is off until someone turns it on in Settings:
+// some computers ask for less motion system-wide, and that left the site looking lifeless.
 function calmMotion(): boolean {
-  const saved = localStorage.getItem('opi-calm');
-  if (saved) return saved === 'on';
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  return localStorage.getItem('opi-calm') === 'on';
 }
 function applyCalm(): void {
   const calm = calmMotion();
@@ -4619,7 +4617,7 @@ resizeCheck.addEventListener('change', () => {
 });
 
 // ---------- Cinema: the controls slide away while the movie plays ----------
-let idleTimer = 0;
+let lastActive = Date.now();
 const autohideCheck = $<HTMLInputElement>('autohide-check');
 autohideCheck.checked = localStorage.getItem('opi-autohide') !== 'off';
 autohideCheck.addEventListener('change', () => {
@@ -4627,31 +4625,53 @@ autohideCheck.addEventListener('change', () => {
   wakeControls();
 });
 
-/** Hide only on Big screen, while the movie plays, and never while someone is using a control. */
-function canRest(): boolean {
-  if (!autohideCheck.checked || app.dataset.layout !== 'big' || window.innerWidth <= 760 || !party?.movie.get() || media.paused) return false;
-  if (document.querySelector('dialog[open], details[open]')) return false;
-  if (document.querySelector('.topbar:hover, .dock:hover, .moviebar:hover, .side:hover')) return false;
-  return !document.activeElement?.matches('input, textarea, select');
+/**
+ * After 3 quiet seconds the call bar slides away in any layout; on a wide Big screen with the
+ * movie playing, every bar goes. Never while a menu is open, someone types, or the pointer is on a bar.
+ */
+function restState(): { dock: boolean; all: boolean } {
+  const none = { dock: false, all: false };
+  if (!autohideCheck.checked || app.hidden || Date.now() - lastActive < 3000) return none;
+  if (document.querySelector('dialog[open], details[open]')) return none;
+  if (document.querySelector('.topbar:hover, .dock:hover, .moviebar:hover, .side:hover')) return none;
+  if (document.activeElement?.matches('input, textarea, select')) return none;
+  const all = app.dataset.layout === 'big' && window.innerWidth > 760 && !!party?.movie.get() && !media.paused;
+  return { dock: true, all };
+}
+
+let wasPaused = true;
+function applyRest(): void {
+  // Pausing counts as activity, so the controls come back with the pause.
+  if (media.paused && !wasPaused) lastActive = Date.now();
+  wasPaused = media.paused;
+  const s = restState();
+  document.body.classList.toggle('dock-rest', s.dock);
+  document.body.classList.toggle('idle', s.all);
 }
 
 function wakeControls(): void {
-  document.body.classList.remove('idle');
-  window.clearTimeout(idleTimer);
-  const rest = (): void => {
-    if (canRest()) document.body.classList.add('idle');
-    else idleTimer = window.setTimeout(rest, 1000);
-  };
-  idleTimer = window.setTimeout(rest, 3000);
+  lastActive = Date.now();
+  applyRest();
 }
 for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const) {
   window.addEventListener(ev, wakeControls, { passive: true });
 }
-// Paused, a menu opened, or the layout changed: bring them back at once.
-window.setInterval(() => {
-  if (document.body.classList.contains('idle') && !canRest()) wakeControls();
-}, 400);
-wakeControls();
+window.setInterval(applyRest, 400);
+
+// ---------- Backdrop ----------
+const backdropSelect = $<HTMLSelectElement>('backdrop-select');
+const BACKDROPS = ['ocean', 'sunset', 'steel', 'night'];
+function applyBackdrop(): void {
+  const saved = localStorage.getItem('opi-backdrop') ?? '';
+  const pick = BACKDROPS.includes(saved) ? saved : 'ocean';
+  document.body.dataset.backdrop = pick;
+  backdropSelect.value = pick;
+}
+applyBackdrop();
+backdropSelect.addEventListener('change', () => {
+  localStorage.setItem('opi-backdrop', backdropSelect.value);
+  applyBackdrop();
+});
 
 hookFilePicker(fileInput2);
 

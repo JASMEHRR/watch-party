@@ -2,7 +2,7 @@
 // web and YouTube links, and deleting the movie when it ends.
 // Usage: node tests/features.mjs <siteUrl> <videoPath>
 import { chromium } from 'playwright-core';
-import { givePro } from './helpers.mjs';
+import { givePro, steadyControls } from './helpers.mjs';
 
 const [siteUrl = 'http://localhost:4173/', videoPath] = process.argv.slice(2);
 if (!videoPath) {
@@ -41,6 +41,7 @@ const browser = await chromium.launch({
 });
 async function person(label) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
+  await steadyControls(ctx);
   await givePro(ctx);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${label} pageerror] ${e.message}`));

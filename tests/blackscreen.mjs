@@ -2,6 +2,7 @@
 // A friend joining mid-movie should see the right frame quickly, not a black screen.
 // Usage: node tests/blackscreen.mjs <siteUrl> <videoPath> [delayMs]
 import { chromium } from 'playwright-core';
+import { steadyControls } from './helpers.mjs';
 
 const [siteUrl, videoPath, delay = '600'] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,7 +14,9 @@ const browser = await chromium.launch({
 let failed = 0;
 try {
   const mk = async (label) => {
-    const p = await (await browser.newContext({ permissions: ['camera', 'microphone'] })).newPage();
+    const ctx = await browser.newContext({ permissions: ['camera', 'microphone'] });
+    await steadyControls(ctx);
+    const p = await ctx.newPage();
     p.on('pageerror', (e) => console.log(`[${label} pageerror] ${e.message}`));
     p.on('console', (m) => {
       if (m.type() === 'error' && !/chaima|fundstr|WebSocket/.test(m.text())) console.log(`[${label}] ${m.text()}`);

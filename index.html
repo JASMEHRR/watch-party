@@ -128,9 +128,17 @@
               <p class="hint" id="face-hint">Both look at your camera on this device only. Nothing is recorded or sent.</p>
               <p class="eyebrow">Look</p>
               <label class="switch-line"><span>Calm motion</span><input type="checkbox" role="switch" id="calm-check" /></label>
-              <label class="switch-line"><span>Hide controls while playing</span><input type="checkbox" role="switch" id="autohide-check" /></label>
+              <label class="switch-line"><span>Hide controls when idle</span><input type="checkbox" role="switch" id="autohide-check" /></label>
               <label class="switch-line"><span>Resize freely</span><input type="checkbox" role="switch" id="resize-check" /></label>
               <p class="hint">Drag the edge of the side panel and the corner of the camera box to any size.</p>
+              <label class="field-row"><span>Backdrop</span>
+                <select id="backdrop-select" aria-label="Backdrop">
+                  <option value="ocean">Ocean</option>
+                  <option value="sunset">Sunset</option>
+                  <option value="steel">Steel</option>
+                  <option value="night">Night</option>
+                </select>
+              </label>
               <label class="switch-line"><span>Ambient light <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="ambient-check" /></label>
               <p class="hint">The movie's colors glow softly around it.</p>
               <button class="btn" id="delete-now-btn" type="button" disabled>Delete the movie from this device now</button>

@@ -10,6 +10,8 @@ try {
   const cap = await person(browser, 'cap', { viewport: { width: 1280, height: 800 }, autohide: true });
   await cap.goto(url);
   check('the orb is gone', (await cap.$$('.orb, .orb-wrap')).length === 0);
+  check('Calm motion is off unless chosen', !(await cap.evaluate(() => document.body.classList.contains('calm'))));
+  check('the Ocean backdrop is the default', (await cap.evaluate(() => document.body.dataset.backdrop)) === 'ocean');
   check('the sign-in box stays hidden until sign-in is set up', await cap.$eval('#pro-account', (e) => e.hidden));
   await join(cap, 'Cap', url, { cam: false, mic: false });
   await waitFor(() => cap.$eval('#status', (e) => e.textContent.includes('captain')));
@@ -58,6 +60,11 @@ try {
   await cap.mouse.move(500, 300);
   await sleep(4500);
   check('in other layouts the controls stay', !(await idle(cap)));
+  const dockAway = () => cap.evaluate(() => document.body.classList.contains('dock-rest'));
+  check('but the call bar slides away in any layout', await dockAway());
+  check('the call bar cannot be clicked while away', (await cap.$eval('.dock', (e) => getComputedStyle(e).pointerEvents)) === 'none');
+  await cap.mouse.move(560, 360);
+  check('and a mouse move brings the call bar back', !!(await waitFor(async () => !(await dockAway()), 2000)));
   await cap.$eval('#player', (v) => v.pause());
   await cap.selectOption('#layout-select', 'big');
 

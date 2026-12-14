@@ -47,7 +47,8 @@ Until step 4, sign-in stays hidden and codes work on any device as before.
 
 ## OnePieceIt features
 - Pick a file, paste a local link (sent ahead peer to peer), or paste a YouTube or web video link (everyone streams it directly, in sync).
-- Look: Cinema glass. On Big screen the movie fills the window and the bars float on it as clear glass; while the movie plays they slide away after 3 seconds and come back on any mouse move, tap or key.
+- Look: Cinema glass. On Big screen the movie fills the window and the bars float on it as clear glass; while the movie plays they slide away after 3 seconds and come back on any mouse move, tap or key. The call bar does the same in every layout (setting: Hide controls when idle).
+- Backdrop (settings): Ocean, Sunset, Steel or Night.
 - Resize freely (settings, on by default): drag the side panel's edge and the camera box's corner to any size.
 - Layouts: Big screen (default, small fading chat on the movie), Movie and side panel, Cameras below, Side by side.
 - Captain tools on each crew tile: Give control, Make captain, Lower hand, Mute mic, Remove. Everyone gets Mute for me on other people's tiles (only you stop hearing them).

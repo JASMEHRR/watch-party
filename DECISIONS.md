@@ -101,3 +101,9 @@
 - Resize freely defaults on (localStorage opi-resize). Off hides the splitter and grip and fixes the camera box size.
 - One code per Google account: Firebase Auth (Google) + Firestore lite on the free Spark plan, loaded only when needed and only once src/firebase-config.ts is filled. Claim document id is SHA-256 of a claim salt plus the code, not the public PBKDF2 hash, so nobody can claim a code from the public list without knowing it. Rules allow create once (uid must be the signer, time must be the server's), get when signed in, no list, no update or delete. A device that already had a code needs sign-in before Pro turns on again. Undo: empty src/firebase-config.ts.
 - Accepted: the client still decides Pro (same friendly lock as before). The claim stops casual sharing of a code, not someone who edits the site in their own browser.
+
+## After the redesign (his feedback: auto hide, backdrop, low animation)
+- The call bar now slides away after 3 quiet seconds in every layout and on phones (setting renamed "Hide controls when idle"). Undo: turn the setting off.
+- Calm motion no longer turns on from the Windows reduced-motion setting; it is off until chosen in Settings. His PC asks for reduced motion, which had switched most animation off.
+- Backdrop picker in Settings: Ocean (default), Sunset, Steel, Night (localStorage opi-backdrop). The drifting light runs on the start page and pauses inside a room, because repainting blurred glass every frame starved the call audio in tests.
+- More motion: panels rise in on entering, buttons lift on hover and press in on click, sheets scale in.

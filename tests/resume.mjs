@@ -1,7 +1,7 @@
 // Reload check: a friend who reloads mid-movie keeps what was already downloaded.
 // Usage: node tests/resume.mjs <siteUrl> <videoPath>
 import { chromium } from 'playwright-core';
-import { givePro } from './helpers.mjs';
+import { givePro, steadyControls } from './helpers.mjs';
 
 const [siteUrl = 'http://localhost:4173/', videoPath] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -60,6 +60,7 @@ const browser = await chromium.launch({
 });
 async function person(label) {
   const ctx = await browser.newContext({ permissions: ['camera', 'microphone'] });
+  await steadyControls(ctx);
   await givePro(ctx);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${label} pageerror] ${e.message}`));
