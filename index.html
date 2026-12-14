@@ -129,6 +129,8 @@
               <p class="hint" id="face-hint">Both look at your camera on this device only. Nothing is recorded or sent.</p>
               <p class="eyebrow">Look</p>
               <label class="switch-line"><span>Calm motion</span><input type="checkbox" role="switch" id="calm-check" /></label>
+              <label class="switch-line"><span>Ambient light <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="ambient-check" /></label>
+              <p class="hint">The movie's colors glow softly around it.</p>
               <button class="btn" id="delete-now-btn" type="button" disabled>Delete the movie from this device now</button>
               <p class="hint">Leaving the room also deletes it. Anything left behind is cleared 6 hours later.</p>
               <button class="link-btn keys-link" id="keys-btn" type="button" data-icon="keyboard">Keyboard shortcuts</button>
@@ -140,6 +142,7 @@
       </header>
 
       <section class="stage-col">
+        <canvas class="ambient" id="ambient" width="32" height="18" aria-hidden="true" hidden></canvas>
         <div class="stage" id="stage">
           <video id="player" playsinline preload="auto" controlslist="nofullscreen"></video>
           <div class="yt-host" id="yt-host" hidden></div>
@@ -236,11 +239,27 @@
               <option value="l">Large text</option>
               <option value="xl">Extra large text</option>
             </select>
+            <select class="btn select" id="cc-shift" title="Move the captions for everyone when they come early or late" aria-label="Caption timing" hidden>
+              <option value="-10">Captions 10 s earlier</option>
+              <option value="-5">Captions 5 s earlier</option>
+              <option value="-3">Captions 3 s earlier</option>
+              <option value="-2">Captions 2 s earlier</option>
+              <option value="-1">Captions 1 s earlier</option>
+              <option value="-0.5">Captions 0.5 s earlier</option>
+              <option value="0">Captions on time</option>
+              <option value="0.5">Captions 0.5 s later</option>
+              <option value="1">Captions 1 s later</option>
+              <option value="2">Captions 2 s later</option>
+              <option value="3">Captions 3 s later</option>
+              <option value="5">Captions 5 s later</option>
+              <option value="10">Captions 10 s later</option>
+            </select>
             <label class="btn" id="add-captions-btn" data-icon="captions" hidden>
               Add captions
               <input type="file" id="captions-input" accept=".srt,.vtt" hidden />
             </label>
             <button class="btn" id="ready-check-btn" type="button" data-pro data-icon="check" title="Everyone says ready, then a 3 2 1 countdown starts the movie" hidden>Ready check</button>
+            <button class="btn" id="upnext-btn" type="button" data-pro data-icon="queue" title="Links that play one after another" hidden>Up next</button>
             <button class="btn" id="cams-btn" type="button" data-icon="cam">Cameras on video</button>
             <button class="btn" id="pip-btn" type="button" data-pro data-icon="popout" title="Keep the movie and cameras in a small window on top of other apps">Pop out</button>
             <button class="btn" id="fullscreen-btn" type="button" data-icon="maximize">Full screen</button>
@@ -347,11 +366,23 @@
     <dialog class="sheet keys-sheet" id="keys-sheet" aria-labelledby="keys-title">
       <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close"></button></form>
       <div class="sheet-head">
-        <p class="eyebrow">Keyboard</p>
         <h2 id="keys-title">Shortcuts</h2>
         <p class="sheet-lead">They work anywhere in the room, except while you type.</p>
       </div>
       <dl class="keys-list" id="keys-list"></dl>
+    </dialog>
+
+    <dialog class="sheet upnext-sheet" id="upnext-sheet" aria-labelledby="upnext-title">
+      <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close"></button></form>
+      <div class="sheet-head">
+        <h2 id="upnext-title">Up next</h2>
+        <p class="sheet-lead" id="upnext-lead"></p>
+      </div>
+      <ol class="upnext-list" id="upnext-list"></ol>
+      <form class="upnext-form" id="upnext-form">
+        <input id="upnext-input" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=..." aria-label="Link to add" required />
+        <button class="btn primary" type="submit" data-icon="plus">Add</button>
+      </form>
     </dialog>
 
     <dialog class="sheet" id="pro-sheet" aria-labelledby="pro-title">
@@ -376,6 +407,7 @@
         <li data-icon="shield">Privacy guard and sleep timer</li>
         <li data-icon="lock">Lock everyone's layout, switch it when the movie starts</li>
         <li data-icon="check">Ready check with a 3 2 1 countdown, and the reaction timeline</li>
+        <li data-icon="sparkles">Ambient light around the movie, and Up next for links</li>
       </ul>
       <div class="pro-status" id="pro-status" hidden>
         <p id="pro-status-text"></p>

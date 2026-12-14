@@ -80,3 +80,9 @@
 ## Stage 9 scope
 - Dropped accent themes: the brief asked for the Ascend look, and the cyan accent is that look. More color themes would water it down. Undo: add a theme select that swaps the --brand-* variables.
 - Dropped knock to join: in a peer to peer room, anyone with the link already connects to everyone, so a waiting room could only be an honest-client gate (like bans are). The link stays the key; the captain can remove and ban. Undo: hold new people in the lobby until the captain lets them in.
+
+## Stage 9: caption timing, up next, ambient light
+- Caption timing is shared: if the file is off, it is off for everyone, so whoever can control moves it for the whole room. Steps from 10 s earlier to 10 s later. A new caption file starts on time again.
+- Up next takes YouTube and web video links only. Links on this computer or the home network are refused, because the captain's device would fetch them and send them to everyone; a forged list could otherwise make it fetch something private. They still play with Change movie.
+- Only the captain adds, removes or plays items (links already were captain only and Pro). At most 20 items. The next one starts 5 seconds after the end, unless the movie was changed or played again meanwhile.
+- Ambient light (Pro) is on by default once the room has Pro, so people see what Pro adds; the switch turns it off. It paints a 32 by 18 copy of the frame 4 times a second and the page blurs it, which costs very little.

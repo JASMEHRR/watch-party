@@ -45,10 +45,18 @@ export interface ReadyCheck {
   go: boolean;
 }
 
+/** A link waiting in Up next. */
+export interface UpNextItem {
+  id: string;
+  url: string;
+  name: string;
+}
+
 /** Small pointer kept in shared state; the caption text itself is fetched from whoever has it. */
 export interface CaptionsRef {
   id: string;
   name: string;
+  shift?: number; // seconds the captions move for everyone, later is positive
 }
 
 export interface ChatMessage {
@@ -107,6 +115,8 @@ export class Party {
   readonly layoutLock: SharedState<string | null>;
   /** The captain's ready check, or null when there is none. */
   readonly readyCheck: SharedState<ReadyCheck | null>;
+  /** Links that play one after another when the movie ends. */
+  readonly upNext: SharedState<UpNextItem[]>;
   readonly captions: SharedState<CaptionsRef | null>;
   readonly captionText: RequestAction<{ id: string }, string>;
   readonly chat: MessageAction<ChatMessage>;
@@ -133,6 +143,7 @@ export class Party {
     this.control = this.room.makeState<Control>('control', { everyone: true, users: [] });
     this.layoutLock = this.room.makeState<string | null>('layout-lock', null);
     this.readyCheck = this.room.makeState<ReadyCheck | null>('ready-check', null);
+    this.upNext = this.room.makeState<UpNextItem[]>('up-next', []);
     this.captions = this.room.makeState<CaptionsRef | null>('captions', null);
     this.captionText = this.room.makeAction<{ id: string }, string>('caption-text', { kind: 'request' });
     this.chat = this.room.makeAction<ChatMessage>('chat');

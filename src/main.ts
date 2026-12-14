@@ -1,6 +1,6 @@
 import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/jetbrains-mono';
-import { Party, fetchTurnServers, type Playback, type Profile, type ReadyCheck } from './party';
+import { Party, fetchTurnServers, type Playback, type Profile, type ReadyCheck, type UpNextItem } from './party';
 import { ICONS, installIconStyles } from './icons';
 import { startOrb } from './orb';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
@@ -508,6 +508,7 @@ function wireRoom(): void {
 
   party.layoutLock.onChange(() => onLayoutLock());
   party.readyCheck.onChange(() => renderReady());
+  party.upNext.onChange(() => renderUpNext());
 
   party.removed.onChange((list) => {
     if (party.selfId && list.includes(party.selfId)) void kickedOut();
@@ -1324,6 +1325,9 @@ function renderControls(): void {
   ccSize.hidden = !caps || !captionsOn;
   ccBtn.textContent = captionsOn ? 'Captions on' : 'Captions off';
   ccBtn.classList.toggle('on', captionsOn);
+  ccShift.hidden = !caps || !captionsOn || !control;
+  ccShift.value = String(captionShift());
+  renderUpNext();
   camsBtn.textContent = floatOn ? 'Hide cameras on video' : 'Cameras on video';
   camsBtn.classList.toggle('on', floatOn);
   addDeviceBtn.hidden =
@@ -2160,7 +2164,7 @@ function applyCaptions(c: { name: string; vtt: string } | null): void {
   if (captionUrl) URL.revokeObjectURL(captionUrl);
   captionUrl = null;
   if (c && typeof c.vtt === 'string') {
-    captionUrl = URL.createObjectURL(new Blob([c.vtt], { type: 'text/vtt' }));
+    captionUrl = URL.createObjectURL(new Blob([shiftVtt(c.vtt, captionShift())], { type: 'text/vtt' }));
     const track = document.createElement('track');
     track.kind = 'subtitles';
     track.label = 'Captions';
@@ -2639,6 +2643,7 @@ function onMovieEnded(): void {
   endHandledFor = m.id;
   if (autoLeaveSelect.value === 'end') startLeaveCountdown('The movie ended.');
   if (autoDeleteCheck.checked && canDeleteCopy(m)) void deleteMyCopy(true);
+  onUpNextEnd();
 }
 
 /** Followers are often stopped on the last frame instead of playing past it, so "ended" may never fire. */
@@ -3223,6 +3228,7 @@ function renderProUi(): void {
     .querySelectorAll<HTMLElement>('.react-btn[data-pro-reaction]')
     .forEach((b) => b.classList.toggle('locked', !roomProOn));
   guardCheck.checked = roomProOn && localStorage.getItem('opi-guard') === 'on';
+  $<HTMLInputElement>('ambient-check').checked = roomProOn && localStorage.getItem('opi-ambient') !== 'off';
   const sleep = roomProOn ? localStorage.getItem('opi-sleep') || 'off' : 'off';
   if (sleepSelect.value !== sleep) sleepSelect.value = sleep;
   if (!sleepSelect.value) sleepSelect.value = 'off';
@@ -4065,7 +4071,8 @@ let countingFor: string | null = null;
 function activeCheck(): ReadyCheck | null {
   const check = party?.selfId ? party.readyCheck.get() : null;
   const hostId = party?.host.get();
-  if (!check || !roomProOn || !hostId || !party.online().has(hostId)) return null;
+  if (!check || typeof check.id !== 'string' || check.id.length > 40 || typeof check.go !== 'boolean') return null;
+  if (!roomProOn || !hostId || !party.online().has(hostId)) return null;
   return check;
 }
 
@@ -4308,6 +4315,255 @@ window.setInterval(() => {
   });
   $('react-pop').append(mark);
 }
+// ---------- Caption timing (free): anyone who can control moves the captions for everyone ----------
+const ccShift = $<HTMLSelectElement>('cc-shift');
+
+/** The shared caption timing in seconds (later is positive). Only the steps the menu offers count. */
+function captionShift(): number {
+  const s = party?.captions.get()?.shift;
+  return typeof s === 'number' && [-10, -5, -3, -2, -1, -0.5, 0.5, 1, 2, 3, 5, 10].includes(s) ? s : 0;
+}
+
+function vttStamp(t: number): string {
+  const ms = Math.round(Math.max(0, t) * 1000);
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${two(Math.floor(ms / 3_600_000))}:${two(Math.floor(ms / 60_000) % 60)}:${two(Math.floor(ms / 1000) % 60)}.${String(ms % 1000).padStart(3, '0')}`;
+}
+
+/** Moves the start and end of every cue by the given seconds. Cues pushed before 0 stick at 0. */
+function shiftVtt(vtt: string, by: number): string {
+  if (!by) return vtt;
+  return vtt.replace(/^.*-->.*$/gm, (line) =>
+    line.replace(/(?:(\d+):)?(\d{1,2}):(\d{2})\.(\d{1,3})/g, (_all: string, h: string | undefined, m: string, s: string, frac: string) =>
+      vttStamp(Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s) + Number(`0.${frac}`) + by),
+    ),
+  );
+}
+
+ccShift.addEventListener('change', () => {
+  const cur = party?.captions.get();
+  if (!party || !cur) return;
+  const shift = Number(ccShift.value);
+  party.captions
+    .set({ id: cur.id, name: cur.name, shift: shift || undefined })
+    .then(() => {
+      if (captionCache?.id === cur.id) applyCaptions(captionCache);
+    })
+    .catch((e) => toast(errorText(e), 'error'));
+});
+
+// ---------- Up next (Pro): links wait in line and start one after another ----------
+const upNextBtn = $<HTMLButtonElement>('upnext-btn');
+const upNextSheet = $<HTMLDialogElement>('upnext-sheet');
+const upNextList = $('upnext-list');
+const upNextForm = $<HTMLFormElement>('upnext-form');
+const upNextInput = $<HTMLInputElement>('upnext-input');
+const upNextLead = $('upnext-lead');
+let upNextTimer = 0;
+let upNextAfter: string | null = null; // the movie whose end started the countdown
+let upNextSig = ''; // what the list shows now, so renders that change nothing keep focus and clicks
+
+/** The shared list, cleaned: anything malformed from a peer is dropped. */
+function upNextItems(): UpNextItem[] {
+  const list: unknown = party?.upNext.get();
+  if (!Array.isArray(list)) return [];
+  const out: UpNextItem[] = [];
+  for (const i of list.slice(0, 20)) {
+    if (i && typeof i.id === 'string' && typeof i.url === 'string' && typeof i.name === 'string' && i.url.length <= 2000) {
+      out.push({ id: i.id.slice(0, 40), url: i.url, name: i.name.slice(0, 120) });
+    }
+  }
+  return out;
+}
+
+/**
+ * Up next only takes links that play straight from the web: YouTube, or a video link that is not on this
+ * computer or network. Those are sent from the captain's device, so they wait for Change movie instead.
+ */
+function upNextLink(raw: string): { href: string; ytId: string | null; url: URL | null } | string {
+  const text = raw.trim();
+  const ytId = youtubeId(text);
+  if (ytId) return { href: `https://www.youtube.com/watch?v=${ytId}`, ytId, url: null };
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return 'That is not a link. Paste one that starts with http:// or https://';
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return 'That is not a link. Paste one that starts with http:// or https://';
+  if (isLocalAddress(url.hostname)) return "Links from this computer or your network can't wait in Up next. Open them with Change movie when it's their turn.";
+  if (url.href.length > 2000) return 'That link is too long to share.';
+  return { href: url.href, ytId: null, url };
+}
+
+async function addUpNext(raw: string): Promise<void> {
+  if (!party) return;
+  if (!party.isHost()) {
+    toast('Only the captain can add to Up next.', 'error');
+    return;
+  }
+  if (!requirePro('Up next is part of Pro.')) return;
+  const link = upNextLink(raw);
+  if (typeof link === 'string') {
+    toast(link, 'error');
+    return;
+  }
+  if (upNextItems().length >= 20) {
+    toast('Up next holds 20 links. Remove one first.', 'error');
+    return;
+  }
+  const name = link.ytId ? ((await youtubeTitle(link.ytId)) ?? 'YouTube video').slice(0, 120) : nameFromUrl(link.url as URL);
+  await party.upNext.set([...upNextItems(), { id: newRoomId(), url: link.href, name }]);
+  upNextInput.value = '';
+  renderUpNext();
+}
+
+async function removeUpNext(id: string): Promise<void> {
+  if (!party?.isHost()) return;
+  await party.upNext.set(upNextItems().filter((i) => i.id !== id));
+  renderUpNext();
+}
+
+/** On the captain's device: the link leaves the list and starts for everyone. */
+async function playUpNext(id: string, auto = false): Promise<void> {
+  if (!party?.isHost()) return;
+  // During the countdown someone changed the movie or played it again: keep the list as it is.
+  if (auto && (party.movie.get()?.id !== upNextAfter || !media.paused)) return;
+  const items = upNextItems();
+  const item = items.find((i) => i.id === id);
+  if (!item) return;
+  await party.upNext.set(items.filter((i) => i.id !== id));
+  renderUpNext();
+  const link = upNextLink(item.url);
+  if (typeof link === 'string') {
+    toast(link, 'error');
+    return;
+  }
+  upNextSheet.close();
+  systemMessage(`Up next: ${item.name}`);
+  await addLink(link.href);
+}
+
+/** When the movie ends, the captain's device starts the next link after a short pause. */
+function onUpNextEnd(): void {
+  if (!party?.isHost()) return;
+  const next = upNextItems()[0];
+  if (!next) return;
+  upNextAfter = party.movie.get()?.id ?? null;
+  window.clearTimeout(upNextTimer);
+  toast(`Up next in 5 seconds: ${next.name}`, 'info', 5000);
+  upNextTimer = window.setTimeout(() => {
+    playUpNext(next.id, true).catch((e) => toast(errorText(e), 'error'));
+  }, 5000);
+}
+
+function renderUpNext(): void {
+  if (!party) return;
+  const items = upNextItems();
+  const host = party.isHost();
+  upNextBtn.hidden = !party.movie.get() || (!host && !items.length);
+  const label = items.length ? `Up next (${items.length})` : 'Up next';
+  if (upNextBtn.textContent !== label) upNextBtn.textContent = label;
+  upNextForm.hidden = !host;
+  upNextLead.textContent = host
+    ? 'Paste YouTube or video links. When the movie ends, the next one starts for everyone.'
+    : 'The captain lines these up. When the movie ends, the next one starts.';
+  const sig = JSON.stringify([host, items]);
+  if (sig === upNextSig) return;
+  upNextSig = sig;
+  const rows = items.map((item, i) => {
+    const li = document.createElement('li');
+    const num = document.createElement('span');
+    num.className = 'upnext-num';
+    num.textContent = String(i + 1);
+    const name = document.createElement('span');
+    name.className = 'upnext-name';
+    name.textContent = item.name;
+    name.title = item.url;
+    li.append(num, name);
+    if (host) {
+      const play = document.createElement('button');
+      play.type = 'button';
+      play.className = 'btn';
+      play.dataset.icon = 'play';
+      play.dataset.play = item.id;
+      play.textContent = 'Play now';
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'btn icon ghost';
+      x.dataset.icon = 'x';
+      x.dataset.remove = item.id;
+      x.setAttribute('aria-label', `Remove ${item.name}`);
+      li.append(play, x);
+    }
+    return li;
+  });
+  if (!rows.length) {
+    const li = document.createElement('li');
+    li.className = 'upnext-empty';
+    li.textContent = 'Nothing lined up yet.';
+    rows.push(li);
+  }
+  upNextList.replaceChildren(...rows);
+}
+
+upNextBtn.addEventListener('click', () => {
+  renderUpNext();
+  upNextSheet.showModal();
+  if (party?.isHost()) upNextInput.focus();
+});
+upNextForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  addUpNext(upNextInput.value).catch((err) => toast(errorText(err), 'error'));
+});
+upNextList.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+  if (!b) return;
+  if (b.dataset.play) playUpNext(b.dataset.play).catch((err) => toast(errorText(err), 'error'));
+  else if (b.dataset.remove) removeUpNext(b.dataset.remove).catch((err) => toast(errorText(err), 'error'));
+});
+
+// ---------- Ambient light (Pro): the movie's colors glow softly around it ----------
+const ambientCheck = $<HTMLInputElement>('ambient-check');
+const ambientCanvas = $<HTMLCanvasElement>('ambient');
+const ambientCtx = ambientCanvas.getContext('2d', { alpha: false });
+let ambientWanted = localStorage.getItem('opi-ambient') !== 'off';
+
+/** Paints a tiny copy of the frame behind the movie; the page blurs it. YouTube frames can't be read, so no glow there. */
+function drawAmbient(): void {
+  const stage = $('stage');
+  const on =
+    ambientWanted &&
+    roomProOn &&
+    !!ambientCtx &&
+    !document.hidden &&
+    media === player &&
+    !!player.dataset.movie &&
+    player.readyState >= 2 &&
+    stage.offsetWidth > 0 &&
+    stage.contains(player) &&
+    !document.body.classList.contains('shielded');
+  ambientCanvas.hidden = !on;
+  if (!on || !ambientCtx) return;
+  const pad = 24;
+  ambientCanvas.style.left = `${stage.offsetLeft - pad}px`;
+  ambientCanvas.style.top = `${stage.offsetTop - pad}px`;
+  ambientCanvas.style.width = `${stage.offsetWidth + pad * 2}px`;
+  ambientCanvas.style.height = `${stage.offsetHeight + pad * 2}px`;
+  try {
+    ambientCtx.drawImage(player, 0, 0, ambientCanvas.width, ambientCanvas.height);
+  } catch {
+    ambientCanvas.hidden = true;
+  }
+}
+window.setInterval(drawAmbient, 250);
+ambientCheck.addEventListener('change', () => {
+  if (!lockedSwitch(ambientCheck, 'Ambient light is part of Pro.')) return;
+  ambientWanted = ambientCheck.checked;
+  localStorage.setItem('opi-ambient', ambientWanted ? 'on' : 'off');
+  drawAmbient();
+});
+
 hookFilePicker(fileInput2);
 
 initFloat();
