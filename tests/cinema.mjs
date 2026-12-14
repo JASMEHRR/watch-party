@@ -67,6 +67,8 @@ try {
   check('Cameras only: the call bar hides with the mouse over the cameras', !!restMeet);
   const chatOut = () => cap.$eval('.chat-panel', (e) => e.getBoundingClientRect().left >= innerWidth - 2);
   check('Cameras only: the chat slides out', !!(await waitFor(chatOut, 2000)));
+  check('Cameras only: the top bar hides too', await cap.evaluate(() => document.body.classList.contains('top-rest')));
+  check('Cameras only: the cursor stays visible', await cap.evaluate(() => !document.body.classList.contains('idle')));
   const tileW = await cap.$eval('.tiles', (e) => e.getBoundingClientRect().width);
   await cap.mouse.move(460, 420);
   await sleep(700);

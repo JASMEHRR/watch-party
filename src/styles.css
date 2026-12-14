@@ -3222,7 +3222,8 @@ input[type='checkbox'][role='switch']:checked::before {
     opacity 0.35s var(--ease),
     transform 0.35s var(--ease);
 }
-body.top-rest .app[data-layout='big'] .topbar {
+body.top-rest .app[data-layout='big'] .topbar,
+body.top-rest .app[data-layout='meet'] .topbar {
   opacity: 0;
   transform: translateY(-16px);
   pointer-events: none;
@@ -3983,4 +3984,14 @@ body.calm .edge-hint {
     left: 44px;
     top: 2px;
   }
+}
+
+/* Cameras only: the top bar slides up like on the big screen */
+.app[data-layout='meet'] .topbar {
+  transition:
+    opacity 0.4s ease,
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.calm .app[data-layout='meet'] .topbar {
+  transition: none;
 }

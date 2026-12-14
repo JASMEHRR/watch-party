@@ -4659,7 +4659,7 @@ function canRest(edge: Edge): boolean {
   if (document.querySelector('dialog[open], details[open], #moviebar.open')) return false;
   const cinema = app.dataset.layout === 'big' && window.innerWidth > 760 && !!party?.movie.get() && !media.paused;
   if (edge === 'bottom') return true;
-  if (edge === 'top') return cinema;
+  if (edge === 'top') return cinema || app.dataset.layout === 'meet';
   return app.dataset.layout === 'meet' || (cinema && app.classList.contains('crew-open'));
 }
 
@@ -4678,7 +4678,8 @@ function applyRest(): void {
     if (edge === 'side' && !rest) clearUnread();
   }
   const b = document.body.classList;
-  b.toggle('idle', b.contains('dock-rest') && b.contains('top-rest') && canRest('top'));
+  // The cursor hides only over a playing movie, not over a call.
+  b.toggle('idle', b.contains('dock-rest') && b.contains('top-rest') && app.dataset.layout === 'big');
 }
 
 /** Brings every bar back, as a tap or a pause does. */
