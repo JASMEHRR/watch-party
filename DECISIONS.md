@@ -42,3 +42,6 @@
 - Free rooms fit 4, Pro rooms 12. A newcomer waits up to 6 s (25 s if nobody shows up) to see who is there, then takes a seat or is told the room is full. People already seated never lose their seat, even if the Pro person leaves.
 - Locked without Pro: links (YouTube, web, local), your sites, screen share, pop out and auto pop-out, ducking, auto leave, 3 layouts (Big screen and Cameras only stay free), 4 of 8 reactions, HD camera. Already running things (a share in progress) are not cut when Pro leaves; Pro layouts fall back to Big screen.
 - Tests get the reserved test code (note "test" in private/pro-codes.csv) unless they ask for pro: false. No backdoor exists in the site for tests.
+- Readable sizes: no text under 11px anywhere (labels, badges, tile buttons). Pro marks are a small cyan sparkle disc instead of tiny "PRO" text on buttons and people. Small crew tiles show icons for captain, muted, can control and the captain's buttons; the words stay in the page for screen readers and in the hover title.
+- Decorative cyan glows (logo, primary hover, progress bar, toast dot, Pro button) became plain dark shadows or none. The ring around whoever is talking stays, as an outline, because it carries meaning.
+- Phone top bar: all buttons on the first row (the layout menu takes the leftover width), the logo and room status on the second. Fits at 360 px wide.

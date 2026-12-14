@@ -1473,6 +1473,7 @@ function renderTiles(): void {
         ctl.className = 'make-host';
         ctl.type = 'button';
         ctl.textContent = has ? 'Remove control' : 'Give control';
+        ctl.dataset.icon = 'play';
         ctl.title = has ? 'Stop them from playing, pausing and seeking' : 'Let them play, pause and seek';
         ctl.addEventListener('click', () => {
           const users = has ? control.users.filter((u) => u !== userId) : [...control.users, userId];
@@ -1484,6 +1485,8 @@ function renderTiles(): void {
       give.className = 'make-host';
       give.type = 'button';
       give.textContent = 'Make captain';
+      give.dataset.icon = 'crown';
+      give.title = 'Make them the captain';
       give.addEventListener('click', () => {
         if (confirm(`Make ${nameOf(userId)} the captain? They get full control, including changing the movie.`)) {
           party.host.set(userId).catch((e) => toast(errorText(e), 'error'));
@@ -1495,6 +1498,8 @@ function renderTiles(): void {
         lower.className = 'make-host';
         lower.type = 'button';
         lower.textContent = 'Lower hand';
+        lower.dataset.icon = 'hand';
+        lower.title = 'Lower their hand';
         lower.addEventListener('click', () => {
           const peers = party.peerIdsOf(userId);
           if (peers.length) party.hostCmd.send({ type: 'lower-hand' }, { target: peers }).catch(() => undefined);
@@ -1506,6 +1511,7 @@ function renderTiles(): void {
         mute.className = 'make-host';
         mute.type = 'button';
         mute.textContent = 'Mute';
+        mute.dataset.icon = 'micOff';
         mute.title = 'Turn their mic off. They can turn it back on.';
         mute.addEventListener('click', () => {
           const peers = party.peerIdsOf(userId);
@@ -1521,6 +1527,8 @@ function renderTiles(): void {
       remove.className = 'make-host danger';
       remove.type = 'button';
       remove.textContent = 'Remove';
+      remove.dataset.icon = 'door';
+      remove.title = 'Remove them from the room';
       remove.addEventListener('click', () => {
         if (!confirm(`Remove ${nameOf(userId)} from the room? They can't come back with this link.`)) return;
         const c = party.control.get();
@@ -1541,7 +1549,8 @@ function renderTiles(): void {
     if (profile?.pro) {
       const pill = document.createElement('span');
       pill.className = 'pro-pill';
-      pill.textContent = 'PRO';
+      pill.setAttribute('role', 'img');
+      pill.setAttribute('aria-label', 'Has Pro');
       pill.title = 'Has Pro, which covers the whole room';
       label.append(pill);
     }
@@ -1549,11 +1558,15 @@ function renderTiles(): void {
       const badge = document.createElement('span');
       badge.className = 'badge';
       badge.textContent = 'CAPTAIN';
+      badge.dataset.icon = 'crown';
+      badge.title = 'Captain';
       label.append(badge);
     } else if (party.canControl(userId) && !party.control.get().everyone) {
       const badge = document.createElement('span');
-      badge.className = 'pill';
+      badge.className = 'pill control';
       badge.textContent = 'can control';
+      badge.dataset.icon = 'play';
+      badge.title = 'Can control the movie';
       label.append(badge);
     }
     if (profile?.hand) {
@@ -1567,6 +1580,8 @@ function renderTiles(): void {
       const muted = document.createElement('span');
       muted.className = 'pill muted-mic';
       muted.textContent = 'muted';
+      muted.dataset.icon = 'micOff';
+      muted.title = 'Mic is off';
       label.append(muted);
     }
     {

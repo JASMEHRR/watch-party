@@ -53,7 +53,11 @@ import {
 type IconNode = [string, Record<string, string | number | undefined>][];
 
 function svg(node: IconNode): string {
-  const inner = node
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner(node)}</svg>`;
+}
+
+function inner(node: IconNode): string {
+  return node
     .map(([tag, attrs]) => {
       const a = Object.entries(attrs)
         .filter(([, v]) => v !== undefined)
@@ -62,8 +66,10 @@ function svg(node: IconNode): string {
       return `<${tag} ${a}/>`;
     })
     .join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
 }
+
+/** The Pro mark: a cyan disc with the sparkle. Marks Pro buttons and people who have Pro, with no tiny text. */
+const PRO_BADGE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#67e8f9"/><stop offset="1" stop-color="#0891b2"/></linearGradient></defs><circle cx="12" cy="12" r="12" fill="url(#g)"/><g transform="translate(5 5) scale(0.5833)" fill="none" stroke="#02040a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${inner(Sparkles as unknown as IconNode)}</g></svg>`;
 
 const n = (x: unknown) => svg(x as IconNode);
 
@@ -128,7 +134,8 @@ export function installIconStyles(doc: Document = document): void {
   if (doc.getElementById('icon-styles')) return;
   const rules = Object.entries(ICONS)
     .map(([name, markup]) => `[data-icon="${name}"]{--icon:url("data:image/svg+xml,${encodeURIComponent(markup)}")}`)
-    .join('\n');
+    .join('\n')
+    .concat(`\n:root{--pro-badge:url("data:image/svg+xml,${encodeURIComponent(PRO_BADGE)}")}`);
   const style = doc.createElement('style');
   style.id = 'icon-styles';
   style.textContent = rules;

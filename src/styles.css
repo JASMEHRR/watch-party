@@ -116,7 +116,7 @@ select {
 .eyebrow {
   margin: 0;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   line-height: 1.4;
   text-transform: uppercase;
@@ -203,7 +203,7 @@ select {
   background-color: rgba(6, 182, 212, 0.25);
   border-color: rgba(34, 211, 238, 0.55);
   color: #a5f3fc;
-  box-shadow: 0 0 26px -8px rgba(34, 211, 238, 0.65);
+  box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.8);
 }
 /* A soft light sweep across primary buttons on hover */
 .btn.primary::after {
@@ -397,7 +397,7 @@ input[type='checkbox'][role='switch']:checked::before {
   border-radius: 10px;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2367e8f9'/%3E%3Cstop offset='1' stop-color='%230891b2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='10' fill='url(%23g)'/%3E%3Cpath d='M8 11h5a3 3 0 0 1 6 0h5v5a3 3 0 0 1 0 6v4H8z' fill='%2302040a'/%3E%3C/svg%3E")
     center / cover no-repeat;
-  box-shadow: 0 0 22px -4px rgba(34, 211, 238, 0.6);
+  box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.7);
 }
 .wordmark {
   font-size: 17px;
@@ -513,7 +513,7 @@ input[type='checkbox'][role='switch']:checked::before {
 }
 .field-label {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.2em;
@@ -626,7 +626,7 @@ input[type='checkbox'][role='switch']:checked::before {
   box-shadow: inset 0 0 0 1px rgba(6, 182, 212, 0.5);
   color: var(--brand-400);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0;
 }
 .count:empty {
@@ -960,9 +960,16 @@ label.option:hover {
   border-radius: 50%;
   background: var(--brand-400);
   color: var(--bg);
-  font-size: 8px;
+  font-size: 0;
   box-shadow: 0 0 0 2px var(--surface);
   pointer-events: none;
+}
+.site-play::before {
+  content: '';
+  margin-left: 2px;
+  border-left: 6px solid var(--bg);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
 }
 .site-x {
   position: absolute;
@@ -1038,7 +1045,6 @@ label.option:hover {
   height: 100%;
   border-radius: 4px;
   background: linear-gradient(90deg, var(--brand-600), var(--brand-300));
-  box-shadow: 0 0 12px rgba(34, 211, 238, 0.6);
 }
 .movie-actions,
 .viewer-controls {
@@ -1213,7 +1219,7 @@ label.option:hover {
   box-shadow: inset 0 0 0 1px rgba(6, 182, 212, 0.55);
   color: var(--brand-300);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -1239,6 +1245,26 @@ label.option:hover {
 .tile .muted-mic {
   color: #fca5a5;
 }
+.tile .badge,
+.tile .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.tile .badge[data-icon]::before,
+.tile .pill[data-icon]::before {
+  width: 12px;
+  height: 12px;
+}
+.tile .make-host[data-icon] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.tile .make-host[data-icon]::before {
+  width: 12px;
+  height: 12px;
+}
 .tile .tile-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1252,7 +1278,7 @@ label.option:hover {
   border: 1px solid var(--line-2);
   background: rgba(2, 4, 10, 0.75);
   color: var(--text);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1310,24 +1336,37 @@ label.option:hover {
   .tile .tile-actions {
     gap: 3px;
   }
+  /* Small tiles: the captain's buttons show as icons; the words stay for screen readers and in the hover title */
   .tile .make-host {
-    padding: 3px 7px;
-    font-size: 9px;
-    letter-spacing: 0.02em;
+    gap: 0;
+    padding: 5px;
+    font-size: 0;
+  }
+  .tile .make-host[data-icon]::before {
+    width: 13px;
+    height: 13px;
   }
   .tile .hide-cam {
     gap: 0;
     padding: 4px 6px;
     font-size: 0;
   }
-  .tile .badge {
-    padding: 2px 6px;
-    font-size: 8px;
-    letter-spacing: 0.06em;
+  /* Small tiles: captain, can control and muted show as icons (the words stay for screen readers and in the hover title) */
+  .tile .badge,
+  .tile .pill.control,
+  .tile .pill.muted-mic {
+    gap: 0;
+    padding: 4px;
+    font-size: 0;
+  }
+  .tile .badge[data-icon]::before,
+  .tile .pill[data-icon]::before {
+    width: 13px;
+    height: 13px;
   }
   .tile .pill {
     padding: 2px 7px;
-    font-size: 10px;
+    font-size: 11px;
   }
   .tile .avatar {
     width: 44px;
@@ -1451,7 +1490,7 @@ label.option:hover {
   padding: 4px 4px 2px 12px;
   color: var(--faint);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.2em;
@@ -1486,7 +1525,7 @@ label.option:hover {
   border-radius: 999px;
   background: rgba(6, 182, 212, 0.18);
   color: var(--brand-300);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   cursor: pointer;
 }
@@ -1525,7 +1564,7 @@ label.option:hover {
   padding: 1px 7px;
   border-radius: 999px;
   background: rgba(2, 4, 10, 0.75);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1828,7 +1867,7 @@ body.pip-body .chat-overlay {
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(2, 4, 10, 0.75);
   color: #fff;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -1916,7 +1955,6 @@ body.pip-body .chat-overlay {
 }
 .toast.ok::before {
   background: var(--brand-400);
-  box-shadow: 0 0 10px var(--brand-400);
 }
 .toast.error {
   border-color: rgba(248, 113, 113, 0.42);
@@ -2172,7 +2210,7 @@ body.pip-mode-call {
   font-weight: 700;
 }
 .pip-person.speaking {
-  box-shadow: 0 0 0 2px var(--brand-400);
+  outline: 2px solid var(--brand-400);
 }
 
 /* ---------- Phones and narrow windows ---------- */
@@ -2186,30 +2224,25 @@ body.pip-mode-call {
   background: linear-gradient(135deg, var(--brand-300), var(--brand-500));
   color: #02040a;
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 11px;
   font-weight: 800;
   line-height: 1.2;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  vertical-align: 2px;
+  vertical-align: 1px;
 }
 body.has-pro .pro-tag {
   display: none;
 }
 body:not(.has-pro) .btn[data-pro]::after {
-  content: 'PRO';
+  content: '';
   position: absolute;
-  top: -5px;
-  right: -6px;
-  padding: 2px 4px;
-  border-radius: 6px;
-  background: linear-gradient(135deg, var(--brand-300), var(--brand-500));
-  color: #02040a;
-  font-family: var(--mono);
-  font-size: 7.5px;
-  font-weight: 800;
-  line-height: 1.1;
-  letter-spacing: 0.08em;
+  top: -4px;
+  right: -4px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--pro-badge) center / cover no-repeat;
   box-shadow: 0 0 0 2px #0b0d13;
   pointer-events: none;
 }
@@ -2220,7 +2253,6 @@ body:not(.has-pro) .btn[data-pro]::after {
   border-color: rgba(34, 211, 238, 0.45);
   background-color: rgba(34, 211, 238, 0.12);
   color: var(--brand-300);
-  box-shadow: 0 0 18px rgba(34, 211, 238, 0.18);
 }
 .link-btn {
   display: inline-flex;
@@ -2251,14 +2283,11 @@ body:not(.has-pro) .btn[data-pro]::after {
   opacity: 0.8;
 }
 .tile .pro-pill {
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: rgba(34, 211, 238, 0.14);
-  color: var(--brand-300);
-  font-family: var(--mono);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--pro-badge) center / cover no-repeat;
 }
 
 /* The Pro sheet */
@@ -2323,7 +2352,7 @@ body.calm .sheet[open] {
   margin-bottom: 6px;
   border-radius: 16px;
   background: linear-gradient(135deg, var(--brand-300), var(--brand-600));
-  box-shadow: 0 10px 30px rgba(6, 182, 212, 0.35);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 .pro-mark::before {
   width: 22px !important;
@@ -2469,25 +2498,42 @@ body.calm .sheet[open] {
     padding: 8px 8px 8px 12px;
     border-radius: 20px;
   }
+  /* Phones: every button on the first row, the logo and the room status under it */
+  .top-actions {
+    order: 1;
+    flex-basis: 100%;
+    flex-wrap: nowrap;
+    min-width: 0;
+    margin-left: 0;
+    gap: 6px;
+  }
+  .brand {
+    order: 2;
+  }
   .status {
     order: 3;
-    flex-basis: 100%;
+    flex: 1 1 0;
+    min-width: 0;
     font-size: 12px;
-  }
-  .top-actions {
-    margin-left: auto;
-    gap: 6px;
   }
   .brand-text,
   .top-actions .btn-label {
     display: none;
   }
   #crew-btn,
-  #invite-btn {
+  #invite-btn,
+  #pro-btn {
     padding: 0 12px;
   }
   #layout-select {
-    width: 132px;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    padding: 0 26px 0 12px;
+    background-position: right 9px center;
+  }
+  #crew-btn {
+    padding: 0 10px;
   }
   /* The settings menu spans the top bar instead of hanging off one button */
   .settings {

@@ -15,7 +15,7 @@ Finish line, all checkable on https://onepieceit.vercel.app after the last push:
 1. done  Camera off releases the camera (tests/camera.mjs 9/9)
 2. done  Pop out fix (tests/popout.mjs 7/7; Chrome trigger itself unverified, automation cannot hide a tab)
 3. done  UI revamp, Ascend liquid glass (features 31/31, e2e 38/38, camera 9/9, popout 7/7, resume 3/3)
-4. done, not pushed  Pro codes and locks (tools/pro-codes.mjs, Make Pro codes.bat, private/pro-codes.csv)
+4. done  Pro codes and locks (tools/pro-codes.mjs, Make Pro codes.bat, private/pro-codes.csv) (pro 30/30, features 31/31, e2e 38/38, camera 9/9, popout 7/7, resume 3/3; live check pending)
 5. todo  Sleep timer and privacy guard (MediaPipe face landmarker, lazy loaded)
 6. todo  Captain layout lock, switch on play, per person mute, mute all
 7. todo  Extras A: keyboard shortcuts + cheat sheet, push to talk, QR invite, recent rooms
@@ -24,9 +24,7 @@ Finish line, all checkable on https://onepieceit.vercel.app after the last push:
 10. todo Final: security review, full live test pass, README, report
 
 ## Now
-Stage 4 committed locally, NOT pushed yet. Passed: tests/pro.mjs 30/30, camera 9/9, popout 7/7, tests/watchers.mjs 12/12. Old tests now give people the test code (givePro in helpers.mjs).
-Resume here: 1) read E:/imp/scratch/watch-party/regress4.txt (features, e2e, resume rerun); if anything fails, rerun that suite with the video (node tests/<name>.mjs http://localhost:4173/ E:/imp/scratch/watch-party/test.mp4, e2e also needs "file") and fix. 2) npm run build, start the preview again if it is gone, run node E:/imp/scratch/watch-party/shots-pro.mjs and look at shots/pro-*.png (desktop + phone top bar with the new Pro button). 3) push, wait for Vercel, run tests/pro.mjs and tests/camera.mjs on https://onepieceit.vercel.app/. 4) mark stage 4 done.
-Stage 5 started: src/watchers.ts (SleepWatch, GuardWatch rules) + tests/watchers.mjs. Next: npm i @mediapipe/tasks-vision, src/facewatch.ts (FaceLandmarker VIDEO mode, 4 looks a second, wasm via ?url imports, model from Google's model storage at first use), settings under Camera (sleep select Off/2/3/5/10/15/30 min, privacy guard switch, both Pro), shield overlay (camera and mic off, screen blurred, sound muted, "Show the screen"), sleep countdown with "I'm awake".
+Stage 4 pushed; checking it live (tests/pro.mjs and tests/camera.mjs on https://onepieceit.vercel.app/). Then Stage 5: apply E:/imp/scratch/watch-party/stage5-patch.mjs (needs npm i @mediapipe/tasks-vision and src/facewatch.ts from scratch), test with tests/face.mjs.
 
 ## Blocked
 Nothing yet.
@@ -41,3 +39,4 @@ Nothing yet.
   - `node tests/blackscreen.mjs <url> E:/imp/scratch/watch-party/test.mp4`
 - Deploy: push to main. Vercel and GitHub Pages both build by themselves. Check Vercel with `npx vercel ls onepieceit` in the terminal panel (run_in_terminal), not the Bash tool (its login is invisible there).
 - Known flake: the ducking check sometimes fails when the fake mic audio never reaches the other side (remote track muted). Rerun.
+
