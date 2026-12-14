@@ -43,6 +43,10 @@
           </form>
           <button class="btn primary big" id="retry-btn" type="button" hidden>Try again</button>
           <a class="btn ghost big" id="new-room-link" href="./" hidden>Start a new room</a>
+          <div class="recent" id="recent" hidden>
+            <p class="eyebrow">Jump back in</p>
+            <ul class="recent-list" id="recent-list"></ul>
+          </div>
           <button class="link-btn" id="lobby-pro-btn" type="button" data-icon="ticket">Have a Pro code?</button>
           <p class="fine">Free and private: the movie, video and chat go straight between your browsers.</p>
           <details class="pun">
@@ -91,6 +95,21 @@
                   <option value="end">When the movie ends</option>
                 </select>
               </label>
+              <label class="field-row">
+                <span>When the movie starts <span class="pro-tag">Pro</span></span>
+                <select class="btn select" id="onplay-select">
+                  <option value="off">Keep my layout</option>
+                  <option value="big">Switch to Big screen</option>
+                  <option value="classic">Switch to Movie and side panel</option>
+                  <option value="row">Switch to Cameras below</option>
+                  <option value="split">Switch to Side by side</option>
+                </select>
+              </label>
+              <div class="settings-group" id="captain-settings" hidden>
+                <p class="eyebrow">Captain</p>
+                <label class="switch-line"><span>Everyone sees my layout <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="lock-check" /></label>
+                <p class="hint">Their layout menu locks and follows yours until you turn this off.</p>
+              </div>
               <p class="eyebrow">Camera</p>
               <label class="switch-line"><span>HD camera (720p) <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="hd-check" /></label>
               <label class="switch-line"><span>Privacy guard <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="guard-check" /></label>
@@ -112,6 +131,7 @@
               <label class="switch-line"><span>Calm motion</span><input type="checkbox" role="switch" id="calm-check" /></label>
               <button class="btn" id="delete-now-btn" type="button" disabled>Delete the movie from this device now</button>
               <p class="hint">Leaving the room also deletes it. Anything left behind is cleared 6 hours later.</p>
+              <button class="link-btn keys-link" id="keys-btn" type="button" data-icon="keyboard">Keyboard shortcuts</button>
             </div>
           </details>
           <button class="btn pro-chip" id="pro-btn" type="button" data-icon="sparkles"><span class="btn-label" id="pro-btn-label">Get Pro</span></button>
@@ -234,6 +254,7 @@
         <section class="panel people-panel">
           <div class="panel-head">
             <h3 class="eyebrow">Crew</h3>
+            <button class="btn ghost mini" id="mute-all-btn" type="button" data-icon="micOff" hidden>Mute everyone</button>
           </div>
           <label class="switch-line control-row" id="everyone-row" hidden>
             <span>Everyone can play, pause and seek</span><input type="checkbox" role="switch" id="everyone-check" />
@@ -284,6 +305,38 @@
       </div>
     </div>
 
+    <dialog class="sheet invite-sheet" id="invite-sheet" aria-labelledby="invite-title">
+      <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close"></button></form>
+      <div class="sheet-head">
+        <p class="eyebrow">Invite</p>
+        <h2 id="invite-title">Bring your crew aboard</h2>
+        <p class="sheet-lead">Anyone with this link can join while the room is open.</p>
+      </div>
+      <div class="invite-body">
+        <div class="invite-qr" id="invite-qr"></div>
+        <div class="invite-side">
+          <label class="field">
+            <span class="field-label">Room link</span>
+            <input id="invite-link" readonly spellcheck="false" />
+          </label>
+          <p class="invite-status" id="invite-status" role="status"></p>
+          <button class="btn primary big" id="invite-copy" type="button" data-icon="copy">Copy link</button>
+          <button class="btn big" id="invite-share" type="button" data-icon="link" hidden>Share</button>
+          <p class="fine">Scan the code with a phone camera to join from the phone.</p>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="sheet keys-sheet" id="keys-sheet" aria-labelledby="keys-title">
+      <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close"></button></form>
+      <div class="sheet-head">
+        <p class="eyebrow">Keyboard</p>
+        <h2 id="keys-title">Shortcuts</h2>
+        <p class="sheet-lead">They work anywhere in the room, except while you type.</p>
+      </div>
+      <dl class="keys-list" id="keys-list"></dl>
+    </dialog>
+
     <dialog class="sheet" id="pro-sheet" aria-labelledby="pro-title">
       <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close"></button></form>
       <div class="sheet-head">
@@ -303,6 +356,8 @@
         <li data-icon="timer">Leave the room automatically</li>
         <li data-icon="smile">All the reactions</li>
         <li data-icon="cam">HD camera</li>
+        <li data-icon="shield">Privacy guard and sleep timer</li>
+        <li data-icon="lock">Lock everyone's layout, switch it when the movie starts</li>
       </ul>
       <div class="pro-status" id="pro-status" hidden>
         <p id="pro-status-text"></p>

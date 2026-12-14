@@ -40,9 +40,14 @@ Free rooms fit 4 people. Pro (12 people, links, screen share, pop out, more layo
 ## OnePieceIt features
 - Pick a file, paste a local link (sent ahead peer to peer), or paste a YouTube or web video link (everyone streams it directly, in sync).
 - Layouts: Big screen (default, small fading chat on the movie), Movie and side panel, Cameras below, Side by side.
-- Captain tools on each crew tile: Give control, Make captain, Mute, Remove.
+- Captain tools on each crew tile: Give control, Make captain, Lower hand, Mute mic, Remove. Everyone gets Mute for me on other people's tiles (only you stop hearing them).
+- Captain settings (Pro): Everyone sees my layout locks everyone's layout menu to the captain's. Mute everyone sits at the top of the crew list.
+- When the movie starts (Pro, in settings): switch your layout the first time each movie plays, for example from Cameras only to Big screen.
 - Settings: lower the movie while someone talks; delete the movie from this device when it ends.
 - Privacy guard (Pro): if a second face shows up behind you for about a second, your camera and mic turn off, the sound stops and the screen blurs until you press Show the screen.
 - Sleep timer (Pro): if your eyes stay closed for the minutes you pick (2 to 30), a 60 second countdown starts, then you leave the room. Opening your eyes or "I'm awake" stops it.
+- Keyboard: K or Space play and pause, arrows skip 10 seconds, M mic, V camera, H hand, hold T to talk while muted, 1 to 8 reactions, F full screen, P pop out, L next layout, ? shows the list.
+- Invite opens a sheet with the link (copied for you), a QR code to join from a phone, and Share where the browser has it.
+- The start page lists rooms you were in lately, with who was there and the movie, so you can jump back in. Kept on your device only.
 - Both run Google's MediaPipe face landmarker in the browser on your own camera picture. Nothing is recorded or sent. The model loads only when you turn one of them on.
-- Tests: `node tests/e2e.mjs <site> <video> file`, `node tests/features.mjs <site> <video>`, `node tests/resume.mjs <site> <video>`, `node tests/pro.mjs <site>`, `node tests/face.mjs <site>` (needs the test code: `node tools/pro-codes.mjs new 1 --lifetime --note test --no-push`, then publish the list).
+- Tests: `node tests/e2e.mjs <site> <video> file`, `node tests/features.mjs <site> <video>`, `node tests/resume.mjs <site> <video>`, `node tests/pro.mjs <site>`, `node tests/face.mjs <site>`, `node tests/captain.mjs <site> <video>`, `node tests/extras.mjs <site> <video>` (needs the test code: `node tools/pro-codes.mjs new 1 --lifetime --note test --no-push`, then publish the list).

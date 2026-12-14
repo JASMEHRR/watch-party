@@ -138,8 +138,8 @@ try {
 
   await host.click('#crew-btn');
   // Captain mutes the friend
-  await host.waitForSelector('.tile:not(.self) .make-host:text("Mute")', { timeout: 10000 });
-  await host.click('.tile:not(.self) .make-host:text("Mute")');
+  await host.waitForSelector('.tile:not(.self) .make-host:text-is("Mute mic")', { timeout: 10000 });
+  await host.click('.tile:not(.self) .make-host:text-is("Mute mic")');
   const muted = await waitFor(() => friend.$eval('#mic-btn', (b) => b.classList.contains('off')), 10000);
   check('captain can mute someone', !!muted);
   await host.click('#crew-btn');

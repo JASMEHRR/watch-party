@@ -94,6 +94,8 @@ export class Party {
   readonly playback: SharedState<Playback | null>;
   readonly profiles: UserState<Profile | null>;
   readonly control: SharedState<Control>;
+  /** The layout the captain locked for everyone, or null when each person picks their own. */
+  readonly layoutLock: SharedState<string | null>;
   readonly captions: SharedState<CaptionsRef | null>;
   readonly captionText: RequestAction<{ id: string }, string>;
   readonly chat: MessageAction<ChatMessage>;
@@ -118,6 +120,7 @@ export class Party {
     this.playback = this.room.makeState<Playback | null>('playback', null);
     this.profiles = this.room.makeUserState<Profile | null>('profile', null, { maxBytes: 16384 });
     this.control = this.room.makeState<Control>('control', { everyone: true, users: [] });
+    this.layoutLock = this.room.makeState<string | null>('layout-lock', null);
     this.captions = this.room.makeState<CaptionsRef | null>('captions', null);
     this.captionText = this.room.makeAction<{ id: string }, string>('caption-text', { kind: 'request' });
     this.chat = this.room.makeAction<ChatMessage>('chat');

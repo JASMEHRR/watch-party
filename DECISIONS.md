@@ -54,3 +54,18 @@
 - Guard: camera and mic off (same as pressing the buttons), call and movie sound off, pop-out closed, the page blurred under a card, notes hidden. Show the screen brings it back; camera and mic stay off on purpose.
 - Sleep: the limit picks from 2, 3, 5, 10, 15 or 30 minutes; at the limit the same 60 second countdown as auto leave, with "I'm awake". Opening your eyes cancels it.
 - Tests cannot show a camera a face, so a device with localStorage opi-test = faces gets window.opiFaceReading to hand in readings. It only changes that one device, which can already leave or turn its own camera off, so it unlocks nothing.
+
+## Stage 6: captain layout lock, layout when the movie starts, mute for me, mute everyone
+- Layout lock: shared room state "layout-lock" written by the captain; it follows the captain's own layout. It applies only while Pro is on and the captain is in the room, so nobody stays stuck if the captain leaves. Same honest-client model as the rest.
+- "When the movie starts" is your own setting, not the captain's: once per movie, the first time it plays on your device. With the lock on, the captain's own switch moves everyone. Cameras only is not offered as a target.
+- Mute for me: only on your device, for this visit, and it also silences their screen share sound. They are not told.
+- Mute everyone reuses the captain's mute command for everyone with a mic on; each person can turn their mic back on. The captain's per-person button now says "Mute mic" so it reads differently from "Mute for me".
+- Pro: layout lock and the movie start switch. Free: mute for me, mute everyone.
+
+## Stage 7: shortcuts, push to talk, QR invite, recent rooms (all free)
+- Shortcuts are ignored while typing, while a sheet is open, while the privacy guard is up, and Space is left to a focused button. The settings link to the list hides on touch-only devices.
+- Push to talk: holding T turns the mic on for everyone (their tiles show it); letting go or leaving the window turns it off.
+- QR codes come from uqr 0.1.3 (MIT), made in the browser. Undo: npm uninstall uqr and restore the old copy-only invite.
+- Recent rooms live in localStorage opi-recent on this device only: the last 6 within 14 days, names of who was there and the movie. Forget per room. A room you were removed from is dropped.
+- The Pro sheet now lists the privacy guard and sleep timer, and the layout lock.
+- The voice meter test readout also reports the loudest level lately, so the next time the ducking test misses (2 of the last 4 runs) it shows whether the friend's voice reached the meter at all.

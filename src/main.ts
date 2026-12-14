@@ -6,6 +6,7 @@ import { startOrb } from './orb';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
 import { FaceWatcher, type WatchState } from './facewatch';
 import { GuardWatch, SleepWatch, type FaceReading } from './watchers';
+import { encode } from 'uqr';
 import { cameraConstraints, getLocalMedia, setTrackEnabled } from './call';
 import {
   CHUNK_SIZE,
@@ -111,6 +112,10 @@ const proRemoveBtn = $<HTMLButtonElement>('pro-remove-btn');
 const guardCheck = $<HTMLInputElement>('guard-check');
 const sleepSelect = $<HTMLSelectElement>('sleep-select');
 const faceHint = $('face-hint');
+const onPlaySelect = $<HTMLSelectElement>('onplay-select');
+const lockCheck = $<HTMLInputElement>('lock-check');
+const muteAllBtn = $<HTMLButtonElement>('mute-all-btn');
+const captainSettings = $('captain-settings');
 
 // ---------- Look: icons, calm motion, the lobby sphere ----------
 installIconStyles();
@@ -253,6 +258,10 @@ let shieldUp = false;
 let countdownKind: 'timer' | 'sleep' | null = null;
 // Browser tests can't show the camera a face, so on a device marked for tests they hand in readings.
 const fakeFaces = localStorage.getItem('opi-test') === 'faces';
+// People you muted for yourself, for this visit
+const mutedForMe = new Set<string>();
+// Push to talk: the mic is on only while T is held
+let pttActive = false;
 let handUp: number | null = null;
 const handSeen = new Map<string, number>(); // userId -> when we last announced their hand
 
@@ -282,6 +291,7 @@ function initLobby(): void {
     lobbyBtn.textContent = 'Join the crew';
   }
   lobby.hidden = false;
+  renderRecent();
   if (!nameInput.value) nameInput.focus();
 
   lobbyForm.addEventListener('submit', (e) => {
@@ -414,6 +424,7 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   markReady();
   scheduleAutoLeave();
   void syncFaceWatch();
+  rememberRoom(true);
   publishProfileNow();
   loadCaptions(party.captions.get());
   refreshClock();
@@ -490,6 +501,8 @@ function wireRoom(): void {
   party.control.onChange(() => {
     renderAll();
   });
+
+  party.layoutLock.onChange(() => onLayoutLock());
 
   party.removed.onChange((list) => {
     if (party.selfId && list.includes(party.selfId)) void kickedOut();
@@ -1188,6 +1201,9 @@ function bindMedia(target: MediaLike): void {
       if (party?.canControl()) publishPlayback();
     });
   }
+  target.addEventListener('playing', () => {
+    if (target === media) switchOnPlay();
+  });
   target.addEventListener('waiting', () => {
     if (target !== media) return;
     waiting = true;
@@ -1248,6 +1264,7 @@ function renderAll(): void {
 }
 
 function renderStatus(): void {
+  rememberRoom();
   const online = party.online();
   const hostId = party.host.get();
   const hostText = !hostId
@@ -1281,6 +1298,7 @@ function renderControls(): void {
   viewerControls.hidden = control;
   changeMovieBtn.hidden = !host || !m;
   everyoneRow.hidden = !host;
+  renderCaptainTools(host);
   $('pip-btn').textContent = pipWindow ? 'Bring back' : 'Pop out';
   popoutBtn.classList.toggle('on', !!pipWindow);
   popoutBtn.title = pipWindow ? 'Bring it back from the pop-out' : 'Pop out: keep the movie or the call in a small window on top';
@@ -1527,7 +1545,7 @@ function renderTiles(): void {
         const mute = document.createElement('button');
         mute.className = 'make-host';
         mute.type = 'button';
-        mute.textContent = 'Mute';
+        mute.textContent = 'Mute mic';
         mute.dataset.icon = 'micOff';
         mute.title = 'Turn their mic off. They can turn it back on.';
         mute.addEventListener('click', () => {
@@ -1557,6 +1575,7 @@ function renderTiles(): void {
       actions.append(remove);
       sub.append(actions);
     }
+    if (!self) addHushButton(userId, sub);
     const label = document.createElement('div');
     label.className = 'label';
     const nameEl = document.createElement('span');
@@ -1623,6 +1642,7 @@ function renderTiles(): void {
   renderFloat();
   renderPipCall();
   refreshCallAudio();
+  renderMuteAll();
 }
 
 // ---------- Screen sharing ----------
@@ -2266,6 +2286,8 @@ document.addEventListener('keydown', (e) => {
 });
 
 micBtn.addEventListener('click', () => {
+  pttActive = false;
+  micBtn.classList.remove('ptt');
   micOn = !micOn;
   setTrackEnabled(localStream, 'audio', micOn);
   renderControls();
@@ -2416,17 +2438,10 @@ changeMovieBtn.addEventListener('click', () => {
 $('claim-btn').addEventListener('click', () => {
   party.host.set(party.selfId).catch((e) => toast(errorText(e), 'error'));
 });
-$('invite-btn').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(location.href);
-    toast('Invite link copied. Send it to your friends.', 'ok');
-  } catch {
-    prompt('Copy this invite link:', location.href);
-  }
-});
 $('leave-btn').addEventListener('click', () => void leaveRoom());
 
 async function leaveRoom(): Promise<void> {
+  rememberRoom(true);
   stopShare();
   store?.saveNow();
   localStream?.getTracks().forEach((t) => t.stop());
@@ -2530,7 +2545,7 @@ resumeBtn.addEventListener('click', () => {
 });
 // ---------- Voices: who is talking, and lowering the movie for them ----------
 let audioCtx: AudioContext | null = null;
-const meters = new Map<string, { stream: MediaStream; analyser: AnalyserNode; source: MediaStreamAudioSourceNode; lastLoud: number }>();
+const meters = new Map<string, { stream: MediaStream; analyser: AnalyserNode; source: MediaStreamAudioSourceNode; lastLoud: number; peak: number }>();
 const meterBuf = new Float32Array(512);
 
 function ensureAudio(): void {
@@ -2552,7 +2567,7 @@ function meterFor(userId: string, stream: MediaStream | null): void {
     const analyser = audioCtx.createAnalyser();
     analyser.fftSize = 512;
     source.connect(analyser);
-    meters.set(userId, { stream, analyser, source, lastLoud: 0 });
+    meters.set(userId, { stream, analyser, source, lastLoud: 0, peak: 0 });
   } catch {
     // this stream cannot be measured; skip it
   }
@@ -2574,6 +2589,7 @@ function checkVoices(): void {
     let sum = 0;
     for (const s of meterBuf) sum += s * s;
     const rms = Math.sqrt(sum / meterBuf.length);
+    m.peak = Math.max(m.peak * 0.97, rms); // loudest lately, for the test readout
     const self = userId === party.selfId;
     const micLive = self ? micOn : (party.profiles.get(userId)?.mic ?? true);
     if (micLive && rms > 0.035) m.lastLoud = now;
@@ -2593,7 +2609,7 @@ window.setInterval(checkVoices, 100);
 // For tests and troubleshooting: which voices are being measured.
 (window as unknown as { opiVoices?: () => unknown }).opiVoices = () => ({
   ctx: audioCtx?.state ?? 'none',
-  meters: [...meters.entries()].map(([id, m]) => ({ id: id.slice(0, 6), tracks: m.stream.getAudioTracks().map((t) => [t.enabled, t.muted, t.readyState]) })),
+  meters: [...meters.entries()].map(([id, m]) => ({ id: id.slice(0, 6), tracks: m.stream.getAudioTracks().map((t) => [t.enabled, t.muted, t.readyState]), peak: Math.round(m.peak * 1000) / 1000 })),
   duck: duckLevel,
 });
 
@@ -2648,6 +2664,7 @@ $('watch-again-btn').addEventListener('click', () => {
 // ---------- Removed by the captain ----------
 async function kickedOut(): Promise<void> {
   if (kicked) return;
+  forgetRoom(party.roomId); // they can't come back with this link
   kicked = true;
   faceWatch?.stop();
   faceWatch = null;
@@ -2680,10 +2697,13 @@ function setLayout(layout: Layout, remember = true): void {
 const FREE_LAYOUTS: readonly Layout[] = ['big', 'meet'];
 const savedLayout = localStorage.getItem('wp-layout') as Layout | null;
 let wantedLayout: Layout = savedLayout && LAYOUTS.includes(savedLayout) ? savedLayout : 'big';
-/** The layout you picked, or Big screen while you picked a Pro layout and nobody in the room has Pro. */
+/** The captain's locked layout, else the layout you picked (Big screen while it's a Pro layout and nobody in the room has Pro). */
 function applyLayout(): void {
-  const layout = roomProOn || FREE_LAYOUTS.includes(wantedLayout) ? wantedLayout : 'big';
+  const lock = lockedLayout();
+  const layout = lock ?? (roomProOn || FREE_LAYOUTS.includes(wantedLayout) ? wantedLayout : 'big');
   if (app.dataset.layout !== layout) setLayout(layout, false);
+  layoutSelect.disabled = !!lock;
+  layoutSelect.title = lock ? 'The captain picked the layout for everyone' : 'Layout';
 }
 applyLayout();
 layoutSelect.addEventListener('change', () => {
@@ -2695,6 +2715,7 @@ layoutSelect.addEventListener('change', () => {
   }
   wantedLayout = layout;
   setLayout(layout);
+  syncLockToMe();
 });
 crewBtn.addEventListener('click', () => {
   const open = app.classList.toggle('crew-open');
@@ -3193,6 +3214,10 @@ function renderProUi(): void {
   const sleep = roomProOn ? localStorage.getItem('opi-sleep') || 'off' : 'off';
   if (sleepSelect.value !== sleep) sleepSelect.value = sleep;
   if (!sleepSelect.value) sleepSelect.value = 'off';
+  const onPlay = roomProOn ? localStorage.getItem('opi-onplay') || 'off' : 'off';
+  if (onPlaySelect.value !== onPlay) onPlaySelect.value = onPlay;
+  if (!onPlaySelect.value) onPlaySelect.value = 'off';
+  if (party?.selfId) onLayoutLock();
   void syncFaceWatch();
 }
 
@@ -3550,10 +3575,10 @@ function lowerShield(): void {
   void syncFaceWatch();
 }
 
-/** Call sound: everyone but you plays, except while the privacy guard has the screen hidden. */
+/** Call sound: everyone but you plays, except people you muted for yourself and while the privacy guard hides the screen. */
 function refreshCallAudio(): void {
-  for (const [id, t] of tiles) t.video.muted = id === party?.selfId || shieldUp;
-  for (const [id, s] of screenTiles) s.video.muted = id === party?.selfId || shieldUp;
+  for (const [id, t] of tiles) t.video.muted = id === party?.selfId || shieldUp || mutedForMe.has(id);
+  for (const [id, s] of screenTiles) s.video.muted = id === party?.selfId || shieldUp || mutedForMe.has(id);
 }
 
 $('shield-btn').addEventListener('click', lowerShield);
@@ -3579,6 +3604,434 @@ if (fakeFaces) {
   // Only on a device where localStorage opi-test is "faces". It acts on this device alone.
   (window as unknown as { opiFaceReading?: (r: FaceReading) => void }).opiFaceReading = onFaceReading;
 }
+
+// ---------- Captain layout lock, layout when the movie starts, mute for me, mute everyone ----------
+function validLayout(value: unknown): Layout | null {
+  return typeof value === 'string' && (LAYOUTS as readonly string[]).includes(value) ? (value as Layout) : null;
+}
+
+function layoutName(layout: Layout): string {
+  const opt = layoutSelect.querySelector<HTMLOptionElement>(`option[value="${layout}"]`);
+  return opt?.dataset.label ?? opt?.textContent ?? layout;
+}
+
+/** The captain's locked layout while it applies to you: Pro is on, you aren't the captain, and the captain is here. */
+function lockedLayout(): Layout | null {
+  if (!party?.selfId || !roomProOn || party.isHost()) return null;
+  const hostId = party.host.get();
+  if (!hostId || !party.online().has(hostId)) return null;
+  return validLayout(party.layoutLock.get());
+}
+
+/** While the captain has the layout locked, the lock follows the captain's own layout. */
+function syncLockToMe(): void {
+  if (!party?.selfId || !roomProOn || !party.isHost()) return;
+  const lock = validLayout(party.layoutLock.get());
+  const mine = validLayout(app.dataset.layout);
+  if (lock && mine && lock !== mine) party.layoutLock.set(mine).catch((e) => toast(errorText(e), 'error'));
+}
+
+let lockSeen: Layout | null = null;
+function onLayoutLock(): void {
+  const lock = validLayout(party.layoutLock.get());
+  lockCheck.checked = roomProOn && !!lock;
+  const applies = lockedLayout();
+  if (applies && applies !== lockSeen)
+    toast(lockSeen ? `The captain switched everyone to ${layoutName(applies)}.` : `The captain set everyone's layout to ${layoutName(applies)}.`);
+  else if (!applies && lockSeen) toast('You can pick your own layout again.');
+  lockSeen = applies;
+  applyLayout();
+}
+
+/** Your "When the movie starts" choice, once per movie, the first time it plays on this device. */
+let switchedFor: string | null = null;
+function switchOnPlay(): void {
+  const m = party?.selfId ? party.movie.get() : null;
+  if (!m || switchedFor === m.id) return;
+  switchedFor = m.id;
+  const target = validLayout(onPlaySelect.value);
+  if (!roomProOn || !target) return;
+  wantedLayout = target;
+  applyLayout();
+  syncLockToMe();
+}
+
+function renderCaptainTools(host: boolean): void {
+  captainSettings.hidden = !host;
+  renderMuteAll();
+  if (lockSeen !== lockedLayout()) onLayoutLock();
+  else applyLayout();
+}
+
+/** Mute everyone shows for the captain while anyone else has their mic on. */
+function renderMuteAll(): void {
+  const host = !!party?.selfId && party.isHost();
+  muteAllBtn.hidden = !host || ![...party.online()].some((id) => id !== party.selfId && party.profiles.get(id)?.mic);
+}
+
+/** "Mute for me": only you stop hearing them, and they aren't told. */
+function addHushButton(userId: string, sub: HTMLElement): void {
+  let actions = sub.querySelector<HTMLElement>('.tile-actions');
+  if (!actions) {
+    actions = document.createElement('div');
+    actions.className = 'tile-actions';
+    sub.append(actions);
+  }
+  const quiet = mutedForMe.has(userId);
+  const who = nameOf(userId);
+  const b = document.createElement('button');
+  b.className = `make-host hush${quiet ? ' on' : ''}`;
+  b.type = 'button';
+  b.textContent = quiet ? 'Unmute for me' : 'Mute for me';
+  b.dataset.icon = quiet ? 'speakerOff' : 'speaker';
+  b.title = quiet ? `Hear ${who} again` : `Stop hearing ${who}. Only for you, and they aren't told.`;
+  b.setAttribute('aria-pressed', String(quiet));
+  b.addEventListener('click', () => {
+    if (quiet) mutedForMe.delete(userId);
+    else mutedForMe.add(userId);
+    renderTiles();
+    toast(quiet ? `You can hear ${who} again.` : `You won't hear ${who}. Only for you.`);
+  });
+  actions.prepend(b);
+}
+
+lockCheck.addEventListener('change', () => {
+  if (!lockedSwitch(lockCheck, 'Locking the layout for everyone is part of Pro.')) return;
+  if (!party?.selfId || !party.isHost()) return;
+  const next = lockCheck.checked ? validLayout(app.dataset.layout) : null;
+  party.layoutLock
+    .set(next)
+    .then(() =>
+      toast(next ? `Everyone sees ${layoutName(next)} now and follows you when you change it.` : 'Everyone can pick their own layout again.', 'ok'),
+    )
+    .catch((e) => toast(errorText(e), 'error'));
+});
+onPlaySelect.addEventListener('change', () => {
+  if (!roomProOn && onPlaySelect.value !== 'off') {
+    onPlaySelect.value = 'off';
+    openProSheet('Switching the layout when the movie starts is part of Pro.');
+    return;
+  }
+  localStorage.setItem('opi-onplay', onPlaySelect.value);
+});
+muteAllBtn.addEventListener('click', () => {
+  if (!party?.selfId || !party.isHost()) return;
+  const peers = [...party.online()]
+    .filter((id) => id !== party.selfId && party.profiles.get(id)?.mic)
+    .flatMap((id) => party.peerIdsOf(id));
+  if (!peers.length) return toast('Nobody has their mic on.');
+  party.hostCmd
+    .send({ type: 'mute' }, { target: peers })
+    .then(() => toast("Muted everyone's mic. They can turn it back on.", 'ok'))
+    .catch((e) => toast(errorText(e), 'error'));
+});
+
+// ---------- Invite with a QR code ----------
+const inviteSheet = $<HTMLDialogElement>('invite-sheet');
+const inviteLink = $<HTMLInputElement>('invite-link');
+const inviteStatus = $('invite-status');
+
+/** The room link as a QR code: dark squares on white, which every phone camera reads. Only numbers go into the SVG. */
+function qrSvg(text: string): string {
+  const { data } = encode(text, { ecc: 'M', border: 2 });
+  const size = data.length;
+  let path = '';
+  data.forEach((row, y) =>
+    row.forEach((on, x) => {
+      if (on) path += `M${x} ${y}h1v1h-1z`;
+    }),
+  );
+  return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="QR code of the room link" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#02040a"/></svg>`;
+}
+
+async function copyInvite(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(inviteLink.value);
+    inviteStatus.textContent = 'Copied. Paste it in a chat with your friends.';
+  } catch {
+    inviteLink.focus();
+    inviteLink.select();
+    inviteStatus.textContent = 'Selected. Press Ctrl+C (Cmd+C on a Mac) to copy it.';
+  }
+}
+
+function openInvite(): void {
+  inviteLink.value = location.href;
+  $('invite-qr').innerHTML = qrSvg(location.href);
+  $('invite-share').hidden = typeof navigator.share !== 'function';
+  inviteStatus.textContent = '';
+  inviteSheet.showModal();
+  void copyInvite();
+}
+
+$('invite-btn').addEventListener('click', openInvite);
+$('invite-copy').addEventListener('click', () => void copyInvite());
+$('invite-share').addEventListener('click', () => {
+  navigator.share({ title: 'OnePieceIt', text: 'Join my watch party on OnePieceIt', url: inviteLink.value }).catch(() => undefined);
+});
+inviteLink.addEventListener('focus', () => inviteLink.select());
+
+// ---------- Recent rooms on the start page ----------
+interface RecentRoom {
+  id: string;
+  at: number;
+  movie?: string;
+  people?: string[];
+}
+const RECENT_KEY = 'opi-recent';
+const RECENT_KEEP = 6;
+const RECENT_DAYS = 14;
+
+function loadRecent(): RecentRoom[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    if (!Array.isArray(list)) return [];
+    const since = Date.now() - RECENT_DAYS * 86_400_000;
+    return list
+      .filter(
+        (r): r is RecentRoom =>
+          !!r && typeof r.id === 'string' && /^[a-z0-9]{8,40}$/.test(r.id) && typeof r.at === 'number' && r.at > since,
+      )
+      .slice(0, RECENT_KEEP);
+  } catch {
+    return [];
+  }
+}
+
+function saveRecent(list: RecentRoom[]): void {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_KEEP)));
+  } catch {
+    // Storage full or blocked: the list is only a shortcut, so the room works without it.
+  }
+}
+
+let recentAt = 0;
+/** Remembers this room for the start page: who was here and the movie. At most every 5 seconds unless forced. */
+function rememberRoom(force = false): void {
+  if (!party?.selfId || kicked) return;
+  if (!force && Date.now() - recentAt < 5000) return;
+  recentAt = Date.now();
+  const list = loadRecent();
+  const before = list.find((r) => r.id === party.roomId);
+  const here = [...party.online()]
+    .filter((id) => id !== party.selfId)
+    .map((id) => party.profiles.get(id)?.name ?? nameCache.get(id) ?? '')
+    .filter(Boolean);
+  const people = [...new Set([...here, ...(before?.people ?? [])])].slice(0, 4);
+  const movie = party.movie.get()?.name ?? before?.movie;
+  saveRecent([{ id: party.roomId, at: Date.now(), movie, people }, ...list.filter((r) => r.id !== party.roomId)]);
+}
+
+function forgetRoom(id: string): void {
+  saveRecent(loadRecent().filter((r) => r.id !== id));
+}
+
+function timeAgo(at: number): string {
+  const min = Math.round((Date.now() - at) / 60000);
+  if (min < 2) return 'just now';
+  if (min < 60) return `${min} minutes ago`;
+  const hours = Math.round(min / 60);
+  if (hours < 24) return hours === 1 ? 'an hour ago' : `${hours} hours ago`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
+function listNames(names: string[]): string {
+  if (names.length <= 1) return names.join('');
+  if (names.length <= 3) return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+}
+
+function renderRecent(): void {
+  const rooms = roomFromHash() ? [] : loadRecent().slice(0, 4);
+  $('recent').hidden = rooms.length === 0;
+  $('recent-list').replaceChildren(
+    ...rooms.map((r) => {
+      const people = Array.isArray(r.people) ? r.people.filter((p): p is string => typeof p === 'string') : [];
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.className = 'recent-room';
+      a.href = `#room=${r.id}`;
+      const title = document.createElement('span');
+      title.className = 'recent-title';
+      title.textContent = people.length ? `With ${listNames(people)}` : 'Your room';
+      const sub = document.createElement('span');
+      sub.className = 'recent-sub';
+      sub.textContent = [typeof r.movie === 'string' ? r.movie : '', timeAgo(r.at)].filter(Boolean).join(' · ');
+      a.append(title, sub);
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        location.hash = `room=${r.id}`;
+        location.reload();
+      });
+      const forget = document.createElement('button');
+      forget.type = 'button';
+      forget.className = 'recent-forget';
+      forget.dataset.icon = 'x';
+      forget.title = 'Forget this room';
+      forget.setAttribute('aria-label', `Forget: ${title.textContent}`);
+      forget.addEventListener('click', () => {
+        forgetRoom(r.id);
+        renderRecent();
+      });
+      li.append(a, forget);
+      return li;
+    }),
+  );
+}
+window.addEventListener('pagehide', () => rememberRoom(true));
+
+// ---------- Keyboard shortcuts and push to talk ----------
+const KEYS: ReadonlyArray<readonly [string, string]> = [
+  ['K or Space', 'Play or pause'],
+  ['← and →', 'Back or ahead 10 seconds'],
+  ['M', 'Mic on or off'],
+  ['Hold T', 'Talk while your mic is off'],
+  ['V', 'Camera on or off'],
+  ['H', 'Raise or lower your hand'],
+  ['1 to 8', 'Send a reaction'],
+  ['F', 'Full screen'],
+  ['P', 'Pop out'],
+  ['L', 'Next layout'],
+  ['Enter', 'Chat over the movie'],
+  ['?', 'This list'],
+];
+$('keys-list').replaceChildren(
+  ...KEYS.flatMap(([keys, what]) => {
+    const dt = document.createElement('dt');
+    dt.textContent = keys;
+    const dd = document.createElement('dd');
+    dd.textContent = what;
+    return [dt, dd];
+  }),
+);
+
+function openKeys(): void {
+  $<HTMLDetailsElement>('settings').open = false;
+  $<HTMLDialogElement>('keys-sheet').showModal();
+}
+$('keys-btn').addEventListener('click', openKeys);
+
+function canSteer(): boolean {
+  if (!party?.selfId || !party.movie.get()) return false;
+  if (party.canControl()) return true;
+  toast('The captain controls play and pause right now.');
+  return false;
+}
+
+function togglePlay(): void {
+  if (!canSteer()) return;
+  if (media.paused) media.play().catch(() => undefined);
+  else media.pause();
+}
+
+function seekBy(seconds: number): void {
+  if (!canSteer()) return;
+  const end = Number.isFinite(media.duration) ? Math.max(0, media.duration - 0.5) : Infinity;
+  media.currentTime = Math.min(end, Math.max(0, media.currentTime + seconds));
+}
+
+function nextLayout(): void {
+  if (layoutSelect.disabled) {
+    toast('The captain picked the layout for everyone.');
+    return;
+  }
+  const allowed = LAYOUTS.filter((l) => roomProOn || FREE_LAYOUTS.includes(l));
+  const next = allowed[(allowed.indexOf(app.dataset.layout as Layout) + 1) % allowed.length] ?? 'big';
+  layoutSelect.value = next;
+  layoutSelect.dispatchEvent(new Event('change'));
+  toast(`Layout: ${layoutName(next)}`);
+}
+
+/** Hold T: the mic is on only while the key is down. */
+function startTalk(): void {
+  if (pttActive || micOn || !localStream?.getAudioTracks().length) return;
+  pttActive = true;
+  micOn = true;
+  setTrackEnabled(localStream, 'audio', true);
+  renderControls();
+  renderTiles();
+  publishProfileNow();
+  micBtn.classList.add('ptt');
+}
+
+function stopTalk(): void {
+  if (!pttActive) return;
+  pttActive = false;
+  micBtn.classList.remove('ptt');
+  micOn = false;
+  setTrackEnabled(localStream, 'audio', false);
+  renderControls();
+  renderTiles();
+  publishProfileNow();
+}
+
+document.addEventListener('keydown', (e) => {
+  if (app.hidden || kicked || shieldUp || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.querySelector('dialog[open]')) return;
+  const target = e.target as HTMLElement | null;
+  if (target?.closest?.('input, textarea, select, video, [contenteditable]:not([contenteditable="false"]), [role="separator"]')) return;
+  const onControl = !!target?.closest?.('button, summary, a');
+  let used = true;
+  switch (e.key) {
+    case ' ':
+      if (onControl) used = false; // Space presses the focused button
+      else togglePlay();
+      break;
+    case 'k':
+    case 'K':
+      togglePlay();
+      break;
+    case 'ArrowLeft':
+      seekBy(-10);
+      break;
+    case 'ArrowRight':
+      seekBy(10);
+      break;
+    case 'm':
+    case 'M':
+      if (!micBtn.disabled) micBtn.click();
+      break;
+    case 'v':
+    case 'V':
+      if (!camBtn.disabled) camBtn.click();
+      break;
+    case 'h':
+    case 'H':
+      handBtn.click();
+      break;
+    case 'f':
+    case 'F':
+      toggleFullscreen();
+      break;
+    case 'p':
+    case 'P':
+      popoutBtn.click();
+      break;
+    case 'l':
+    case 'L':
+      nextLayout();
+      break;
+    case 't':
+    case 'T':
+      if (!e.repeat) startTalk();
+      break;
+    case '?':
+      openKeys();
+      break;
+    default: {
+      const emoji = /^[1-8]$/.test(e.key) ? REACTIONS[Number(e.key) - 1] : undefined;
+      if (emoji) sendReaction(emoji);
+      else used = false;
+    }
+  }
+  if (used) e.preventDefault();
+});
+document.addEventListener('keyup', (e) => {
+  if (e.key === 't' || e.key === 'T') stopTalk();
+});
+window.addEventListener('blur', stopTalk);
 
 hookFilePicker(fileInput2);
 
