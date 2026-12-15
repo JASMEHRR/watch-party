@@ -5551,3 +5551,70 @@ body.calm .rec-badge::before {
     min-height: 34px;
   }
 }
+
+/* ---------- Little nods: the hidden straw hat and the treasure ---------- */
+.hat-host:not(.tile):not(.stage) {
+  position: relative;
+}
+.hat-drop {
+  position: absolute;
+  top: 2%;
+  left: 50%;
+  z-index: 7;
+  width: min(60%, 170px);
+  height: auto;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45));
+  transform: translateX(-50%);
+  animation:
+    hat-fall 0.9s cubic-bezier(0.3, 1.35, 0.5, 1) both,
+    hat-off 0.6s ease 6.2s forwards;
+}
+@keyframes hat-fall {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -140%) rotate(-24deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) rotate(-6deg);
+  }
+}
+@keyframes hat-off {
+  to {
+    opacity: 0;
+  }
+}
+body.calm .hat-drop {
+  animation: hat-off 0.6s ease 6.2s forwards;
+  transform: translateX(-50%) rotate(-6deg);
+}
+.coin-rain {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow: hidden;
+  pointer-events: none;
+}
+.coin-rain i {
+  position: absolute;
+  top: -40px;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #b7791f;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3b0, #f6cf5a 45%, #d69e2e);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+  animation: coin-fall linear both;
+}
+@keyframes coin-fall {
+  to {
+    transform: translateY(calc(100vh + 80px)) rotate(540deg) scaleX(0.6);
+  }
+}
+/* On the stage it lands below the top bar, over the middle */
+.stage > .hat-drop {
+  top: 16%;
+  z-index: 30;
+  width: min(32%, 220px);
+}

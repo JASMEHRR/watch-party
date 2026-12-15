@@ -595,6 +595,7 @@ function wireRoom(): void {
   party.playback.onChange((pb) => {
     // The room started playing: move to the movie even if this browser blocks it from playing by itself.
     if (pb?.playing) switchOnPlay();
+    castOffLine(pb);
     applyLayout(); // a shared screen gives the middle back to a playing movie, and takes it again after
     if (pb && pb.by !== offsetFor) refreshClock();
     else syncViewer();
@@ -678,7 +679,8 @@ function wireRoom(): void {
   });
 
   party.react.onMessage((msg, { userId }) => {
-    if (typeof msg?.emoji === 'string' && REACTIONS.includes(msg.emoji)) showReaction(userId, msg.emoji);
+    if (msg?.emoji === HAT) dropHat(userId);
+    else if (typeof msg?.emoji === 'string' && REACTIONS.includes(msg.emoji)) showReaction(userId, msg.emoji);
   });
 
   party.chat.onMessage((msg, { userId }) => {
@@ -3086,6 +3088,7 @@ function onMovieEnded(): void {
   const m = party?.movie.get();
   if (!m || endHandledFor === m.id) return;
   endHandledFor = m.id;
+  systemMessage(lineFor(m.id, LAND_HO));
   if (autoLeaveSelect.value === 'end') startLeaveCountdown('The movie ended.');
   // Kept movies stay: the person asked for that on the Downloads page.
   if (autoDeleteCheck.checked && !keepMovies() && canDeleteCopy(m)) void deleteMyCopy(true);
@@ -3122,6 +3125,97 @@ $('watch-again-btn').addEventListener('click', () => {
   deletedFor = null;
   queueMovie(party.movie.get());
 });
+
+// ---------- Little nods: original pirate touches ----------
+// All original: no characters, logos, art or lines from the show. The hat is this site's own drawing.
+const HAT = 'hat';
+const CAST_OFF = [
+  'Anchors up. The movie is under way.',
+  'Full sail ahead. Enjoy the voyage.',
+  "All hands on deck, it's showtime.",
+  'The crew is aboard. Casting off.',
+  'Steady as she goes.',
+];
+const LAND_HO = ["Land ho! That's the end of this voyage.", 'And that is the voyage. Same ship next time?', 'Docked. What did the crew think?'];
+
+/** The same line on every screen for the same movie. */
+function lineFor(seed: string, lines: string[]): string {
+  let h = 0;
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return lines[Math.abs(h) % lines.length];
+}
+
+let castOffFor: string | null = null;
+/** A captain line in the chat when a movie starts from the top. */
+function castOffLine(pb: Playback | null): void {
+  const m = party.movie.get();
+  if (!pb?.playing || !m || castOffFor === m.id) return;
+  castOffFor = m.id;
+  if (pb.pos < 3) systemMessage(lineFor(m.id, CAST_OFF));
+}
+
+/** The hidden straw hat: it drops onto that person's camera (or the stage, or the lobby card). */
+function dropHat(userId: string | null): void {
+  const art = document.querySelector('svg.straw-hat');
+  if (!art) return;
+  const inRoom = !!party?.selfId && !app.hidden;
+  // their camera tile when it is on screen (the crew panel may be closed), else the stage
+  const tile = inRoom && userId ? tiles.get(userId)?.el : undefined;
+  const tileShown = !!tile && tile.getBoundingClientRect().width > 60 && getComputedStyle(tile).visibility !== 'hidden';
+  const target = tileShown ? tile : inRoom ? stage : document.querySelector<HTMLElement>('.lobby-card');
+  if (!target) return;
+  target.querySelector('.hat-drop')?.remove();
+  const hat = art.cloneNode(true) as SVGElement;
+  hat.setAttribute('class', 'hat-drop');
+  hat.setAttribute('aria-hidden', 'true');
+  target.classList.add('hat-host');
+  target.append(hat);
+  window.setTimeout(() => hat.remove(), 7000);
+  if (!inRoom) toast('You found the straw hat. It suits you.', 'ok');
+  else if (userId === party.selfId) toast('You found the straw hat. The crew can see it on you.', 'ok');
+  else if (userId) toast(`${nameOf(userId)} found the straw hat.`, 'info');
+}
+
+// Tap the logo five times quickly
+let logoTaps: number[] = [];
+document.addEventListener('click', (e) => {
+  if (!(e.target as HTMLElement).closest('.brand')) return;
+  const now = Date.now();
+  logoTaps = [...logoTaps.filter((t) => now - t < 2500), now];
+  if (logoTaps.length < 5) return;
+  logoTaps = [];
+  const inRoom = !!party?.selfId && !app.hidden;
+  dropHat(inRoom ? party.selfId : null);
+  if (inRoom) party.react.send({ emoji: HAT }).catch(() => undefined);
+});
+
+/** Type "treasure" anywhere outside a text box: gold coins rain down. */
+let typed = '';
+document.addEventListener('keydown', (e) => {
+  const t = e.target as HTMLElement;
+  if (t.closest('input, textarea, select, [contenteditable]') || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+  typed = (typed + e.key.toLowerCase()).slice(-8);
+  if (typed !== 'treasure') return;
+  typed = '';
+  findTreasure();
+});
+
+function findTreasure(): void {
+  const layer = document.createElement('div');
+  layer.className = 'coin-rain';
+  layer.setAttribute('aria-hidden', 'true');
+  const calm = document.body.classList.contains('calm');
+  for (let i = 0; i < (calm ? 0 : 28); i++) {
+    const coin = document.createElement('i');
+    coin.style.left = `${Math.random() * 100}%`;
+    coin.style.animationDelay = `${Math.random() * 0.9}s`;
+    coin.style.animationDuration = `${1.6 + Math.random() * 1.2}s`;
+    layer.append(coin);
+  }
+  document.body.append(layer);
+  window.setTimeout(() => layer.remove(), 4000);
+  toast('You found the treasure. Turns out it was the crew all along.', 'ok');
+}
 
 // ---------- Recording the room ----------
 // Records this tab (the movie, the cameras and everyone's voices) plus this person's mic, into a file on this
