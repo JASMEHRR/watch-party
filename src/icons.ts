@@ -1,6 +1,9 @@
 // Icons: lucide (the set Ascend uses), turned into inline SVG strings for buttons.
 import {
   Bookmark,
+  CalendarPlus,
+  Mail,
+  MessageCircle,
   Compass,
   ShipWheel,
   Sun,
@@ -106,6 +109,9 @@ export const ICONS = {
   lock: n(Lock),
   maximize: n(Maximize),
   message: n(MessageSquare),
+  calendar: n(CalendarPlus),
+  mail: n(Mail),
+  chat: n(MessageCircle),
   mic: n(Mic),
   micOff: n(MicOff),
   screen: n(MonitorUp),

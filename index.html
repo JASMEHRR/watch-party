@@ -36,6 +36,7 @@
         </section>
 
         <section class="lobby-card glass">
+          <div class="lobby-main">
           <form id="lobby-form" class="lobby-form">
             <label class="field">
               <span class="field-label">Your name</span>
@@ -53,6 +54,10 @@
             <button class="btn primary big" id="lobby-btn" type="submit">Set sail: create a room</button>
           </form>
           <button class="btn ghost lobby-downloads" id="lobby-downloads-btn" type="button" data-icon="download">Downloads on this device</button>
+          <button class="btn primary big" id="retry-btn" type="button" hidden>Try again</button>
+          <a class="btn ghost big" id="new-room-link" href="./" hidden>Start a new room</a>
+          </div>
+          <div class="lobby-side">
           <div class="lobby-account" id="lobby-account" hidden>
             <button class="btn google-btn" id="lobby-signin-btn" type="button"><span class="g-mark" aria-hidden="true">G</span>Sign in with Google</button>
             <div class="account-card" id="lobby-account-card" hidden>
@@ -61,8 +66,6 @@
               <button class="btn ghost mini" id="lobby-signout-btn" type="button">Sign out</button>
             </div>
           </div>
-          <button class="btn primary big" id="retry-btn" type="button" hidden>Try again</button>
-          <a class="btn ghost big" id="new-room-link" href="./" hidden>Start a new room</a>
           <div class="recent" id="recent" hidden>
             <p class="eyebrow">Jump back in</p>
             <ul class="recent-list" id="recent-list"></ul>
@@ -83,6 +86,7 @@
             </p>
             <p>And yes, we get the pun. It tips its straw hat to a certain pirate crew. The real treasure is the movie night.</p>
           </details>
+          </div>
         </section>
       </div>
     </main>
@@ -165,7 +169,7 @@
               <label class="switch-line"><span>Resize freely</span><input type="checkbox" role="switch" id="resize-check" /></label>
               <p class="hint">Drag the edge of the side panel and the corner of the camera box to any size.</p>
               <label class="field-row"><span>Theme</span>
-                <select id="theme-select" aria-label="Theme">
+                <select class="btn select" id="theme-select" aria-label="Theme">
                   <option value="voyage">Grand voyage</option>
                   <option value="map">Treasure map</option>
                   <option value="night">Night at sea</option>
@@ -292,14 +296,6 @@
         <section class="panel people-panel">
           <div class="panel-head">
             <h3 class="eyebrow">Crew</h3>
-            <button class="btn ghost mini" id="mute-all-btn" type="button" data-icon="micOff" hidden>Mute everyone</button>
-          </div>
-          <label class="switch-line control-row" id="everyone-row" hidden>
-            <span>Everyone can play, pause and seek</span><input type="checkbox" role="switch" id="everyone-check" />
-          </label>
-          <div class="host-banner" id="host-banner" hidden>
-            <span>The captain left.</span>
-            <button class="btn primary" id="claim-btn" type="button" data-icon="crown">Become captain</button>
           </div>
           <div class="screens" id="screens"></div>
           <div class="tiles" id="tiles"></div>
@@ -344,6 +340,17 @@
           <h2>People</h2>
           <button class="btn icon ghost" id="people-close" type="button" data-icon="x" aria-label="Close People"></button>
         </header>
+        <div class="people-tools">
+          <button class="btn primary mini" id="people-invite-btn" type="button" data-icon="link">Invite</button>
+          <button class="btn ghost mini" id="mute-all-btn" type="button" data-icon="micOff" hidden>Mute everyone</button>
+          <label class="switch-line control-row" id="everyone-row" hidden>
+            <span>Everyone can play, pause and seek</span><input type="checkbox" role="switch" id="everyone-check" />
+          </label>
+          <div class="host-banner" id="host-banner" hidden>
+            <span>The captain left.</span>
+            <button class="btn primary" id="claim-btn" type="button" data-icon="crown">Become captain</button>
+          </div>
+        </div>
         <ul class="people-list" id="people-list"></ul>
       </section>
       <nav class="dock glass" id="dock" aria-label="Call controls">
@@ -451,6 +458,22 @@
           <p class="invite-status" id="invite-status" role="status"></p>
           <button class="btn primary big" id="invite-copy" type="button" data-icon="copy">Copy link</button>
           <button class="btn big" id="invite-share" type="button" data-icon="link" hidden>Share</button>
+          <div class="invite-send">
+            <a class="btn" id="invite-whatsapp" target="_blank" rel="noopener" data-icon="chat">WhatsApp</a>
+            <a class="btn" id="invite-email" data-icon="mail">Email</a>
+          </div>
+          <details class="invite-plan">
+            <summary data-icon="calendar">Schedule it on a calendar</summary>
+            <label class="field">
+              <span class="field-label">When</span>
+              <input type="datetime-local" id="invite-when" />
+            </label>
+            <div class="invite-send">
+              <a class="btn" id="invite-gcal" target="_blank" rel="noopener" data-icon="calendar">Google Calendar</a>
+              <button class="btn" id="invite-ics" type="button" data-icon="download">Outlook or Apple</button>
+            </div>
+            <p class="fine">Everyone you send it to gets the room link in the event.</p>
+          </details>
           <p class="fine">Scan the code with a phone camera to join from the phone.</p>
         </div>
       </div>

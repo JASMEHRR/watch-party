@@ -5618,3 +5618,247 @@ body.calm .hat-drop {
   z-index: 30;
   width: min(32%, 220px);
 }
+
+/* ---------- Fit the window: cameras fill the room, no page scroll, hidden bars give their space back ---------- */
+@media (min-width: 901px) {
+  body:has(#app:not([hidden])) {
+    overflow: hidden;
+  }
+  .app {
+    overflow: clip;
+  }
+  /* Cameras only: tiles share the space instead of growing 16:9 past the bottom of the window */
+  .app[data-layout='meet'] .tiles {
+    min-height: 0;
+    grid-auto-rows: minmax(180px, 1fr);
+    align-content: stretch;
+  }
+  .app[data-layout='meet'] .tile {
+    aspect-ratio: auto;
+    min-height: 0;
+  }
+  /* While a screen is shared, cameras go back to a short row under it */
+  .app[data-layout='meet'] .screens:not([hidden]) ~ .tiles {
+    grid-auto-rows: auto;
+    align-content: start;
+  }
+  .app[data-layout='meet'] .screens:not([hidden]) ~ .tiles .tile {
+    aspect-ratio: 16 / 9;
+  }
+  /* A hidden bar stops holding its row, so the cameras or the movie grow into it */
+  body.dock-rest .app[data-layout]:not([data-layout='big']) {
+    grid-template-rows: auto minmax(0, 1fr) 0;
+  }
+  body.top-rest .app[data-layout='meet'] {
+    grid-template-rows: 0 minmax(0, 1fr) auto;
+  }
+  body.top-rest.dock-rest .app[data-layout='meet'] {
+    grid-template-rows: 0 minmax(0, 1fr) 0;
+  }
+  body.top-rest .app[data-layout='meet'] .topbar {
+    align-self: start;
+  }
+  body.dock-rest .app[data-layout]:not([data-layout='big']) .dock {
+    align-self: end;
+  }
+}
+/* Cameras only: columns follow how many people there are, so each picture stays close to a screen shape */
+@media (min-width: 901px) {
+  .app[data-layout='meet'] .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app[data-layout='meet'] .tiles:has(> :nth-child(2)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .app[data-layout='meet'] .tiles:has(> :nth-child(5)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .app[data-layout='meet'] .tiles:has(> :nth-child(10)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .app[data-layout='meet'] .tiles:has(> :nth-child(17)) {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+  .app[data-layout='meet'] .screens:not([hidden]) ~ .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  }
+}
+
+/* ---------- Drop-down lists match the frosted glass instead of the system's black and blue ---------- */
+select.btn option {
+  background: #14254a;
+  color: #fff;
+}
+@supports (appearance: base-select) {
+  select.btn,
+  select.btn::picker(select) {
+    appearance: base-select;
+  }
+  select.btn::picker-icon {
+    display: none;
+  }
+  select.btn::picker(select) {
+    margin-top: 6px;
+    padding: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 16px;
+    color: #fff;
+    background:
+      linear-gradient(170deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 50%),
+      rgba(16, 26, 48, 0.9);
+    -webkit-backdrop-filter: blur(24px) saturate(1.5);
+    backdrop-filter: blur(24px) saturate(1.5);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      0 18px 40px -12px rgba(0, 0, 0, 0.6);
+  }
+  select.btn option {
+    min-height: 38px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    background: transparent;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  select.btn option::checkmark {
+    display: none;
+  }
+  select.btn option:hover,
+  select.btn option:focus-visible {
+    background: rgba(255, 255, 255, 0.14);
+    outline: none;
+  }
+  select.btn option:checked {
+    background: rgba(255, 255, 255, 0.24);
+    font-weight: 700;
+  }
+}
+
+/* ---------- Start page: the card holds two columns on wide screens so it all fits in one window ---------- */
+.lobby-main,
+.lobby-side {
+  display: contents;
+}
+@media (min-width: 1100px) {
+  .lobby {
+    padding: 24px 24px 32px;
+  }
+  .lobby-grid {
+    width: min(1440px, 100%);
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: 48px;
+  }
+  .lobby-card {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 32px;
+    align-items: start;
+  }
+  .lobby-main,
+  .lobby-side {
+    display: grid;
+    gap: 16px;
+    align-content: start;
+  }
+  .lobby-side .recent-list {
+    max-height: 236px;
+    overflow: auto;
+  }
+}
+
+/* ---------- People panel: invite and the captain's controls live here, not over the cameras ---------- */
+.people-tools {
+  display: grid;
+  gap: 10px;
+  padding: 4px 14px 8px;
+}
+.people-tools > .btn {
+  justify-self: start;
+}
+.people-tools .control-row,
+.people-tools .host-banner {
+  margin: 0;
+}
+.people-tools .control-row {
+  justify-content: space-between;
+}
+
+/* ---------- Invite: send it straight to a chat, an email or a calendar ---------- */
+.invite-send {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.invite-send .btn {
+  justify-content: center;
+  text-decoration: none;
+}
+.invite-plan {
+  display: grid;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+}
+.invite-plan[open] {
+  padding-bottom: 14px;
+}
+.invite-plan summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  list-style: none;
+}
+.invite-plan summary::-webkit-details-marker {
+  display: none;
+}
+.invite-plan[open] summary {
+  margin-bottom: 4px;
+}
+.invite-plan input[type='datetime-local'] {
+  color-scheme: dark;
+}
+
+/* Big screen: the call bar sits 62px up (the movie's play bar runs under it); the round buttons line up with it */
+@media (min-width: 761px) {
+  body:has(#app[data-layout='big']:not([hidden])) .chat-fab {
+    bottom: 65px;
+  }
+}
+@media (min-width: 761px) {
+  body:has(#app[data-layout='big']:not([hidden])) .people-sheet {
+    bottom: 136px;
+    max-height: min(560px, calc(100vh - 220px));
+  }
+}
+.invite-body {
+  grid-template-columns: 200px minmax(0, 1fr);
+}
+.invite-send .btn,
+.invite-plan input {
+  min-width: 0;
+  width: 100%;
+}
+.invite-plan .field {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .invite-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.invite-plan input[type='datetime-local'] {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 14px;
+}
+.invite-plan .invite-send {
+  margin-top: 2px;
+}

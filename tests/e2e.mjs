@@ -236,9 +236,9 @@ try {
 
   // Everyone can control by default; host can turn that off and give control to one person
   check('everyone can control by default', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('everyone can control')), 10000)));
+  await openPeople(host);
   await host.uncheck('#everyone-check');
   check('host can limit control', !!(await waitFor(() => friend.$eval('#player', (v) => !v.controls), 10000)));
-  await openPeople(host);
   await host.click('#people-list .person:not(.self) .make-host:text("Give control")');
   check('friend gets control', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('you can control')), 10000)));
   await friend.$eval('#player', (v) => v.play());
@@ -251,6 +251,7 @@ try {
   check('friend seeks, host follows', Math.abs(fpos - hpos) < 1.5 && fpos < 40, `friend ${fpos.toFixed(2)} host ${hpos.toFixed(2)}`);
   await friend.$eval('#player', (v) => v.pause());
   check('friend presses pause, host pauses', !!(await waitFor(() => host.$eval('#player', (v) => v.paused), 8000)));
+  await openPeople(host);
   await host.check('#everyone-check');
   check('host can let everyone control', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('everyone can control')), 10000)));
 
@@ -268,6 +269,7 @@ try {
   const thirdReady = await waitFor(() => third.$eval('#movie-sub', (e) => e.textContent.includes('Saved on this device')), 60000);
   check('third gets the movie from the friend after host leaves', !!thirdReady, await third.$eval('#movie-sub', (e) => e.textContent));
   check('host-left banner shows', !!(await waitFor(() => third.$eval('#host-banner', (e) => !e.hidden), 15000)));
+  await openPeople(third);
   await third.click('#claim-btn');
   check('someone else can become host', !!(await waitFor(() => third.$eval('#status', (e) => e.textContent.includes('you are the captain')), 10000)));
 

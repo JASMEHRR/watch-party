@@ -381,6 +381,8 @@ function initLobby(): void {
       roomId = (wanted && namedRoomId(wanted)) || newRoomId();
       history.replaceState(null, '', `#room=${roomId}`);
       sessionStorage.setItem(`wp-created-${roomId}`, '1');
+      // Remembered past this tab, so whoever made the room is captain again when they come back to it
+      localStorage.setItem(`wp-made-${roomId}`, '1');
     }
     lobbyBtn.disabled = true;
     lobbyBtn.textContent = 'Joining…';
@@ -494,9 +496,17 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   }
 
   const createdKey = `wp-created-${roomId}`;
-  if (sessionStorage.getItem(createdKey) && !party.host.get()) {
+  const madeIt = !!sessionStorage.getItem(createdKey) || !!localStorage.getItem(`wp-made-${roomId}`);
+  // Whoever started the room is its captain, unless they handed it to someone who is still here
+  if (madeIt && !party.hostOnline()) {
     await party.host.set(party.selfId);
   }
+  // The first one aboard an empty room with no captain takes the wheel
+  const joinedParty = party;
+  window.setTimeout(() => {
+    if (party !== joinedParty || joinedParty.hostOnline() || joinedParty.online().size > 1) return;
+    joinedParty.host.set(joinedParty.selfId).catch(() => undefined);
+  }, 5000);
   sessionStorage.removeItem(createdKey);
 
   markReady();
@@ -5269,11 +5279,84 @@ function openInvite(): void {
   $('invite-qr').innerHTML = qrSvg(location.href);
   $('invite-share').hidden = typeof navigator.share !== 'function';
   inviteStatus.textContent = '';
+  if (!inviteWhen.value) inviteWhen.value = nextHourLocal();
+  refreshInviteLinks();
   inviteSheet.showModal();
   void copyInvite();
 }
 
+// ---------- Send the invite: chat apps, email and a calendar event ----------
+const INVITE_TEXT = 'Join my watch party on OnePieceIt';
+const inviteWhen = $<HTMLInputElement>('invite-when');
+
+/** The next whole hour, as a datetime-local value in this device's time. */
+function nextHourLocal(): string {
+  const d = new Date(Date.now() + 3_600_000);
+  d.setMinutes(0, 0, 0);
+  const p = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:00`;
+}
+
+/** Start and end of the planned watch party in calendar form (UTC, 20261215T153000Z). Two hours long. */
+function plannedTimes(): [string, string] {
+  const start = new Date(inviteWhen.value || nextHourLocal());
+  const safe = Number.isNaN(start.getTime()) ? new Date(nextHourLocal()) : start;
+  const stamp = (d: Date): string => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  return [stamp(safe), stamp(new Date(safe.getTime() + 2 * 3_600_000))];
+}
+
+function inviteTitle(): string {
+  const room = roomTitle(roomFromHash() ?? '');
+  return room ? `Watch party: ${room}` : 'Watch party on OnePieceIt';
+}
+
+function refreshInviteLinks(): void {
+  const link = inviteLink.value;
+  $<HTMLAnchorElement>('invite-whatsapp').href = `https://wa.me/?text=${encodeURIComponent(`${INVITE_TEXT}: ${link}`)}`;
+  $<HTMLAnchorElement>('invite-email').href =
+    `mailto:?subject=${encodeURIComponent(inviteTitle())}&body=${encodeURIComponent(`${INVITE_TEXT}.\n\n${link}`)}`;
+  const [start, end] = plannedTimes();
+  const gcal = new URL('https://calendar.google.com/calendar/render');
+  gcal.searchParams.set('action', 'TEMPLATE');
+  gcal.searchParams.set('text', inviteTitle());
+  gcal.searchParams.set('dates', `${start}/${end}`);
+  gcal.searchParams.set('details', `${INVITE_TEXT}: ${link}`);
+  gcal.searchParams.set('location', link);
+  $<HTMLAnchorElement>('invite-gcal').href = gcal.href;
+}
+
+/** A calendar file Outlook, Apple Calendar and most others open. Text is escaped as the format asks. */
+function downloadIcs(): void {
+  const [start, end] = plannedTimes();
+  const esc = (t: string): string => t.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
+  const link = inviteLink.value;
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//OnePieceIt//Watch party//EN',
+    'BEGIN:VEVENT',
+    `UID:${Date.now()}-${Math.random().toString(36).slice(2)}@onepieceit`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`,
+    `DTSTART:${start}`,
+    `DTEND:${end}`,
+    `SUMMARY:${esc(inviteTitle())}`,
+    `DESCRIPTION:${esc(`${INVITE_TEXT}: ${link}`)}`,
+    `URL:${link}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+  a.download = 'watch-party.ics';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
+inviteWhen.addEventListener('input', refreshInviteLinks);
+$('invite-ics').addEventListener('click', downloadIcs);
+
 $('invite-btn').addEventListener('click', openInvite);
+$('people-invite-btn').addEventListener('click', openInvite);
 $('invite-copy').addEventListener('click', () => void copyInvite());
 $('invite-share').addEventListener('click', () => {
   navigator.share({ title: 'OnePieceIt', text: 'Join my watch party on OnePieceIt', url: inviteLink.value }).catch(() => undefined);
@@ -6266,7 +6349,12 @@ function cinemaPlaying(): boolean {
 
 function canRest(edge: Edge): boolean {
   if (!autohideCheck.checked || app.hidden) return false;
-  if (document.querySelector('dialog[open], details[open], #moviebar.open')) return false;
+  // Only a menu or sheet that is actually on screen holds the bars: an expanded section on the hidden
+  // start page, or inside a closed sheet, must not keep them up for the whole call.
+  const openMenu = [...document.querySelectorAll<HTMLElement>('dialog[open], details[open], #moviebar.open')].some(
+    (el) => el.getClientRects().length > 0,
+  );
+  if (openMenu) return false;
   if (edge === 'bottom') return !chatInput.value.trim();
   return cinemaPlaying() || app.dataset.layout === 'meet';
 }
