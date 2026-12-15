@@ -80,6 +80,8 @@ async function newPerson(label) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
   await steadyControls(ctx);
   await givePro(ctx);
+  // This test drives the side panel layouts, so people keep their layout when the movie starts.
+  await ctx.addInitScript(() => localStorage.setItem('opi-onplay', 'off'));
   await ctx.addInitScript(() => { if (!localStorage.getItem('wp-layout')) localStorage.setItem('wp-layout', 'classic'); });
   const page = await ctx.newPage();
   // Note: on an https site, Chrome asks before it reads a localhost link.
@@ -149,7 +151,8 @@ try {
   const paused = await waitFor(() => friend.$eval('#player', (v) => v.paused), 5000);
   check('friend pauses when host pauses', !!paused);
 
-  // Chat
+  // Chat (the friend moved to Big screen when the movie started, where chat opens from its button)
+  if (!(await friend.isVisible('#chat-input'))) await friend.click('#chat-fab');
   await friend.fill('#chat-input', 'hello from friend');
   await friend.click('#chat-form button');
   check('chat reaches host', !!(await waitFor(() => host.$eval('#messages', (e) => e.textContent.includes('hello from friend')), 8000)));

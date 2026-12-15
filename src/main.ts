@@ -106,6 +106,7 @@ const autoPipCheck = $<HTMLInputElement>('autopip-check');
 const calmCheck = $<HTMLInputElement>('calm-check');
 const hdCheck = $<HTMLInputElement>('hd-check');
 const denoiseCheck = $<HTMLInputElement>('denoise-check');
+const denoiseAllCheck = $<HTMLInputElement>('denoise-all-check');
 const proBtn = $<HTMLButtonElement>('pro-btn');
 const proSheet = $<HTMLDialogElement>('pro-sheet');
 const proForm = $<HTMLFormElement>('pro-form');
@@ -503,6 +504,8 @@ function wireRoom(): void {
   });
 
   party.playback.onChange((pb) => {
+    // The room started playing: move to the movie even if this browser blocks it from playing by itself.
+    if (pb?.playing) switchOnPlay();
     if (pb && pb.by !== offsetFor) refreshClock();
     else syncViewer();
   });
@@ -512,6 +515,12 @@ function wireRoom(): void {
   });
 
   party.layoutLock.onChange(() => onLayoutLock());
+  let cleanSeen = false;
+  party.denoiseAll.onChange((on) => {
+    if (on === true && !cleanSeen && roomProOn && !party.isHost()) toast("The captain turned on noise removal for everyone's mic.");
+    cleanSeen = on === true;
+    renderProUi();
+  });
   party.readyCheck.onChange(() => renderReady());
   party.upNext.onChange(() => renderUpNext());
 
@@ -1217,6 +1226,7 @@ function bindMedia(target: MediaLike): void {
   }
   target.addEventListener('playing', () => {
     if (target === media) switchOnPlay();
+    if (target === player) checkFormats();
   });
   target.addEventListener('waiting', () => {
     if (target !== media) return;
@@ -1308,7 +1318,7 @@ function renderControls(): void {
   const control = party.canControl();
   const m = party.movie.get();
   const fileMovie = !!m && (!m.kind || m.kind === 'file');
-  player.controls = control && !!m && media === player;
+  player.controls = false; // the bar on the movie (#movie-controls) replaces the browser's own
   viewerControls.hidden = control;
   changeMovieBtn.hidden = !host || !m;
   everyoneRow.hidden = !host;
@@ -2093,6 +2103,57 @@ function pipMode(): 'movie' | 'call' | null {
   return party.online().size > 1 || screenStream ? 'call' : null;
 }
 
+let pipFilled: 'movie' | 'call' | null = null;
+let pipPlaceholder: HTMLElement | null = null;
+
+/** Puts the movie (with the small cameras) or the call into the pop-out window. */
+function fillPip(w: Window, mode: 'movie' | 'call'): void {
+  const body = w.document.body;
+  body.className = `pip-body pip-mode-${mode}`;
+  // No page margin, so the movie fits the window with no scrollbar or white strip.
+  body.style.margin = '0';
+  body.style.overflow = 'hidden';
+  w.document.documentElement.style.background = '#000';
+  body.querySelector('.pip-bar')?.remove();
+  pipFilled = mode;
+  if (mode === 'call') {
+    pipCall = w.document.createElement('div');
+    pipCall.className = 'pip-call';
+    body.append(pipCall);
+    renderPipCall();
+    addPipBar(w, 'call');
+    return;
+  }
+  const before = yt?.snapshot();
+  pipPlaceholder = document.createElement('div');
+  pipPlaceholder.className = 'pip-placeholder';
+  pipPlaceholder.textContent = 'Playing in the pop-out window. Close it to bring the movie back here.';
+  stage.before(pipPlaceholder);
+  body.append(stage);
+  addPipBar(w, 'movie');
+  if (yt && before) yt.rebuild(before); // YouTube has to be rebuilt in the new window
+  applyCaptionSize();
+  resumeMedia();
+}
+
+function bringStageBack(): void {
+  const back = yt?.snapshot();
+  if (pipPlaceholder) pipPlaceholder.replaceWith(stage);
+  pipPlaceholder = null;
+  if (yt && back) yt.rebuild(back);
+  resumeMedia();
+}
+
+// A call pop-out turns into the movie as soon as a movie is on.
+window.setInterval(() => {
+  if (!pipWindow || pipFilled !== 'call' || pipMode() !== 'movie') return;
+  pipCall?.remove();
+  pipCall = null;
+  pipCallItems.clear();
+  fillPip(pipWindow, 'movie');
+  renderControls();
+}, 1000);
+
 async function togglePip(auto = false): Promise<void> {
   if (pipWindow) {
     pipWindow.close();
@@ -2124,41 +2185,16 @@ async function togglePip(auto = false): Promise<void> {
       }
     }
     w.document.title = 'OnePieceIt';
-    w.document.body.className = `pip-body pip-mode-${mode}`;
     pipWindow = w;
-    if (mode === 'call') {
-      pipCall = w.document.createElement('div');
-      pipCall.className = 'pip-call';
-      w.document.body.append(pipCall);
-      renderPipCall();
-      addPipBar(w, 'call');
-      w.addEventListener('pagehide', () => {
-        pipBar = null;
-        pipCall = null;
-        pipCallItems.clear();
-        pipWindow = null;
-        renderControls();
-      });
-      renderControls();
-      return;
-    }
-    const before = yt?.snapshot();
-    const placeholder = document.createElement('div');
-    placeholder.className = 'pip-placeholder';
-    placeholder.textContent = 'Playing in the pop-out window. Close it to bring the movie back here.';
-    stage.before(placeholder);
-    w.document.body.append(stage);
-    addPipBar(w, 'movie');
-    if (yt && before) yt.rebuild(before); // YouTube has to be rebuilt in the new window
-    applyCaptionSize();
-    resumeMedia();
+    fillPip(w, mode);
     w.addEventListener('pagehide', () => {
       pipBar = null;
-      const back = yt?.snapshot();
-      placeholder.replaceWith(stage);
-      if (yt && back) yt.rebuild(back);
+      if (pipFilled === 'call') {
+        pipCall = null;
+        pipCallItems.clear();
+      } else if (pipFilled === 'movie') bringStageBack();
+      pipFilled = null;
       pipWindow = null;
-      resumeMedia();
       renderControls();
     });
     renderControls();
@@ -2202,7 +2238,7 @@ function renderPipBar(): void {
   const btn = (act: string): HTMLButtonElement | null => pipBar?.querySelector<HTMLButtonElement>(`[data-act="${act}"]`) ?? null;
   const play = btn('play');
   if (play) {
-    play.hidden = !canSteer();
+    play.hidden = !mayControl();
     play.dataset.icon = media.paused ? 'play' : 'pause';
   }
   const mic = btn('mic');
@@ -2931,6 +2967,11 @@ duckCheck.addEventListener('change', () => {
   if (!lockedSwitch(duckCheck, 'Lowering the movie when someone talks is part of Pro.')) return;
   localStorage.setItem('wp-duck', duckCheck.checked ? 'on' : 'off');
 });
+denoiseAllCheck.addEventListener('change', () => {
+  if (!lockedSwitch(denoiseAllCheck, 'Noise removal for everyone is part of Pro.')) return;
+  if (!party?.selfId || !party.isHost()) return;
+  party.denoiseAll.set(denoiseAllCheck.checked).catch((e) => toast(errorText(e), 'error'));
+});
 denoiseCheck.addEventListener('change', () => {
   if (!lockedSwitch(denoiseCheck, 'AI noise removal is part of Pro.')) return;
   localStorage.setItem('opi-denoise', denoiseCheck.checked ? 'on' : 'off');
@@ -3656,7 +3697,11 @@ function renderProUi(): void {
 
   duckCheck.checked = roomProOn && localStorage.getItem('wp-duck') !== 'off';
   autoPipCheck.checked = roomProOn && localStorage.getItem('wp-autopip') !== 'off';
-  denoiseCheck.checked = roomProOn && localStorage.getItem('opi-denoise') !== 'off';
+  const allClean = roomProOn && !!party?.selfId && party.denoiseAll.get() === true;
+  denoiseCheck.checked = roomProOn && (allClean || localStorage.getItem('opi-denoise') !== 'off');
+  denoiseCheck.disabled = allClean;
+  $('denoise-all-note').hidden = !allClean;
+  denoiseAllCheck.checked = allClean;
   void applyDenoise();
   const hdWas = hdCheck.checked;
   hdCheck.checked = roomProOn && localStorage.getItem('wp-hd-cam') === 'on';
@@ -3684,9 +3729,11 @@ function renderProUi(): void {
   const sleep = roomProOn ? localStorage.getItem('opi-sleep') || 'off' : 'off';
   if (sleepSelect.value !== sleep) sleepSelect.value = sleep;
   if (!sleepSelect.value) sleepSelect.value = 'off';
-  const onPlay = roomProOn ? localStorage.getItem('opi-onplay') || 'off' : 'off';
+  // Switching to Big screen is free and the default; the other layouts are Pro.
+  const savedOnPlay = localStorage.getItem('opi-onplay') || 'big';
+  const onPlay = savedOnPlay === 'big' || savedOnPlay === 'off' || roomProOn ? savedOnPlay : 'big';
   if (onPlaySelect.value !== onPlay) onPlaySelect.value = onPlay;
-  if (!onPlaySelect.value) onPlaySelect.value = 'off';
+  if (!onPlaySelect.value) onPlaySelect.value = 'big';
   if (party?.selfId) onLayoutLock();
   void syncFaceWatch();
 }
@@ -3758,6 +3805,49 @@ function renderProSheet(): void {
   }
   renderAccount();
   disarmRemove();
+}
+
+function setProfileOpen(open: boolean): void {
+  $('profile-pop').hidden = !open;
+  $('profile-btn').setAttribute('aria-expanded', String(open));
+  if (open) renderProfile();
+}
+
+/** The lobby's sign-in card and the profile button in the room, kept in step with the Pro sheet. */
+function renderProfile(): void {
+  const on = accountsOn();
+  $('lobby-account').hidden = !on;
+  $('profile-wrap').hidden = !on;
+  if (!on) return;
+  const me = accountNow();
+  const label = me ? (me.name ?? me.email ?? 'You') : 'Not signed in';
+  const initial = me ? label.trim().slice(0, 1).toUpperCase() : '?';
+  const pro = proState();
+  const proLine = pro.active
+    ? pro.until
+      ? `Pro is on until ${new Date(pro.until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}.`
+      : 'Pro is on.'
+    : pro.pending
+      ? 'Sign in with the account your Pro code belongs to.'
+      : roomProOn
+        ? 'Pro is on in this room, thanks to someone in it.'
+        : 'No Pro yet.';
+  // Lobby
+  $('lobby-signin-btn').hidden = !!me;
+  $('lobby-account-card').hidden = !me;
+  $('lobby-account-avatar').textContent = initial;
+  $('lobby-account-name').textContent = label;
+  $('lobby-account-sub').textContent = me?.email && me.name ? `${me.email} · ${pro.active ? 'Pro' : 'Free'}` : pro.active ? 'Pro' : 'Free';
+  // Room
+  $('profile-initial').textContent = initial;
+  $('profile-btn').classList.toggle('signed-in', !!me);
+  $('profile-btn').title = me ? `${label}: your profile` : 'Sign in or see your profile';
+  $('profile-avatar').textContent = initial;
+  $('profile-name').textContent = label;
+  $('profile-email').textContent = me?.email && me.name ? me.email : '';
+  $('profile-pro').textContent = proLine;
+  $('profile-signin-btn').hidden = !!me;
+  $('profile-signout-btn').hidden = !me;
 }
 
 /** The Google account line in the Pro sheet. Hidden until sign-in is set up. */
@@ -3854,13 +3944,47 @@ function initPro(): void {
   onAccountChange(() => {
     if (proState().code) void recheckForAccount();
     if (proSheet.open) renderAccount();
+    renderProfile();
   });
+  const doSignIn = (): void => {
+    void signIn().then(
+      (me) => {
+        if (me) toast(`Signed in as ${me.email ?? me.name ?? 'you'}.`, 'ok');
+      },
+      (err) => toast(`Couldn't sign in: ${errorText(err)}`, 'error'),
+    );
+  };
+  const doSignOut = (): void => {
+    void signOut().then(() => toast(proState().code ? 'Signed out. Pro is off on this device until you sign in again.' : 'Signed out.'));
+  };
+  $('lobby-signin-btn').addEventListener('click', doSignIn);
+  $('lobby-signout-btn').addEventListener('click', doSignOut);
+  $('profile-signin-btn').addEventListener('click', doSignIn);
+  $('profile-signout-btn').addEventListener('click', () => {
+    setProfileOpen(false);
+    doSignOut();
+  });
+  $('profile-pro-btn').addEventListener('click', () => {
+    setProfileOpen(false);
+    openProSheet();
+  });
+  $('profile-btn').addEventListener('click', () => setProfileOpen($<HTMLElement>('profile-pop').hidden === true));
+  document.addEventListener('pointerdown', (e) => {
+    if ($('profile-pop').hidden) return;
+    if ((e.target as Element | null)?.closest('.profile-wrap')) return;
+    setProfileOpen(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('profile-pop').hidden) setProfileOpen(false);
+  });
+  renderProfile();
   if (accountsOn()) void account().catch(() => toast("Couldn't reach Google sign-in. Pro codes wait until you are back online.", 'error'));
   onProChange(() => {
     myProActive = proState().active;
     publishProfileNow();
     updateRoomPro(true);
     renderProUi();
+    renderProfile();
     if (proSheet.open) renderProSheet();
   });
   // A code with a number of days runs out on its own.
@@ -4178,10 +4302,11 @@ function switchOnPlay(): void {
   if (!m || switchedFor === m.id) return;
   switchedFor = m.id;
   const target = validLayout(onPlaySelect.value);
-  if (!roomProOn || !target) return;
+  if (!target || (!roomProOn && target !== 'big') || app.dataset.layout === target) return;
   wantedLayout = target;
   applyLayout();
   syncLockToMe();
+  if (app.dataset.layout === target) toast(`The movie started, so you're on ${layoutName(target)}. Change it in the layout menu.`);
 }
 
 function renderCaptainTools(host: boolean): void {
@@ -4235,8 +4360,8 @@ lockCheck.addEventListener('change', () => {
     .catch((e) => toast(errorText(e), 'error'));
 });
 onPlaySelect.addEventListener('change', () => {
-  if (!roomProOn && onPlaySelect.value !== 'off') {
-    onPlaySelect.value = 'off';
+  if (!roomProOn && onPlaySelect.value !== 'off' && onPlaySelect.value !== 'big') {
+    onPlaySelect.value = 'big';
     openProSheet('Switching the layout when the movie starts is part of Pro.');
     return;
   }
@@ -4441,6 +4566,131 @@ function openKeys(): void {
   $<HTMLDialogElement>('keys-sheet').showModal();
 }
 $('keys-btn').addEventListener('click', openKeys);
+
+/**
+ * Browsers can't play some movie formats: AC3, E-AC3 and DTS sound (common in .mkv files) play as silence,
+ * and some HEVC (x265) video shows no picture. Say so once per movie instead of failing silently.
+ */
+let formatsCheckedFor: string | null = null;
+function checkFormats(): void {
+  const id = player.dataset.movie ?? '';
+  if (!id || formatsCheckedFor === id) return;
+  formatsCheckedFor = id;
+  const startedAt = player.currentTime;
+  window.setTimeout(() => {
+    if (player.dataset.movie !== id || player.paused || player.currentTime < startedAt + 1.5) {
+      formatsCheckedFor = null; // not enough played yet; check again next time it plays
+      return;
+    }
+    const noPicture = player.videoWidth === 0;
+    const decoded = (player as HTMLVideoElement & { webkitAudioDecodedByteCount?: number }).webkitAudioDecodedByteCount;
+    const noSound = typeof decoded === 'number' && decoded === 0;
+    if (noPicture && noSound) toast("This browser can't play this movie's picture or sound format. Convert it to MP4 (H.264 video, AAC sound), or pick another copy.", 'error', 15000);
+    else if (noPicture) toast("This browser can't show this movie's picture format (often HEVC or x265). Convert it to MP4 with H.264 video, or pick another copy.", 'error', 15000);
+    else if (noSound) toast("No sound is coming out of this movie. If it should have sound, its sound format (often AC3 or DTS in .mkv files) doesn't play in browsers. Convert the sound to AAC, or pick another copy.", 'error', 15000);
+  }, 3500);
+}
+
+/** Whether you may play, pause and seek right now (no message, unlike canSteer). */
+function mayControl(): boolean {
+  return !!party?.selfId && !!party.movie.get() && party.canControl();
+}
+
+// ---------- The bar on the movie: play, time, seek, sound, full screen ----------
+const mc = $('movie-controls');
+const mcPlay = $<HTMLButtonElement>('mc-play');
+const mcSeek = $<HTMLInputElement>('mc-seek');
+const mcTime = $('mc-time');
+const mcDur = $('mc-dur');
+const mcMute = $<HTMLButtonElement>('mc-mute');
+const mcVol = $<HTMLInputElement>('mc-vol');
+let mcSeeking = false;
+let mcHideAt = 0;
+
+function clockText(s: number): string {
+  if (!Number.isFinite(s) || s < 0) return '0:00';
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(Math.floor(s % 60)).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+
+function renderMovieControls(): void {
+  const has = !!party?.selfId && !!party.movie.get() && (!!player.dataset.movie || !!yt);
+  mc.hidden = !has;
+  if (!has) return;
+  const control = mayControl();
+  const dur = media.duration;
+  mcPlay.dataset.icon = media.paused ? 'play' : 'pause';
+  mcPlay.setAttribute('aria-label', media.paused ? 'Play' : 'Pause');
+  mcPlay.disabled = !control;
+  mcPlay.title = control ? (media.paused ? 'Play (Space)' : 'Pause (Space)') : 'The captain controls play and pause';
+  mcSeek.disabled = !control || !Number.isFinite(dur);
+  if (Number.isFinite(dur) && dur > 0) {
+    mcSeek.max = String(dur);
+    if (!mcSeeking) mcSeek.value = String(media.currentTime);
+    // How much of the movie is ready on this device, drawn behind the seek bar.
+    let ready = 0;
+    if (media === player && player.buffered.length) {
+      for (let i = 0; i < player.buffered.length; i++) {
+        if (player.buffered.start(i) <= media.currentTime + 1) ready = Math.max(ready, player.buffered.end(i));
+      }
+    }
+    mc.style.setProperty('--mc-played', `${(Number(mcSeek.value) / dur) * 100}%`);
+    mc.style.setProperty('--mc-ready', `${(ready / dur) * 100}%`);
+  }
+  mcTime.textContent = clockText(mcSeeking ? Number(mcSeek.value) : media.currentTime);
+  mcDur.textContent = clockText(dur);
+  const silent = media.muted || userVolume === 0;
+  mcMute.dataset.icon = silent ? 'speakerOff' : 'speaker';
+  mcMute.setAttribute('aria-label', silent ? 'Turn the sound on' : 'Mute the movie');
+  if (document.activeElement !== mcVol) mcVol.value = String(media.muted ? 0 : userVolume);
+  const show = media.paused || Date.now() < mcHideAt || mc.matches(':hover, :focus-within');
+  mc.classList.toggle('show', show);
+  stage.classList.toggle('mc-idle', !show);
+}
+
+function pokeMovieControls(): void {
+  mcHideAt = Date.now() + 2600;
+  renderMovieControls();
+}
+stage.addEventListener('pointermove', pokeMovieControls, { passive: true });
+stage.addEventListener('pointerdown', pokeMovieControls, { passive: true });
+mcPlay.addEventListener('click', () => {
+  togglePlay();
+  pokeMovieControls();
+});
+mcSeek.addEventListener('input', () => {
+  mcSeeking = true;
+  pokeMovieControls();
+});
+mcSeek.addEventListener('change', () => {
+  mcSeeking = false;
+  if (mayControl()) media.currentTime = Number(mcSeek.value);
+  pokeMovieControls();
+});
+mcMute.addEventListener('click', () => {
+  if (media.muted || userVolume === 0) {
+    media.muted = false;
+    if (userVolume === 0) {
+      userVolume = 1;
+      volume.value = '1';
+      applyVolume();
+    }
+  } else media.muted = true;
+  renderControls();
+  pokeMovieControls();
+});
+mcVol.addEventListener('input', () => {
+  userVolume = Number(mcVol.value);
+  volume.value = mcVol.value;
+  applyVolume();
+  if (userVolume > 0 && media.muted) media.muted = false;
+  renderControls();
+  pokeMovieControls();
+});
+$('mc-full').addEventListener('click', () => toggleFullscreen());
+window.setInterval(renderMovieControls, 250);
 
 function canSteer(): boolean {
   if (!party?.selfId || !party.movie.get()) return false;

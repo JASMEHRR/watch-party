@@ -4941,3 +4941,296 @@ body:has(#app:not([hidden])) .people-fab {
   line-height: 1.3;
   transform: none;
 }
+
+/* ---------- The bar on the movie: play, time, seek, sound, full screen ---------- */
+.movie-controls {
+  --mc-played: 0%;
+  --mc-ready: 0%;
+  position: absolute;
+  left: 50%;
+  /* above the call bar, which floats over the movie on the big screen */
+  bottom: 140px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(860px, calc(100% - 32px));
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(8, 12, 22, 0.78);
+  box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.8);
+  color: #fff;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 10px);
+  transition:
+    opacity 0.3s var(--m-out, ease),
+    transform 0.3s var(--m-out, ease),
+    visibility 0s linear 0.3s,
+    bottom 0.3s var(--m-in, ease);
+}
+.movie-controls[hidden] {
+  display: none;
+}
+.movie-controls.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition:
+    opacity 0.36s var(--m-in, ease),
+    transform 0.36s var(--m-in, ease),
+    visibility 0s,
+    bottom 0.3s var(--m-in, ease);
+}
+body.dock-rest .movie-controls,
+.app[data-layout='classic'] .movie-controls,
+.app[data-layout='split'] .movie-controls,
+.stage:fullscreen .movie-controls,
+body.pip-body .movie-controls {
+  bottom: 18px;
+}
+.stage.mc-idle {
+  cursor: none;
+}
+.mc-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.mc-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+.mc-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.mc-btn[data-icon]::before {
+  width: 18px;
+  height: 18px;
+}
+#mc-play[data-icon]::before {
+  width: 20px;
+  height: 20px;
+}
+.mc-time {
+  flex: none;
+  min-width: 42px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.mc-seek,
+.mc-vol {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  margin: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.mc-seek {
+  flex: 1;
+  min-width: 60px;
+  background: linear-gradient(
+    to right,
+    #fff 0 var(--mc-played),
+    rgba(255, 255, 255, 0.42) var(--mc-played) var(--mc-ready),
+    rgba(255, 255, 255, 0.16) var(--mc-ready) 100%
+  );
+}
+.mc-vol {
+  flex: none;
+  width: 84px;
+  background: rgba(255, 255, 255, 0.28);
+}
+.mc-seek::-webkit-slider-thumb,
+.mc-vol::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.mc-seek:disabled {
+  cursor: default;
+}
+@media (max-width: 760px) {
+  .movie-controls,
+  body.dock-rest .movie-controls {
+    bottom: 8px;
+    width: calc(100% - 16px);
+    gap: 4px;
+    padding: 6px 8px;
+  }
+  .mc-vol {
+    display: none;
+  }
+  .mc-time {
+    min-width: 36px;
+    font-size: 11px;
+  }
+}
+
+/* ---------- Pop-out window: no page margin, the movie fits the window ---------- */
+html:has(> body.pip-body),
+body.pip-body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+body.pip-body .stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+body.pip-body #player,
+body.pip-body .yt-host {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+body.pip-body .pip-call video {
+  object-fit: contain;
+  background: #000;
+}
+
+/* ---------- Google sign-in on the lobby card, and the profile button in the room ---------- */
+.lobby-account {
+  margin-top: 12px;
+}
+.lobby-account[hidden],
+.account-card[hidden],
+.profile-wrap[hidden],
+.profile-pop[hidden] {
+  display: none;
+}
+.google-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: #fff;
+  color: #1f2937;
+  font-weight: 700;
+}
+.google-btn:hover {
+  background: #f1f5f9;
+}
+.g-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: conic-gradient(from -45deg, #ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+}
+.account-card,
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.account-card {
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.account-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fbbf24, #ef4444);
+  color: #fff;
+  font-weight: 800;
+}
+.account-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.account-text strong,
+.account-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-text span {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+}
+.profile-wrap {
+  position: relative;
+}
+.profile-btn {
+  font-weight: 800;
+}
+.profile-btn.signed-in {
+  background: linear-gradient(135deg, #fbbf24, #ef4444);
+  color: #fff;
+}
+.profile-pop {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 60;
+  width: 290px;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(14, 20, 34, 0.96);
+  animation: offer-in-plain 0.3s var(--m-in, ease) both;
+}
+@keyframes offer-in-plain {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.profile-pro {
+  margin: 12px 0;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 13px;
+}
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.profile-actions .btn[hidden] {
+  display: none;
+}
+@media (max-width: 760px) {
+  .profile-pop {
+    position: fixed;
+    top: 70px;
+    right: 10px;
+    width: calc(100vw - 20px);
+  }
+}

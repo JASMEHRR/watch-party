@@ -113,6 +113,8 @@ export class Party {
   readonly control: SharedState<Control>;
   /** The layout the captain locked for everyone, or null when each person picks their own. */
   readonly layoutLock: SharedState<string | null>;
+  /** The captain turned AI noise removal on for everyone's mic. */
+  readonly denoiseAll: SharedState<boolean>;
   /** The captain's ready check, or null when there is none. */
   readonly readyCheck: SharedState<ReadyCheck | null>;
   /** Links that play one after another when the movie ends. */
@@ -142,6 +144,7 @@ export class Party {
     this.profiles = this.room.makeUserState<Profile | null>('profile', null, { maxBytes: 16384 });
     this.control = this.room.makeState<Control>('control', { everyone: true, users: [] });
     this.layoutLock = this.room.makeState<string | null>('layout-lock', null);
+    this.denoiseAll = this.room.makeState<boolean>('denoise-all', false);
     this.readyCheck = this.room.makeState<ReadyCheck | null>('ready-check', null);
     this.upNext = this.room.makeState<UpNextItem[]>('up-next', []);
     this.captions = this.room.makeState<CaptionsRef | null>('captions', null);

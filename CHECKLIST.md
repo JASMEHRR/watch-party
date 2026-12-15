@@ -5,19 +5,19 @@ when it is live and checked on onepieceit.vercel.app (commit id next to it).
 `[ ]` not started, `[~]` in progress, `[x]` live and checked.
 
 ## 0. Bugs JasMehr hit (fix first)
-- [ ] **Local link movie: no picture, no sound** for him and everyone else.
-- [ ] **Controls on the movie itself**: play or pause, seek with time, volume and mute, full screen; show on hover or tap, hide when idle.
-- [ ] **When a movie starts, everyone switches to it** (Cameras only moves to Big screen), unless the captain locked a layout.
-- [ ] **Viewers see the movie straight away**, no menu hunting.
-- [ ] **Pop out shows the movie** (not a camera), fitted to the window, no scrollbars or white strip, controls visible.
+- [~] **Local link movie: no picture, no sound** for him and everyone else. Tested a local app link: picture and sound work for both people. Likely cause on his side: the file's formats (AC3 or DTS sound, HEVC video) which browsers can't play; the site now says so on screen.
+- [~] **Controls on the movie itself**: play or pause, seek with time, volume and mute, full screen; show on hover or tap, hide when idle.
+- [~] **When a movie starts, everyone switches to it** (Cameras only moves to Big screen), unless the captain locked a layout.
+- [~] **Viewers see the movie straight away**, no menu hunting.
+- [~] **Pop out shows the movie** (not a camera), fitted to the window, no scrollbars or white strip, controls visible.
 
 ## 1. Things JasMehr says he cannot see yet (do first)
 - [~] **People button** next to the chat button in the bottom corner, holding every per-person option.
 - [~] **Hover a camera: Pin, Mute, Kick only.** Pin is new. Mute and Kick are for the captain.
 - [~] **Noise reduction visible and working**, plus a switch that turns it on for everyone's mic.
 - [x] **Pop out (picture in picture) has the call controls**: play or pause, mic, camera, back to the tab, leave (e8f839a)
-- [ ] **Sign in with Google on the lobby card** next to "Set sail: create a room".
-- [ ] **Profile button**: Google account, sign in or out, Pro status.
+- [~] **Sign in with Google on the lobby card** next to "Set sail: create a room".
+- [~] **Profile button**: Google account, sign in or out, Pro status.
 
 ## 2. Layout
 - [ ] **Screen share takes the middle.** When anyone shares, their screen becomes the main stage and the layout rearranges around it (cameras move to the side or a strip). It goes back when sharing stops.

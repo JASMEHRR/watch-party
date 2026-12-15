@@ -34,6 +34,11 @@ try {
     15000,
   );
   check("call pops out with everyone's camera", !!callPip, callPip ? '' : await toasts(host));
+  const fit = await host.evaluate(() => {
+    const d = window.documentPictureInPicture.window.document;
+    return { sh: d.documentElement.scrollHeight, h: d.documentElement.clientHeight, margin: getComputedStyle(d.body).margin };
+  });
+  check('the pop-out fits its window (no scrollbar, no margin)', fit.sh <= fit.h && fit.margin === '0px', JSON.stringify(fit));
   // Its buttons: mic, camera and back (no play button without a movie)
   const bar = await host.evaluate(() => [...(window.documentPictureInPicture?.window?.document.querySelectorAll('.pip-btn') ?? [])].filter((b) => !b.hidden).map((b) => b.dataset.act));
   check('the pop-out has mic, camera, back and leave buttons', JSON.stringify(bar) === '["mic","cam","back","leave"]', JSON.stringify(bar));
@@ -49,11 +54,20 @@ try {
   await host.click('#popout-btn');
   check('pop-out closes again', !!(await waitFor(() => host.evaluate(() => !window.documentPictureInPicture?.window), 5000)));
 
-  // A playing YouTube video
+  // A call pop-out that is open when a movie starts turns into the movie
+  await host.click('#popout-btn');
+  await waitFor(() => host.evaluate(() => !!window.documentPictureInPicture?.window), 5000);
   await host.fill('#link-input', YT_LINK);
   await host.click('#link-form button[type=submit]');
   const loaded = await waitFor(() => host.evaluate(() => window.opiMedia().kind === 'youtube' && document.querySelector('#yt-host iframe')), 30000);
   check('YouTube loads', !!loaded, loaded ? '' : await toasts(host));
+  const turned = await waitFor(() => host.evaluate(() => {
+    const d = window.documentPictureInPicture?.window?.document;
+    return !!d && d.body.classList.contains('pip-mode-movie') && !!d.querySelector('#stage') && !d.querySelector('.pip-call');
+  }), 8000);
+  check('a call pop-out turns into the movie when one starts', !!turned);
+  await host.click('#popout-btn');
+  await waitFor(() => host.evaluate(() => !window.documentPictureInPicture?.window && !!document.querySelector('.stage-col #stage')), 5000);
   await sleep(2000);
   const box = await host.$eval('#yt-host iframe', (f) => {
     const r = f.getBoundingClientRect();

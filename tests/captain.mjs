@@ -37,10 +37,11 @@ try {
   check('locking the layout needs Pro', (await sheetOpen(free)) && !(await free.isChecked('#lock-check')));
   await free.evaluate(() => document.getElementById('pro-sheet').close());
   await openSettings(free);
-  await free.selectOption('#onplay-select', 'big');
+  check('switching to Big screen when the movie starts is on by default, for free', (await free.$eval('#onplay-select', (e) => e.value)) === 'big');
+  await free.selectOption('#onplay-select', 'split');
   check(
-    'switching the layout when the movie starts needs Pro',
-    (await sheetOpen(free)) && (await free.$eval('#onplay-select', (e) => e.value)) === 'off',
+    'switching to a Pro layout when the movie starts needs Pro',
+    (await sheetOpen(free)) && (await free.$eval('#onplay-select', (e) => e.value)) === 'big',
   );
   await free.context().close();
 
@@ -93,13 +94,16 @@ try {
   check('turning it off gives everyone their own layout back', !!unlocked, `${await layoutOf(asha)} ${await layoutOf(bilal)}`);
 
   // The layout when the movie starts
+  await openSettings(bilal);
+  await bilal.selectOption('#onplay-select', 'off');
+  await closeSettings(bilal);
   await bilal.selectOption('#layout-select', 'split');
   await cap.setInputFiles('#file-input', videoPath);
   await waitFor(() => asha.$eval('#movie-sub', (e) => e.textContent.includes('Saved on this device')), 60000);
   await cap.$eval('#player', (v) => v.play());
   const switched = await waitFor(async () => (await layoutOf(asha)) === 'big', 30000);
   check('when the movie starts, a friend who asked switches to Big screen', !!switched, `${await layoutOf(asha)}`);
-  check('someone who did not ask keeps their layout', (await layoutOf(bilal)) === 'split');
+  check('someone who chose Keep my layout keeps it', (await layoutOf(bilal)) === 'split');
   await asha.selectOption('#layout-select', 'meet');
   await cap.$eval('#player', (v) => v.pause());
   await sleep(1500);

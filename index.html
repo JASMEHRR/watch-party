@@ -47,6 +47,14 @@
             </div>
             <button class="btn primary big" id="lobby-btn" type="submit">Set sail: create a room</button>
           </form>
+          <div class="lobby-account" id="lobby-account" hidden>
+            <button class="btn google-btn" id="lobby-signin-btn" type="button"><span class="g-mark" aria-hidden="true">G</span>Sign in with Google</button>
+            <div class="account-card" id="lobby-account-card" hidden>
+              <span class="account-avatar" id="lobby-account-avatar" aria-hidden="true"></span>
+              <span class="account-text"><strong id="lobby-account-name"></strong><span id="lobby-account-sub"></span></span>
+              <button class="btn ghost mini" id="lobby-signout-btn" type="button">Sign out</button>
+            </div>
+          </div>
           <button class="btn primary big" id="retry-btn" type="button" hidden>Try again</button>
           <a class="btn ghost big" id="new-room-link" href="./" hidden>Start a new room</a>
           <div class="recent" id="recent" hidden>
@@ -109,8 +117,8 @@
               <label class="field-row">
                 <span>When the movie starts <span class="pro-tag">Pro</span></span>
                 <select class="btn select" id="onplay-select">
-                  <option value="off">Keep my layout</option>
                   <option value="big">Switch to Big screen</option>
+                  <option value="off">Keep my layout</option>
                   <option value="classic">Switch to Movie and side panel</option>
                   <option value="split">Switch to Side by side</option>
                 </select>
@@ -119,10 +127,13 @@
                 <p class="eyebrow">Captain</p>
                 <label class="switch-line"><span>Everyone sees my layout <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="lock-check" /></label>
                 <p class="hint">Their layout menu locks and follows yours until you turn this off.</p>
+                <label class="switch-line"><span>Noise removal for everyone <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-all-check" /></label>
+                <p class="hint">Cleans every mic in the room on each person's own device.</p>
               </div>
               <p class="eyebrow">Camera</p>
               <label class="switch-line"><span>HD camera (720p) <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="hd-check" /></label>
               <label class="switch-line" title="Takes fans, traffic, typing and other background noise out of your mic"><span>AI noise removal <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-check" /></label>
+              <p class="hint" id="denoise-all-note" hidden>The captain turned this on for everyone.</p>
               <label class="switch-line"><span>Privacy guard <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="guard-check" /></label>
               <p class="hint">If someone walks in behind you, your camera and mic turn off, the sound stops and the screen hides.</p>
               <label class="field-row">
@@ -158,6 +169,21 @@
               <button class="link-btn keys-link" id="keys-btn" type="button" data-icon="keyboard">Keyboard shortcuts</button>
             </div>
           </details>
+          <div class="profile-wrap" id="profile-wrap" hidden>
+            <button class="btn icon profile-btn" id="profile-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="profile-pop" title="Your profile"><span id="profile-initial">?</span></button>
+            <div class="profile-pop glass" id="profile-pop" role="dialog" aria-label="Your profile" hidden>
+              <div class="profile-head">
+                <span class="account-avatar" id="profile-avatar" aria-hidden="true"></span>
+                <span class="account-text"><strong id="profile-name"></strong><span id="profile-email"></span></span>
+              </div>
+              <p class="profile-pro" id="profile-pro"></p>
+              <div class="profile-actions">
+                <button class="btn primary" id="profile-signin-btn" type="button">Sign in with Google</button>
+                <button class="btn" id="profile-pro-btn" type="button" data-icon="sparkles">Pro</button>
+                <button class="btn ghost" id="profile-signout-btn" type="button">Sign out</button>
+              </div>
+            </div>
+          </div>
           <button class="btn pro-chip" id="pro-btn" type="button" data-icon="sparkles"><span class="btn-label" id="pro-btn-label">Get Pro</span></button>
           <button class="btn primary" id="invite-btn" type="button" data-icon="link"><span class="btn-label">Invite</span></button>
         </div>
@@ -168,6 +194,15 @@
         <div class="stage" id="stage">
           <video id="player" playsinline preload="auto" controlslist="nofullscreen"></video>
           <div class="yt-host" id="yt-host" hidden></div>
+          <div class="movie-controls" id="movie-controls" hidden>
+            <button class="mc-btn" id="mc-play" type="button" data-icon="play" aria-label="Play"></button>
+            <span class="mc-time" id="mc-time">0:00</span>
+            <input class="mc-seek" id="mc-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Seek" />
+            <span class="mc-time" id="mc-dur">0:00</span>
+            <button class="mc-btn" id="mc-mute" type="button" data-icon="speaker" aria-label="Mute the movie"></button>
+            <input class="mc-vol" id="mc-vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Movie volume" />
+            <button class="mc-btn" id="mc-full" type="button" data-icon="maximize" aria-label="Full screen"></button>
+          </div>
 
           <div class="cam-float" id="cam-float" hidden>
             <div class="cam-float-bar" id="cam-float-bar" title="Drag to move. Drag the bottom-right corner to resize.">
