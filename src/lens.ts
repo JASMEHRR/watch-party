@@ -15,7 +15,8 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const CHROMIUM = /\b(Chrome|Chromium)\//.test(navigator.userAgent);
 
 /** Where the lens goes: the start page's card and theme buttons, and the room's two bars. */
-const LENS_SELECTOR = '.lobby-card, .theme-pick button, .topbar, .dock';
+// Only on things that sit still: on the bars over a playing movie it redraws every frame and stutters.
+const LENS_SELECTOR = '.lobby-card, .theme-pick button';
 
 function strongDevice(): boolean {
   const cores = navigator.hardwareConcurrency || 4;

@@ -3848,12 +3848,6 @@ body[data-theme='map'] .tile .name {
   transform: none;
   width: min(440px, calc(100% - 24px));
 }
-/* A hidden bar drops its lens (set inline by lens.ts), so nothing refracts a playing movie unseen */
-body.top-rest .app .topbar,
-body.dock-rest .app .dock {
-  backdrop-filter: none !important;
-}
-
 /* The chat box on the movie slides away with the call bar; new messages still pop in and fade on their own */
 .chat-overlay .mini-chat-form {
   transition:
@@ -3869,123 +3863,6 @@ body.calm .chat-overlay .mini-chat-form {
   transition: none;
 }
 
-/* Cameras only: the chat floats over the right of the cameras and slides out, so the tiles never move */
-.app[data-layout='meet'] .side {
-  position: relative;
-}
-.app[data-layout='meet'] .chat-panel {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 6;
-  width: 340px;
-  background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  backdrop-filter: blur(24px) saturate(1.6);
-  transition:
-    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.3s ease;
-}
-body.side-rest .app[data-layout='meet'] .chat-panel {
-  transform: translateX(calc(100% + 24px));
-  opacity: 0;
-  pointer-events: none;
-}
-@media (max-width: 760px) {
-  .app[data-layout='meet'] .chat-panel {
-    top: auto;
-    left: 0;
-    width: auto;
-    height: 46%;
-  }
-  body.side-rest .app[data-layout='meet'] .chat-panel {
-    transform: translateY(calc(100% + 24px));
-  }
-}
-body.calm .app[data-layout='meet'] .chat-panel {
-  transition: none;
-}
-
-/* Softer, longer slides for every bar that hides */
-.app .topbar,
-.app .dock,
-.app[data-layout='big'] .side,
-.chat-overlay .mini-chat-form {
-  transition:
-    opacity 0.4s ease,
-    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Edge hints: where to point to bring a hidden bar back, and unread messages on the chat's edge */
-.edge-hint {
-  position: fixed;
-  z-index: 35;
-  opacity: 0;
-  pointer-events: none;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.75);
-  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
-  transition: opacity 0.4s ease;
-}
-.edge-bottom {
-  left: 50%;
-  bottom: 10px;
-  width: 72px;
-  height: 5px;
-  margin-left: -36px;
-}
-.edge-side {
-  right: 8px;
-  top: 50%;
-  width: 5px;
-  height: 72px;
-  margin-top: -36px;
-}
-.edge-side::after {
-  content: attr(data-count);
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: #fff;
-  color: #111;
-  font: 700 12px/22px var(--font);
-  text-align: center;
-  transform: translateY(-50%);
-}
-.edge-side[data-count='']::after {
-  display: none;
-}
-body.dock-rest .edge-bottom,
-body.side-rest .edge-side {
-  opacity: 0.8;
-}
-body.calm .edge-hint {
-  transition: none;
-}
-@media (max-width: 760px) {
-  /* Phones open everything with a tap; the unread count sits on the bottom handle instead */
-  .edge-side {
-    top: auto;
-    right: auto;
-    left: 50%;
-    bottom: 10px;
-    width: 0;
-    height: 0;
-    margin: 0;
-    box-shadow: none;
-  }
-  .edge-side::after {
-    right: auto;
-    left: 44px;
-    top: 2px;
-  }
-}
-
 /* Cameras only: the top bar slides up like on the big screen */
 .app[data-layout='meet'] .topbar {
   transition:
@@ -3994,4 +3871,249 @@ body.calm .edge-hint {
 }
 body.calm .app[data-layout='meet'] .topbar {
   transition: none;
+}
+
+/* ---------- Hiding bars: transform and opacity only, then out of the paint entirely ---------- */
+body .app[data-layout] .topbar,
+body .app[data-layout] .dock,
+body .chat-fab {
+  will-change: transform, opacity;
+  transition:
+    opacity 0.32s ease,
+    transform 0.55s cubic-bezier(0.22, 1.2, 0.36, 1),
+    visibility 0s linear 0s;
+}
+/* Leaving: a quicker, plain ease, then visibility so a hidden bar costs nothing over the movie */
+body.dock-rest .app[data-layout] .dock,
+body.dock-rest .chat-fab,
+body.top-rest .app[data-layout] .topbar {
+  visibility: hidden;
+  transition:
+    opacity 0.28s ease,
+    transform 0.38s cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 0.38s;
+}
+
+/* ---------- Chat button: bottom right corner, rides with the call bar ---------- */
+.chat-fab {
+  position: fixed;
+  right: 18px;
+  bottom: 16px;
+  z-index: 31;
+  display: none;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+  background:
+    radial-gradient(120% 120% at 30% 20%, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.06) 55%),
+    rgba(16, 26, 46, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 14px 34px -10px rgba(0, 0, 0, 0.7);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+}
+body:has(#app[data-layout='big']:not([hidden])) .chat-fab,
+body:has(#app[data-layout='meet']:not([hidden])) .chat-fab {
+  display: grid;
+}
+body.dock-rest .chat-fab {
+  opacity: 0;
+  transform: translateY(90px) scale(0.6) rotate(-25deg);
+  pointer-events: none;
+}
+.chat-fab:hover {
+  transform: translateY(-4px) scale(1.08);
+}
+.chat-fab:active {
+  transform: scale(0.88);
+  transition-duration: 0.1s;
+}
+.chat-fab-icon {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+.chat-fab-icon path {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.25s ease;
+}
+.chat-fab-icon .i-x {
+  opacity: 0;
+  transform: rotate(-120deg) scale(0.3);
+}
+.chat-fab.open .chat-fab-icon .i-bubble {
+  opacity: 0;
+  transform: rotate(120deg) scale(0.3);
+}
+.chat-fab.open .chat-fab-icon .i-x {
+  opacity: 1;
+  transform: none;
+}
+.chat-fab:hover .chat-fab-icon .i-bubble {
+  animation: fab-wiggle 0.6s ease;
+}
+.chat-fab.open {
+  background:
+    radial-gradient(120% 120% at 30% 20%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.12) 55%),
+    rgba(255, 255, 255, 0.22);
+}
+/* The ring that bursts outward on a press, and pulses while messages wait */
+.chat-fab-ring {
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  opacity: 0;
+  pointer-events: none;
+}
+.chat-fab.burst .chat-fab-ring {
+  animation: fab-burst 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.chat-fab.has-unread:not(.open) .chat-fab-ring {
+  animation: fab-pulse 1.8s ease-out infinite;
+}
+.chat-fab.jelly {
+  animation: fab-jelly 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.chat-fab-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #fff;
+  color: #10182c;
+  font: 800 12px/22px var(--font);
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  transform: scale(0);
+  transition: transform 0.45s cubic-bezier(0.34, 1.8, 0.64, 1);
+}
+.chat-fab.has-unread .chat-fab-badge {
+  transform: scale(1);
+}
+@keyframes fab-burst {
+  0% { opacity: 0.9; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+@keyframes fab-pulse {
+  0% { opacity: 0.7; transform: scale(1); }
+  70%, 100% { opacity: 0; transform: scale(1.7); }
+}
+@keyframes fab-jelly {
+  0% { transform: scale(1); }
+  25% { transform: scale(1.22, 0.82); }
+  45% { transform: scale(0.86, 1.16); }
+  65% { transform: scale(1.08, 0.94); }
+  100% { transform: scale(1); }
+}
+@keyframes fab-wiggle {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-14deg); }
+  60% { transform: rotate(10deg); }
+}
+body.calm .chat-fab,
+body.calm .chat-fab *,
+body.calm .app[data-layout='meet'] .chat-panel {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* ---------- Cameras only: the chat grows out of its button, over the cameras ---------- */
+.app[data-layout='meet'] .side {
+  position: relative;
+}
+.app[data-layout='meet'] .chat-panel {
+  position: fixed;
+  right: 18px;
+  bottom: 88px;
+  z-index: 30;
+  width: min(360px, calc(100vw - 36px));
+  height: min(520px, calc(100vh - 190px));
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  /* Solid-ish glass, no backdrop blur: a blurred backdrop has to be redrawn on every frame of the slide */
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03) 45%),
+    rgba(14, 22, 40, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 24px 60px -16px rgba(0, 0, 0, 0.75);
+  transform-origin: calc(100% - 29px) calc(100% + 43px);
+  will-change: transform, opacity;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(24px) scale(0.4);
+  transition:
+    opacity 0.22s ease,
+    transform 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 0.32s;
+}
+.app[data-layout='meet'].chat-open .chat-panel {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.5s cubic-bezier(0.34, 1.32, 0.64, 1),
+    visibility 0s linear 0s;
+}
+.app[data-layout='meet'].chat-open .chat-panel .messages li {
+  animation: chat-in 0.4s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+@keyframes chat-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@media (max-width: 760px) {
+  .chat-fab {
+    right: 12px;
+    bottom: 84px;
+    width: 50px;
+    height: 50px;
+  }
+  .app[data-layout='meet'] .chat-panel {
+    right: 10px;
+    left: 10px;
+    bottom: 146px;
+    width: auto;
+    height: min(440px, calc(100vh - 240px));
+    transform-origin: calc(100% - 27px) calc(100% + 37px);
+  }
+}
+
+/* A thin handle shows where the hidden call bar is */
+.edge-bottom {
+  position: fixed;
+  left: 50%;
+  bottom: 10px;
+  z-index: 35;
+  width: 72px;
+  height: 5px;
+  margin-left: -36px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+body.dock-rest .edge-bottom {
+  opacity: 0.8;
 }

@@ -2714,8 +2714,11 @@ function setLayout(layout: Layout, remember = true): void {
   app.dataset.layout = layout;
   layoutSelect.value = layout;
   if (remember) localStorage.setItem('wp-layout', layout);
-  app.classList.remove('crew-open');
+  app.classList.remove('crew-open', 'chat-open');
   crewBtn.classList.remove('on');
+  const fab = $('chat-fab');
+  fab.classList.remove('open');
+  fab.setAttribute('aria-expanded', 'false');
   window.setTimeout(repaintMovie, 150);
 }
 const FREE_LAYOUTS: readonly Layout[] = ['big', 'meet'];
@@ -2744,6 +2747,7 @@ layoutSelect.addEventListener('change', () => {
 crewBtn.addEventListener('click', () => {
   const open = app.classList.toggle('crew-open');
   crewBtn.classList.toggle('on', open);
+  $('chat-fab').classList.toggle('open', open);
 });
 
 duckCheck.addEventListener('change', () => {
@@ -4631,36 +4635,47 @@ autohideCheck.addEventListener('change', () => {
 
 /**
  * Each bar hides 3 seconds after the pointer leaves it, and stays hidden until the pointer goes back to
- * its own edge of the window: the call bar at the bottom, the top bar at the top, the chat or side panel
- * on the right. Moving the mouse over the movie or the cameras opens nothing. Keyboard focus inside a
- * bar opens it, a tap opens everything (touch screens have no hover), and so does pausing the movie.
+ * its own edge: the call bar (with the chat button) at the bottom, the top bar at the top. Moving over the
+ * movie or the cameras opens nothing. The chat never opens by itself: only its button opens it, and it
+ * folds away with the call bar unless the pointer is on it or a message is half typed.
+ * Keyboard focus in a bar opens it, a tap opens everything (touch has no hover), and so does a pause.
  */
-type Edge = 'bottom' | 'top' | 'side';
-const EDGES: readonly Edge[] = ['bottom', 'top', 'side'];
-const REST_CLASS: Record<Edge, string> = { bottom: 'dock-rest', top: 'top-rest', side: 'side-rest' };
+type Edge = 'bottom' | 'top';
+const EDGES: readonly Edge[] = ['bottom', 'top'];
+const REST_CLASS: Record<Edge, string> = { bottom: 'dock-rest', top: 'top-rest' };
 const EDGE_EL: Record<Edge, string> = {
-  bottom: '.dock, .chat-overlay .mini-chat-form',
+  bottom: ".dock, .chat-fab, .chat-overlay .mini-chat-form, .app.chat-open .chat-panel, .app[data-layout='big'].crew-open .side",
   top: '.topbar',
-  side: ".app[data-layout='big'] .side, .app[data-layout='meet'] .chat-panel",
 };
-const lastIn: Record<Edge, number> = { bottom: Date.now(), top: Date.now(), side: Date.now() };
+const lastIn: Record<Edge, number> = { bottom: Date.now(), top: Date.now() };
+const chatFab = $<HTMLButtonElement>('chat-fab');
+const chatFabBadge = $('chat-fab-badge');
 
 /** Which edges the pointer is at: the strips where a hidden bar comes back. */
-function edgesAt(x: number, y: number): Edge[] {
+function edgesAt(y: number): Edge[] {
   const at: Edge[] = [];
   if (y >= window.innerHeight - 110) at.push('bottom');
   if (y <= 80) at.push('top');
-  if (x >= window.innerWidth - 70) at.push('side');
   return at;
+}
+
+function cinemaPlaying(): boolean {
+  return app.dataset.layout === 'big' && window.innerWidth > 760 && !!party?.movie.get() && !media.paused;
 }
 
 function canRest(edge: Edge): boolean {
   if (!autohideCheck.checked || app.hidden) return false;
   if (document.querySelector('dialog[open], details[open], #moviebar.open')) return false;
-  const cinema = app.dataset.layout === 'big' && window.innerWidth > 760 && !!party?.movie.get() && !media.paused;
-  if (edge === 'bottom') return true;
-  if (edge === 'top') return cinema || app.dataset.layout === 'meet';
-  return app.dataset.layout === 'meet' || (cinema && app.classList.contains('crew-open'));
+  if (edge === 'bottom') return !chatInput.value.trim();
+  return cinemaPlaying() || app.dataset.layout === 'meet';
+}
+
+/** Whether something in this edge's bars is in use: the pointer on it, or keyboard focus in it. */
+function edgeInUse(edge: Edge): boolean {
+  return [...document.querySelectorAll<HTMLElement>(EDGE_EL[edge])].some(
+    // Focus in the chat box alone does not hold it open, or it would stay forever after a message.
+    (el) => el.matches(':hover') || (el.contains(document.activeElement) && document.activeElement !== chatInput),
+  );
 }
 
 let wasPaused = true;
@@ -4670,14 +4685,12 @@ function applyRest(): void {
   if (media.paused && !wasPaused) EDGES.forEach((e) => (lastIn[e] = now));
   wasPaused = media.paused;
   for (const edge of EDGES) {
-    const els = [...document.querySelectorAll<HTMLElement>(EDGE_EL[edge])];
-    // A bar in use stays: the pointer on it, or keyboard focus inside it.
-    if (els.some((el) => el.matches(':hover') || el.contains(document.activeElement))) lastIn[edge] = now;
-    const rest = canRest(edge) && now - lastIn[edge] >= 3000;
-    document.body.classList.toggle(REST_CLASS[edge], rest);
-    if (edge === 'side' && !rest) clearUnread();
+    if (edgeInUse(edge)) lastIn[edge] = now;
+    document.body.classList.toggle(REST_CLASS[edge], canRest(edge) && now - lastIn[edge] >= 3000);
   }
   const b = document.body.classList;
+  if (b.contains('dock-rest') && app.classList.contains('chat-open')) setChatOpen(false);
+  b.toggle('side-rest', b.contains('dock-rest') && cinemaPlaying() && app.classList.contains('crew-open'));
   // The cursor hides only over a playing movie, not over a call.
   b.toggle('idle', b.contains('dock-rest') && b.contains('top-rest') && app.dataset.layout === 'big');
 }
@@ -4690,7 +4703,7 @@ function wakeControls(): void {
 window.addEventListener(
   'pointermove',
   (e) => {
-    const at = edgesAt(e.clientX, e.clientY);
+    const at = edgesAt(e.clientY);
     if (!at.length) return;
     at.forEach((edge) => (lastIn[edge] = Date.now()));
     applyRest();
@@ -4699,22 +4712,64 @@ window.addEventListener(
 );
 window.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'mouse') wakeControls();
-  else if (edgesAt(e.clientX, e.clientY).length) wakeControls();
+  else if (edgesAt(e.clientY).length) wakeControls();
 });
 window.addEventListener('focusin', () => applyRest());
 
-// Cameras only: messages that arrive while the chat is folded are counted on its edge tab.
+// ---------- Chat button: bottom corner, rides with the call bar ----------
 let unread = 0;
-const chatHint = $('chat-hint');
+/** Cameras only folds the chat into the button; the big screen opens the crew panel, which holds the chat. */
+function chatIsOpen(): boolean {
+  return app.dataset.layout === 'meet' ? app.classList.contains('chat-open') : app.classList.contains('crew-open');
+}
+function setChatOpen(open: boolean): void {
+  if (app.dataset.layout === 'meet') app.classList.toggle('chat-open', open);
+  else {
+    app.classList.toggle('crew-open', open);
+    crewBtn.classList.toggle('on', open);
+  }
+  chatFab.classList.toggle('open', open);
+  chatFab.setAttribute('aria-expanded', String(open));
+  chatFab.setAttribute('aria-label', open ? 'Close chat' : 'Open chat');
+  if (open) {
+    clearUnread();
+    lastIn.bottom = Date.now();
+    if (window.innerWidth > 760) window.setTimeout(() => chatInput.focus({ preventScroll: true }), 60);
+  } else if (document.activeElement === chatInput) chatInput.blur();
+}
+chatFab.addEventListener('click', () => {
+  setChatOpen(!chatIsOpen());
+  // Replay the press burst each click.
+  chatFab.classList.remove('burst');
+  void chatFab.offsetWidth;
+  chatFab.classList.add('burst');
+});
+chatFab.addEventListener('animationend', (e) => {
+  if (e.animationName === 'fab-burst') chatFab.classList.remove('burst');
+  if (e.animationName === 'fab-jelly') chatFab.classList.remove('jelly');
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && app.dataset.layout === 'meet' && app.classList.contains('chat-open')) setChatOpen(false);
+});
+document.addEventListener('pointerdown', (e) => {
+  if (app.dataset.layout !== 'meet' || !app.classList.contains('chat-open')) return;
+  const t = e.target as Element | null;
+  if (t?.closest('.chat-panel, .chat-fab')) return;
+  if (!chatInput.value.trim()) setChatOpen(false);
+});
 function clearUnread(): void {
-  if (!unread) return;
   unread = 0;
-  chatHint.dataset.count = '';
+  chatFabBadge.textContent = '';
+  chatFab.classList.remove('has-unread');
 }
 function noteUnread(): void {
-  if (app.dataset.layout !== 'meet' || !document.body.classList.contains('side-rest')) return;
+  if (chatIsOpen() || (app.dataset.layout !== 'meet' && app.dataset.layout !== 'big')) return;
   unread++;
-  chatHint.dataset.count = unread > 9 ? '9+' : String(unread);
+  chatFabBadge.textContent = unread > 9 ? '9+' : String(unread);
+  chatFab.classList.add('has-unread');
+  chatFab.classList.remove('jelly');
+  void chatFab.offsetWidth;
+  chatFab.classList.add('jelly');
 }
 window.setInterval(applyRest, 400);
 

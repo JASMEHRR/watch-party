@@ -118,3 +118,5 @@
 - Known external flake: the pop-out test's "YouTube plays" step now fails on the live site too (YouTube in the headless test browser), so it is YouTube's side, not this change.
 
 - Auto-hide reveals by edge, not by any mouse move: bottom edge opens the call bar, top edge the top bar, right edge the side panel or the Cameras only chat. Taps (touch), keyboard focus and pausing still open everything. The Cameras only chat floats over the cameras so they never reflow; unread messages show as a count on its edge. Undo: restore the old restState/applyRest block in main.ts (commit 5220fb5).
+- Chat opens only from a button in the bottom right corner that rides with the call bar (Cameras only and Big screen). No edge or new-message auto-open. It folds away with the call bar unless the pointer is on it or a message is half typed. Undo: commit c830ab8.
+- Liquid glass lens removed from the top bar and call bar: over a playing movie it redrew every frame and stuttered. Kept on lobby cards. Hidden bars now use visibility after the slide so they cost nothing.
