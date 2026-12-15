@@ -25,7 +25,9 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const link = `http://localhost:${server.address().port}/movie.mp4`;
 
-const browser = await launch();
+// Chrome asks before a website may read apps on this PC (local network access) and a person clicks Allow.
+// A test browser can't click that prompt, so the check is switched off for it, which is the same as Allow.
+const browser = await launch(['--disable-features=LocalNetworkAccessChecks']);
 const media = (p) => p.evaluate(() => window.opiMedia());
 try {
   const host = await person(browser, 'host');

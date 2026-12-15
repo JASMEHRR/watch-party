@@ -59,7 +59,8 @@ try {
   await waitFor(() => host.evaluate(() => !!window.documentPictureInPicture?.window), 5000);
   await host.fill('#link-input', YT_LINK);
   await host.click('#link-form button[type=submit]');
-  const loaded = await waitFor(() => host.evaluate(() => window.opiMedia().kind === 'youtube' && document.querySelector('#yt-host iframe')), 30000);
+  // The player may already have moved into the pop-out, so look in both windows.
+  const loaded = await waitFor(() => host.evaluate(() => window.opiMedia().kind === 'youtube' && !!(document.querySelector('#yt-host iframe') || window.documentPictureInPicture?.window?.document.querySelector('#yt-host iframe'))), 30000);
   check('YouTube loads', !!loaded, loaded ? '' : await toasts(host));
   const turned = await waitFor(() => host.evaluate(() => {
     const d = window.documentPictureInPicture?.window?.document;
