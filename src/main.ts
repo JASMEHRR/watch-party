@@ -5,6 +5,7 @@ import { ICONS, installIconStyles } from './icons';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
+import { EFFECTS, FREE_FX, isFxId, Teleporter, type FxId } from './fx';
 import { canDenoise, denoiseTrack, type Denoised } from './denoise';
 import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
 import { FaceWatcher, type WatchState } from './facewatch';
@@ -2100,7 +2101,7 @@ function renderTiles(): void {
     if (tilesEl.children[i] !== t.el) tilesEl.insertBefore(t.el, tilesEl.children[i] ?? null);
 
     const profile: Profile | null = self ? myProfile() : party.profiles.get(userId);
-    const stream = self ? localStream : (remoteStreams.get(userId) ?? null);
+    const stream = self ? (fxPreview ?? localStream) : (remoteStreams.get(userId) ?? null);
     if (t.stream !== stream) {
       t.stream = stream;
       t.video.srcObject = stream;
@@ -2446,7 +2447,7 @@ function renderFloat(): void {
       minis.set(userId, t);
     }
     if (camFloatTiles.children[i] !== t.el) camFloatTiles.insertBefore(t.el, camFloatTiles.children[i] ?? null);
-    const stream = self ? localStream : (remoteStreams.get(userId) ?? null);
+    const stream = self ? (fxPreview ?? localStream) : (remoteStreams.get(userId) ?? null);
     if (t.stream !== stream) {
       t.stream = stream;
       t.video.srcObject = stream;
@@ -2803,7 +2804,7 @@ function renderPipCall(): void {
       t = { el, video, name, initial, stream: null };
       pipCallItems.set(key, t);
     }
-    const stream = isScreen ? (share?.[1] ?? null) : self ? localStream : (remoteStreams.get(userId) ?? null);
+    const stream = isScreen ? (share?.[1] ?? null) : self ? (fxPreview ?? localStream) : (remoteStreams.get(userId) ?? null);
     if (t.stream !== stream) {
       t.stream = stream;
       t.video.srcObject = stream;
@@ -3074,6 +3075,7 @@ function hdCamera(): boolean {
 
 /** Puts a new video track into the call for everyone, in place of the current one. */
 async function swapVideoTrack(next: MediaStreamTrack): Promise<void> {
+  if (teleporter) await endFx();
   if (!localStream) localStream = new MediaStream();
   const prev = localStream.getVideoTracks()[0] ?? null;
   if (prev === next) return;
@@ -4226,6 +4228,173 @@ document.addEventListener('click', (e) => {
   if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
 });
 
+// ---------- Camera effects: vanish and come back ----------
+const fxFake = localStorage.getItem('opi-test') === 'fx';
+let teleporter: Teleporter | null = null;
+let teleLoad: Promise<Teleporter> | null = null;
+let fxBusy = false;
+let fxLoading = false;
+/** Your own preview while an effect is on, so you see what everyone sees. */
+let fxPreview: MediaStream | null = null;
+const fxMenu = $<HTMLDetailsElement>('fx-menu');
+const fxGo = $<HTMLButtonElement>('fx-go');
+const FX_PRO_TEXT = 'All the camera effects are part of Pro. Crows, Smoke puff and Flash are free.';
+
+function fxChoice(): FxId {
+  const v = localStorage.getItem('wp-fx');
+  return isFxId(v) ? v : 'crows';
+}
+
+for (const fx of EFFECTS) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'fx-btn';
+  b.dataset.fx = fx.id;
+  b.textContent = fx.name;
+  if (!FREE_FX.includes(fx.id)) b.dataset.proFx = '1';
+  b.addEventListener('click', () => {
+    if (!roomProOn && !FREE_FX.includes(fx.id)) {
+      openProSheet(FX_PRO_TEXT);
+      return;
+    }
+    localStorage.setItem('wp-fx', fx.id);
+    renderFx();
+  });
+  $('fx-grid').append(b);
+}
+
+function renderFx(): void {
+  const choice = fxChoice();
+  document.querySelectorAll<HTMLElement>('.fx-btn').forEach((b) => {
+    b.classList.toggle('on', b.dataset.fx === choice);
+    b.classList.toggle('locked', !!b.dataset.proFx && !roomProOn);
+  });
+  const gone = !!teleporter?.gone;
+  const go = $<HTMLButtonElement>('fx-go');
+  go.disabled = fxBusy;
+  go.textContent = fxLoading ? 'Getting the effect ready...' : gone ? 'Come back' : 'Vanish';
+  $('fx-menu').classList.toggle('gone', gone);
+}
+
+function setFxPreview(stream: MediaStream | null): void {
+  fxPreview = stream;
+  const selfId = party?.selfId;
+  if (selfId) {
+    const tile = tiles.get(selfId);
+    if (tile) tile.stream = null;
+    const mini = minis.get(selfId);
+    if (mini) mini.stream = null;
+  }
+  renderTiles();
+}
+
+/** Loads the cut-out model for this camera once, and keeps a picture of the room behind you fresh. */
+async function ensureTeleporter(cam: MediaStreamTrack): Promise<Teleporter> {
+  if (teleporter?.source === cam) return teleporter;
+  teleporter?.stop();
+  teleporter = null;
+  teleLoad ??= Teleporter.create(cam, fxFake).finally(() => {
+    teleLoad = null;
+  });
+  const t = await teleLoad;
+  if (liveCamTrack() !== cam) {
+    t.stop();
+    throw new Error('the camera changed, try again');
+  }
+  teleporter = t;
+  return t;
+}
+
+async function toggleFx(): Promise<void> {
+  if (fxBusy || !party?.selfId) return;
+  if (teleporter?.gone) return comeBack();
+  const effect = fxChoice();
+  if (!roomProOn && !FREE_FX.includes(effect)) {
+    openProSheet(FX_PRO_TEXT);
+    return;
+  }
+  const cam = liveCamTrack();
+  if (!cam || !camOn) {
+    toast('Turn your camera on first, then vanish.');
+    return;
+  }
+  fxBusy = true;
+  fxLoading = teleporter?.source !== cam;
+  renderFx();
+  try {
+    const t = await ensureTeleporter(cam);
+    fxLoading = false;
+    renderFx();
+    await party.room.replaceTrack(cam, t.output);
+    setFxPreview(new MediaStream([t.output]));
+    await t.vanish(effect);
+  } catch (err) {
+    toast(`Couldn't play the effect: ${errorText(err)}`, 'error');
+    await endFx();
+  } finally {
+    fxBusy = false;
+    fxLoading = false;
+    renderFx();
+  }
+}
+
+async function comeBack(): Promise<void> {
+  const t = teleporter;
+  if (!t || fxBusy) return;
+  fxBusy = true;
+  renderFx();
+  try {
+    await t.appear();
+  } finally {
+    await restoreCam();
+    fxBusy = false;
+    renderFx();
+  }
+}
+
+/** Sends the plain camera again. */
+async function restoreCam(): Promise<void> {
+  if (!fxPreview) return;
+  const t = teleporter;
+  if (t && party) await party.room.replaceTrack(t.output, t.source).catch(() => undefined);
+  setFxPreview(null);
+}
+
+/** Drops the effect at once, before the camera changes or turns off. */
+async function endFx(): Promise<void> {
+  await restoreCam();
+  teleporter?.stop();
+  teleporter = null;
+  renderFx();
+}
+
+fxGo.addEventListener('click', () => void toggleFx());
+fxMenu.addEventListener('toggle', () => {
+  if (!fxMenu.open) return;
+  renderFx();
+  // Start the model and the room picture now, so the first vanish is instant.
+  const cam = liveCamTrack();
+  if (!cam || !camOn || teleporter?.source === cam || fxBusy) return;
+  fxLoading = true;
+  renderFx();
+  ensureTeleporter(cam)
+    .catch((err) => toast(`Couldn't load the camera effects: ${errorText(err)}`, 'error'))
+    .finally(() => {
+      fxLoading = false;
+      renderFx();
+    });
+});
+document.addEventListener('click', (e) => {
+  if (fxMenu.open && !fxMenu.contains(e.target as Node)) fxMenu.open = false;
+});
+(window as unknown as { opiFx: () => unknown }).opiFx = () => ({
+  ready: !!teleporter,
+  gone: !!teleporter?.gone,
+  busy: fxBusy,
+  sending: fxPreview ? 'effect' : 'camera',
+});
+renderFx();
+
 // ---------- Auto leave ----------
 let leaveTimer: number | null = null;
 let countdown: { timer: number; el: HTMLElement } | null = null;
@@ -4860,6 +5029,11 @@ function renderProUi(): void {
   document
     .querySelectorAll<HTMLElement>('.react-btn[data-pro-reaction]')
     .forEach((b) => b.classList.toggle('locked', !roomProOn));
+  try {
+    renderFx();
+  } catch {
+    // The Pro check ran before the camera effects part of this file: it draws itself when it loads.
+  }
   guardCheck.checked = roomProOn && localStorage.getItem('opi-guard') === 'on';
   $<HTMLInputElement>('ambient-check').checked = roomProOn && localStorage.getItem('opi-ambient') !== 'off';
   const sleep = roomProOn ? localStorage.getItem('opi-sleep') || 'off' : 'off';
@@ -6065,6 +6239,10 @@ document.addEventListener('keydown', (e) => {
     case 't':
     case 'T':
       if (!e.repeat) startTalk();
+      break;
+    case 'g':
+    case 'G':
+      if (!e.repeat) void toggleFx();
       break;
     case '?':
       openKeys();
