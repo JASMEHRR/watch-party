@@ -66,32 +66,63 @@ try {
   const back = await waitFor(() => fxState(host).then((s) => !s.gone && !s.busy && s.sending === 'camera'), 6000);
   check('pressing G again brings the host back to the plain camera', !!back, JSON.stringify(await fxState(host)));
 
-  // Hand sign: switch it on, then hold the peace sign for half a second.
+  // Hand signs: switch them on; the ninja Tiger seal is the default.
   await host.evaluate(() => (document.getElementById('fx-menu').open = true));
   await host.click('#fx-hand-check');
   check('the hand sign switch turns on', await host.$eval('#fx-hand-check', (e) => e.checked));
-  check('peace sign is the default sign', (await host.$eval('#fx-hand-sign', (e) => e.value)) === 'Victory');
+  check('the Tiger seal is the default sign', (await host.$eval('#fx-hand-sign', (e) => e.value)) === 'Seal_Tiger');
+  check('it says how to make the seal', (await host.$eval('#fx-hand-how', (e) => e.textContent)).includes('both pointing straight up'));
   check('the reader starts', !!(await waitFor(() => fxState(host).then((s) => s.hand), 8000)));
+  await host.screenshot({ path: `${shots}/fx-hand-panel.png` });
   await host.evaluate(() => (document.getElementById('fx-menu').open = false));
-  const hold = async (sign, ms) => {
+
+  // Hands built point by point the way the hand model reports them (wrist, then 4 points a finger).
+  const A = 16 / 9;
+  const makeHand = ({ wx, wy, ux, uy, side = 1, fingers = [1, 1, 0, 0], tips = [-0.18, -0.12, 0.1, 0.27], s = 0.12 }) => {
+    const vx = -uy * side;
+    const vy = ux * side;
+    const P = (a, b) => ({ x: (wx + (ux * a + vx * b) * s) / A, y: wy + (uy * a + vy * b) * s });
+    const pts = [P(0, 0), P(0.3, -0.35), P(0.55, -0.4), P(0.7, -0.3), P(0.8, -0.15)];
+    const lanes = [-0.25, -0.08, 0.1, 0.27];
+    lanes.forEach((b, f) => {
+      const lane = (k) => b + (tips[f] - b) * k;
+      if (fingers[f]) pts.push(P(1, b), P(1.4, lane(0.45)), P(1.65, lane(0.75)), P(1.85, tips[f]));
+      else pts.push(P(1, b), P(1.2, b), P(1, b), P(0.85, b));
+    });
+    return pts;
+  };
+  const up = { ux: 0, uy: -1 };
+  const tiger = [makeHand({ wx: 0.88, wy: 0.75, ...up }), makeHand({ wx: 0.9, wy: 0.75, ...up, side: -1 })];
+  const cross = [makeHand({ wx: 0.89, wy: 0.8, ...up }), makeHand({ wx: 0.698, wy: 0.619, ux: 1, uy: 0 })];
+  const one = [makeHand({ wx: 0.89, wy: 0.75, ...up })];
+  const peace = [makeHand({ wx: 0.89, wy: 0.75, ...up, tips: [-0.6, 0.25, 0.1, 0.27] })];
+  const palm = [makeHand({ wx: 0.89, wy: 0.75, ...up, fingers: [1, 1, 1, 1] })];
+  const read = (h) => host.evaluate((x) => window.opiFxHands(x), h);
+  check('two hands, two fingers up together, read as the Tiger seal', (await read(tiger)) === 'Seal_Tiger', await read(tiger));
+  check('fingers crossed in a plus read as the Cross seal', (await read(cross)) === 'Seal_Cross', await read(cross));
+  check('one hand, two fingers together, reads as the one-hand seal', (await read(one)) === 'Seal_One', await read(one));
+  check('a peace sign V is not a seal', (await read(peace)) === '', await read(peace));
+  check('an open hand is not a seal', (await read(palm)) === '', await read(palm));
+
+  const hold = async (hands, ms) => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
-      await host.evaluate((x) => window.opiFxSign(x), sign);
+      await read(hands);
       await sleep(100);
     }
   };
-  await hold('Open_Palm', 900);
+  await hold(one, 900);
   await sleep(300);
-  check('a different sign does nothing', !(await fxState(host)).gone && (await fxState(host)).sending === 'camera');
-  await hold('Victory', 250);
-  await hold('', 200);
+  check('a different seal does nothing', (await fxState(host)).sending === 'camera');
+  await hold(tiger, 250);
+  await hold([], 200);
   await sleep(300);
-  check('a quick flash of the sign does nothing', (await fxState(host)).sending === 'camera');
-  await hold('Victory', 750);
-  check('holding the peace sign vanishes', !!(await waitFor(() => fxState(host).then((s) => s.gone), 5000)));
-  await hold('', 300);
+  check('a quick flash of the seal does nothing', (await fxState(host)).sending === 'camera');
+  await hold(tiger, 750);
+  check('holding the Tiger seal vanishes', !!(await waitFor(() => fxState(host).then((s) => s.gone), 5000)));
+  await hold([], 300);
   await sleep(2600);
-  await hold('Victory', 750);
+  await hold(tiger, 750);
   check('holding it again brings you back', !!(await waitFor(() => fxState(host).then((s) => !s.gone && !s.busy && s.sending === 'camera'), 6000)));
 
   // Turning the camera off while gone drops the effect cleanly.

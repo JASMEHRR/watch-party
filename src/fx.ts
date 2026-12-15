@@ -29,6 +29,10 @@ const DURATION: Partial<Record<FxId, number>> = { crows: 1900 };
 const FRAME_MS = 33;
 /** Before an effect runs, the background picture is kept fresh a few times a second. */
 const WARM_MS = 300;
+/** While an effect plays, finding you in the picture is the slow part: do it every other frame and reuse it. */
+const SEG_MS = 60;
+/** The plain picture runs this long before the effect starts. */
+const LEAD_MS = 250;
 const MAX_W = 960;
 /** The width the model looks at. */
 const MW = 256;
@@ -530,8 +534,11 @@ export class Teleporter {
   private seed = 1;
   private pts: Array<[number, number]> = [];
   private lastWarm = 0;
+  private lastSeg = 0;
   private done: (() => void) | null = null;
   private readonly timer: number;
+  /** Frame timings while an effect plays, for tests and tuning. */
+  readonly timing = { frames: 0, mask: 0, plate: 0, draw: 0, last: 0, gaps: [] as number[] };
 
   private constructor(
     readonly source: MediaStreamTrack,
@@ -557,6 +564,8 @@ export class Teleporter {
     this.box = { x: this.W * 0.3, y: this.H * 0.15, w: this.W * 0.4, h: this.H * 0.85, cx: this.W / 2, cy: this.H * 0.57 };
     out.drawImage(video, 0, 0, this.W, this.H);
     this.output = outCanvas.captureStream(30).getVideoTracks()[0];
+    // Tells the call to keep the frame rate up rather than the sharpness while things move fast.
+    this.output.contentHint = 'motion';
     this.timer = window.setInterval(this.tick, FRAME_MS);
   }
 
@@ -613,7 +622,8 @@ export class Teleporter {
     this.finish();
     this.seed = (Math.random() * 2 ** 31) | 0;
     this.pts = this.samplePoints();
-    this.started = performance.now();
+    // Vanishing starts a moment late: the picture switches to this one first, so friends see the whole burst.
+    this.started = performance.now() + (phase === 'out' ? LEAD_MS : 0);
     this.phase = phase;
     return new Promise<void>((resolve) => {
       this.done = resolve;
@@ -633,9 +643,25 @@ export class Teleporter {
     if (!active && now - this.lastWarm < WARM_MS) return;
     this.lastWarm = now;
     try {
-      this.readMask(now);
-      this.updatePlate(active);
+      const fresh = !active || now - this.lastSeg >= SEG_MS;
+      if (fresh) {
+        this.lastSeg = now;
+        this.readMask(now);
+      }
+      const t1 = performance.now();
+      if (fresh) this.updatePlate(active);
+      const t2 = performance.now();
       if (active) this.compose(now);
+      if (active) {
+        const t3 = performance.now();
+        const m = this.timing;
+        if (m.last) m.gaps.push(now - m.last);
+        m.last = now;
+        m.frames++;
+        m.mask += t1 - now;
+        m.plate += t2 - t1;
+        m.draw += t3 - t2;
+      } else this.timing.last = 0;
     } catch (err) {
       console.warn('Camera effect frame failed:', err);
     }
@@ -795,12 +821,52 @@ export class Teleporter {
 
 // ---------- Hand signs: vanish or come back without touching anything ----------
 
-export type HandSign = 'Victory' | 'Open_Palm' | 'Thumb_Up';
-export const HAND_SIGNS: ReadonlyArray<{ id: HandSign; name: string }> = [
-  { id: 'Victory', name: 'Peace sign ✌️' },
-  { id: 'Open_Palm', name: 'Open hand 🖐️' },
-  { id: 'Thumb_Up', name: 'Thumbs up 👍' },
+export type HandSign = 'Seal_Tiger' | 'Seal_Cross' | 'Seal_One' | 'Victory' | 'Open_Palm' | 'Thumb_Up';
+export const HAND_SIGNS: ReadonlyArray<{ id: HandSign; name: string; how: string }> = [
+  { id: 'Seal_Tiger', name: 'Tiger seal 🐯 (two hands)', how: 'Hands together, index and middle fingers of both pointing straight up, side by side.' },
+  { id: 'Seal_Cross', name: 'Cross seal ✚ (two hands)', how: 'Index and middle fingers of both hands out, crossed in a plus: one hand up, one sideways.' },
+  { id: 'Seal_One', name: 'One-hand seal ☝️', how: 'One hand, index and middle fingers up and pressed together, the others folded.' },
+  { id: 'Victory', name: 'Peace sign ✌️', how: 'Index and middle fingers up in a V.' },
+  { id: 'Open_Palm', name: 'Open hand 🖐️', how: 'Your open hand, facing the camera.' },
+  { id: 'Thumb_Up', name: 'Thumbs up 👍', how: 'A thumbs up.' },
 ];
+
+type Pt = { x: number; y: number };
+const dist = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
+const lerpPt = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+/** How far a fingertip reaches from the wrist, against its knuckle: about 2 straight out, about 1 folded. */
+const reach = (h: Pt[], knuckle: number, tip: number): number => dist(h[0], h[tip]) / Math.max(1e-6, dist(h[0], h[knuckle]));
+/** Index and middle fingers out, ring and little fingers folded. */
+const twoFingers = (h: Pt[]): boolean =>
+  reach(h, 5, 8) > 1.5 && reach(h, 9, 12) > 1.5 && reach(h, 13, 16) < 1.4 && reach(h, 17, 20) < 1.45;
+const handSize = (h: Pt[]): number => dist(h[0], h[9]);
+/** Which way the two fingers point, as a unit vector (picture y grows downward). */
+function pointing(h: Pt[]): Pt {
+  const base = lerpPt(h[5], h[9], 0.5);
+  const tip = lerpPt(h[8], h[12], 0.5);
+  const len = dist(base, tip) || 1;
+  return { x: (tip.x - base.x) / len, y: (tip.y - base.y) / len };
+}
+
+/**
+ * Reads the ninja hand seals from the 21 points the model finds on each hand (wrist 0, then four points per
+ * finger from the thumb). `aspect` is the picture's width over its height, so distances are true.
+ */
+export function readSeal(hands: ReadonlyArray<ReadonlyArray<Pt>>, aspect: number): HandSign | null {
+  const hs = hands.filter((h) => h.length >= 21).map((h) => h.map((p) => ({ x: p.x * aspect, y: p.y })));
+  const two = hs.filter(twoFingers);
+  if (two.length >= 2) {
+    const [a, b] = two;
+    const s = (handSize(a) + handSize(b)) / 2;
+    const da = pointing(a);
+    const db = pointing(b);
+    if (da.y < -0.6 && db.y < -0.6 && dist(a[8], b[8]) < 0.7 * s && dist(a[12], b[12]) < 0.8 * s) return 'Seal_Tiger';
+    const across = Math.abs(da.x * db.x + da.y * db.y) < 0.45;
+    if (across && dist(lerpPt(a[5], a[8], 0.6), lerpPt(b[5], b[8], 0.6)) < 0.8 * s) return 'Seal_Cross';
+  }
+  for (const h of two) if (pointing(h).y < -0.7 && dist(h[8], h[12]) < 0.35 * handSize(h)) return 'Seal_One';
+  return null;
+}
 export const isHandSign = (v: unknown): v is HandSign => HAND_SIGNS.some((s) => s.id === v);
 
 const GESTURE_URL =
@@ -897,7 +963,8 @@ export class HandWatch {
         .map((g) => g[0])
         .filter((g) => g && g.score >= MIN_SCORE)
         .sort((a, b) => b.score - a.score)[0];
-      this.feed(best?.categoryName ?? '', now);
+      const aspect = (this.video.videoWidth || 16) / (this.video.videoHeight || 9);
+      this.feed(readSeal(res.landmarks, aspect) ?? best?.categoryName ?? '', now);
     } catch (err) {
       console.warn('Hand sign look failed:', err);
     }

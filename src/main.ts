@@ -5,7 +5,7 @@ import { ICONS, installIconStyles } from './icons';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
-import { EFFECTS, FREE_FX, HAND_SIGNS, HandWatch, isFxId, isHandSign, Teleporter, type FxId, type HandSign } from './fx';
+import { EFFECTS, FREE_FX, HAND_SIGNS, HandWatch, isFxId, isHandSign, readSeal, Teleporter, type FxId, type HandSign } from './fx';
 import { canDenoise, denoiseTrack, type Denoised } from './denoise';
 import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
 import { FaceWatcher, type WatchState } from './facewatch';
@@ -4325,9 +4325,11 @@ async function toggleFx(): Promise<void> {
     const t = await ensureTeleporter(cam);
     fxLoading = false;
     renderFx();
+    // Start drawing first (the plain picture for a moment), then switch the call over to it.
+    const played = t.vanish(effect);
     await party.room.replaceTrack(cam, t.output);
     setFxPreview(new MediaStream([t.output]));
-    await t.vanish(effect);
+    await played;
   } catch (err) {
     toast(`Couldn't play the effect: ${errorText(err)}`, 'error');
     await endFx();
@@ -4393,6 +4395,7 @@ document.addEventListener('click', (e) => {
   busy: fxBusy,
   sending: fxPreview ? 'effect' : 'camera',
   hand: !!handWatch,
+  timing: teleporter?.timing,
 });
 renderFx();
 
@@ -4412,8 +4415,10 @@ function handSign(): HandSign | null {
 function renderHand(note = ''): void {
   const sign = handSign();
   handCheck.checked = !!sign;
-  handSelect.value = sign ?? localStorage.getItem('wp-fx-hand-last') ?? 'Victory';
+  handSelect.value = sign ?? localStorage.getItem('wp-fx-hand-last') ?? 'Seal_Tiger';
+  if (!handSelect.value) handSelect.value = 'Seal_Tiger';
   handSelect.disabled = !sign;
+  $('fx-hand-how').textContent = HAND_SIGNS.find((s) => s.id === handSelect.value)?.how ?? '';
   const el = $('fx-hand-note');
   el.textContent = note;
   el.hidden = !note;
@@ -4444,7 +4449,7 @@ async function syncHandWatch(): Promise<void> {
 }
 
 handCheck.addEventListener('change', () => {
-  if (handCheck.checked) localStorage.setItem('wp-fx-hand', handSelect.value || 'Victory');
+  if (handCheck.checked) localStorage.setItem('wp-fx-hand', handSelect.value || 'Seal_Tiger');
   else localStorage.removeItem('wp-fx-hand');
   renderHand();
   void syncHandWatch();
@@ -4452,11 +4457,21 @@ handCheck.addEventListener('change', () => {
 handSelect.addEventListener('change', () => {
   localStorage.setItem('wp-fx-hand-last', handSelect.value);
   if (handCheck.checked) localStorage.setItem('wp-fx-hand', handSelect.value);
+  renderHand();
   void syncHandWatch();
 });
 window.setInterval(() => void syncHandWatch(), 2000);
 renderHand();
-if (fxFake) (window as unknown as { opiFxSign: (s: string) => void }).opiFxSign = (s) => handWatch?.feed(s);
+if (fxFake) {
+  const w = window as unknown as { opiFxSign: (s: string) => void; opiFxHands: (h: Array<Array<{ x: number; y: number }>>) => string };
+  w.opiFxSign = (s) => handWatch?.feed(s);
+  // Tests hand in the points a hand model would find; returns the seal read from them.
+  w.opiFxHands = (hands) => {
+    const seal = readSeal(hands, 16 / 9) ?? '';
+    handWatch?.feed(seal);
+    return seal;
+  };
+}
 
 // ---------- Auto leave ----------
 let leaveTimer: number | null = null;
