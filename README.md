@@ -45,6 +45,17 @@ Free rooms fit 4 people. Pro (12 people, links, screen share, pop out, more layo
 4. Project settings > Your apps > Web (`</>`), register `onepieceit`, copy the four values (apiKey, authDomain, projectId, appId) into `src/firebase-config.ts`, then commit and push. These values are public by design; the rules protect the data.
 Until step 4, sign-in stays hidden and codes work on any device as before.
 
+## OnePieceIt Camera FX (browser extension)
+The camera effects as a Chrome, Edge or Brave extension for Google Meet, Microsoft Teams, Zoom in the browser,
+Discord, Whereby and Jitsi. Source in extension/, install page at /extension.html.
+- Build: `node extension/build.mjs` makes extension/build (load it with Load unpacked) and
+  extension/release/onepieceit-camera-fx.zip. Models download once into E:/cache/opi-models.
+- Test: `node extension/build.mjs --test` then `node tests/extension.mjs` (Chrome, a strict-CSP call page, fake camera).
+- Release: `gh release create camera-fx-vX.Y.Z extension/release/onepieceit-camera-fx.zip` (bump VERSION in
+  extension/build.mjs first). The site's download button always takes the newest release.
+- Pro: the same codes as the site (public/pro-codes.json), checked in the popup.
+- Chrome Web Store: needs a one-time 5 USD developer account; then upload the zip.
+
 ## OnePieceIt features
 - Pick a file, paste a local link (sent ahead peer to peer), or paste a YouTube or web video link (everyone streams it directly, in sync).
 - Look: Cinema glass. On Big screen the movie fills the window and the bars float on it as clear glass; while the movie plays they slide away after 3 seconds and come back on any mouse move, tap or key. The call bar does the same in every layout (setting: Hide controls when idle).

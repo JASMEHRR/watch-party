@@ -6276,3 +6276,8 @@ body.calm .fx-pop {
   font-size: 0.86rem;
   font-weight: 600;
 }
+
+.fx-hint a {
+  color: #ffd27a;
+  font-weight: 600;
+}

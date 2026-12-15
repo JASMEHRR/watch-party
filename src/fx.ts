@@ -105,6 +105,12 @@ class Ticker {
   private timer = 0;
 
   constructor(private ms: number, private readonly fn: () => void) {
+    // Call sites lock workers down, and browsers do not slow a tab that is using the camera, so the extension
+    // uses a plain timer.
+    if (__OPI_EXT__) {
+      this.start();
+      return;
+    }
     try {
       const src = 'let t=0;onmessage=(e)=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data)}';
       const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
@@ -165,26 +171,66 @@ function dropVideo(video: HTMLVideoElement): void {
   video.remove();
 }
 
+/**
+ * Where the models and their runtime come from. The site loads its own copies; the browser extension hands in
+ * the ones packed inside it (web pages like Meet do not let an extension load outside scripts).
+ */
+export interface VisionFiles {
+  fileset: () => Promise<{ wasmLoaderPath: string; wasmBinaryPath: string }>;
+  segmenter: string;
+  gesture: string;
+  /** Runs before each model is made (the extension puts the runtime back in place here). */
+  before?: () => void;
+}
+
+function siteFileset(): Promise<{ wasmLoaderPath: string; wasmBinaryPath: string }> {
+  // The extension build leaves the site's copies out entirely (it packs its own).
+  return __OPI_EXT__
+    ? Promise.reject(new Error('The extension must call useVisionFiles first.'))
+    : Promise.all([
+        import('@mediapipe/tasks-vision/vision_wasm_internal.js?url'),
+        import('@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'),
+      ]).then(([loader, binary]) => ({ wasmLoaderPath: loader.default, wasmBinaryPath: binary.default }));
+}
+
+let files: VisionFiles = { fileset: siteFileset, segmenter: MODEL_URL, gesture: '' };
+
+export function useVisionFiles(f: VisionFiles): void {
+  files = f;
+}
+
+/** Models are made one at a time: the runtime is shared and is cleared after each one is made. */
+let visionQueue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(make: () => Promise<T>): Promise<T> {
+  const next = visionQueue.then(make, make);
+  visionQueue = next.catch(() => undefined);
+  return next;
+}
+
 let modelLoad: Promise<ImageSegmenter> | null = null;
 
 async function createModel(): Promise<ImageSegmenter> {
-  const [{ ImageSegmenter }, loader, binary] = await Promise.all([
-    import('@mediapipe/tasks-vision'),
-    import('@mediapipe/tasks-vision/vision_wasm_internal.js?url'),
-    import('@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'),
-  ]);
-  const fileset = { wasmLoaderPath: loader.default, wasmBinaryPath: binary.default };
+  const [{ ImageSegmenter }, fileset] = await Promise.all([import('@mediapipe/tasks-vision'), files.fileset()]);
   const options = (delegate: 'GPU' | 'CPU') => ({
-    baseOptions: { modelAssetPath: MODEL_URL, delegate },
+    baseOptions: { modelAssetPath: files.segmenter, delegate },
     runningMode: 'VIDEO' as const,
     outputConfidenceMasks: true,
     outputCategoryMask: false,
   });
-  try {
-    return await ImageSegmenter.createFromOptions(fileset, options('GPU'));
-  } catch {
-    return await ImageSegmenter.createFromOptions(fileset, options('CPU'));
-  }
+  return oneAtATime(async () => {
+    try {
+      files.before?.();
+      return await ImageSegmenter.createFromOptions(fileset, options('GPU'));
+    } catch {
+      files.before?.();
+      return await ImageSegmenter.createFromOptions(fileset, options('CPU'));
+    }
+  });
+}
+
+/** Starts loading the cut-out model early, so the first effect does not wait for it. */
+export function preloadFx(): Promise<void> {
+  return model().then(() => undefined);
 }
 
 /** One model for the whole page, loaded once. A failed load can be tried again. */
@@ -855,6 +901,8 @@ export class Teleporter {
   private readonly conf: Float32Array;
   private invert = false;
   private hasConf = false;
+  /** The browser extension sends this picture all the time, so the plain camera has to keep flowing through it. */
+  passthrough = false;
   private costs: number[] = [];
   private lastStep = 0;
   private box: Box;
@@ -988,9 +1036,14 @@ export class Teleporter {
     if (this.video.readyState < 2 || this.source.readyState !== 'live') return;
     const now = performance.now();
     const active = this.phase !== 'idle' || this.trailOn;
-    if (!active && now - this.lastWarm < WARM_MS) return;
-    this.lastWarm = now;
+    if (!active && !this.passthrough && now - this.lastWarm < WARM_MS) return;
     try {
+      if (!active && this.passthrough) {
+        // Nothing playing: send the plain camera, and look for the person only now and then.
+        this.out.drawImage(this.video, 0, 0, this.W, this.H);
+        if (now - this.lastWarm < WARM_MS) return;
+      }
+      this.lastWarm = now;
       const fresh = !active || now - this.lastSeg >= TIERS[tier].segMs;
       if (fresh) {
         this.lastSeg = now;
@@ -1391,22 +1444,21 @@ type GestureModel = import('@mediapipe/tasks-vision').GestureRecognizer;
 let gestureLoad: Promise<GestureModel> | null = null;
 
 async function createGestureModel(): Promise<GestureModel> {
-  const [{ GestureRecognizer }, loader, binary] = await Promise.all([
-    import('@mediapipe/tasks-vision'),
-    import('@mediapipe/tasks-vision/vision_wasm_internal.js?url'),
-    import('@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'),
-  ]);
-  const fileset = { wasmLoaderPath: loader.default, wasmBinaryPath: binary.default };
+  const [{ GestureRecognizer }, fileset] = await Promise.all([import('@mediapipe/tasks-vision'), files.fileset()]);
   const options = (delegate: 'GPU' | 'CPU') => ({
-    baseOptions: { modelAssetPath: GESTURE_URL, delegate },
+    baseOptions: { modelAssetPath: files.gesture || GESTURE_URL, delegate },
     runningMode: 'VIDEO' as const,
     numHands: 2,
   });
-  try {
-    return await GestureRecognizer.createFromOptions(fileset, options('GPU'));
-  } catch {
-    return await GestureRecognizer.createFromOptions(fileset, options('CPU'));
-  }
+  return oneAtATime(async () => {
+    try {
+      files.before?.();
+      return await GestureRecognizer.createFromOptions(fileset, options('GPU'));
+    } catch {
+      files.before?.();
+      return await GestureRecognizer.createFromOptions(fileset, options('CPU'));
+    }
+  });
 }
 
 function gestureModel(): Promise<GestureModel> {

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OnePieceIt Camera FX: vanish in Meet, Teams and Zoom</title>
+    <meta name="description" content="A browser extension that brings OnePieceIt's camera effects to Google Meet, Microsoft Teams, Zoom, Discord, Whereby and Jitsi." />
+    <link rel="icon" href="extension-icon.png" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --soft: rgba(255, 255, 255, 0.7);
+        --line: rgba(255, 255, 255, 0.12);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font: 16px/1.55 system-ui, -apple-system, 'Segoe UI', sans-serif;
+        color: #fff;
+        background: radial-gradient(1200px 600px at 50% -200px, #26304a, #0b0d13 70%);
+        min-height: 100vh;
+      }
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 56px 20px 64px;
+      }
+      header {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(26px, 5vw, 36px);
+        line-height: 1.15;
+      }
+      .lead {
+        margin: 18px 0 0;
+        font-size: 18px;
+        color: var(--soft);
+      }
+      .cta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin: 28px 0 8px;
+      }
+      .btn {
+        display: inline-block;
+        padding: 13px 22px;
+        border-radius: 999px;
+        font-weight: 700;
+        text-decoration: none;
+        color: #1b1405;
+        background: linear-gradient(180deg, #ffd884, #f3b53f);
+      }
+      .btn.ghost {
+        color: #fff;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid var(--line);
+      }
+      h2 {
+        margin: 40px 0 12px;
+        font-size: 20px;
+      }
+      ol,
+      ul {
+        margin: 0;
+        padding-left: 22px;
+      }
+      li {
+        margin: 8px 0;
+      }
+      li::marker {
+        color: #ffd27a;
+        font-weight: 700;
+      }
+      .card {
+        margin-top: 12px;
+        padding: 18px 20px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.04);
+      }
+      code,
+      kbd {
+        padding: 1px 6px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        font-size: 14px;
+        background: rgba(255, 255, 255, 0.06);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 12px;
+      }
+      .grid .card {
+        margin: 0;
+      }
+      .grid b {
+        display: block;
+        margin-bottom: 4px;
+      }
+      .soft {
+        color: var(--soft);
+      }
+      a {
+        color: #ffd27a;
+      }
+      footer {
+        margin-top: 48px;
+        font-size: 14px;
+        color: var(--soft);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="extension-icon.png" alt="" width="56" height="56" />
+        <h1>OnePieceIt Camera FX</h1>
+      </header>
+      <p class="lead">Vanish from your camera in any call: a flock of crows, a puff of smoke with a log left behind, a teleport or a cloud of dust. Set it off with a hand sign and everyone in the call sees it.</p>
+      <div class="cta">
+        <a class="btn" id="download" href="https://github.com/JASMEHRR/watch-party/releases/latest/download/onepieceit-camera-fx.zip">Download for Chrome, Edge or Brave</a>
+        <a class="btn ghost" href="./">Back to OnePieceIt</a>
+      </div>
+      <p class="soft">Free to use. OnePieceIt Pro codes unlock every effect and the afterimage trail.</p>
+
+      <h2>Where it works</h2>
+      <p class="soft">Google Meet, Microsoft Teams, Zoom (in the browser), Discord, Whereby and Jitsi, on Windows and Mac, in Chrome, Edge or Brave.</p>
+
+      <h2>Install it (about a minute)</h2>
+      <div class="card">
+        <ol>
+          <li>Download the zip above and unzip it into a folder you will keep (Documents is fine).</li>
+          <li>Open <code>chrome://extensions</code> (in Edge, <code>edge://extensions</code>).</li>
+          <li>Turn on <b>Developer mode</b> (a switch at the top right, or on the left in Edge).</li>
+          <li>Click <b>Load unpacked</b> and choose the folder you unzipped.</li>
+          <li>Click the puzzle piece next to the address bar and pin <b>OnePieceIt Camera FX</b>.</li>
+          <li>Join a call. If it was already open, reload the page first.</li>
+        </ol>
+      </div>
+
+      <h2>Use it</h2>
+      <div class="grid">
+        <div class="card"><b>Palms pressed together</b><span class="soft">Log swap: smoke, and a log where you sat.</span></div>
+        <div class="card"><b>Two fingers at your forehead</b><span class="soft">Teleport: a flash of light and you are gone.</span></div>
+        <div class="card"><b>Peace sign</b><span class="soft">Dust: you crumble away.</span></div>
+        <div class="card"><b><kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd></b><span class="soft">Vanish with the effect picked in the extension, press again to come back.</span></div>
+      </div>
+      <p class="soft">Hold a sign for half a second. Any sign brings you back. Pick the effect, the hand signs and the quality from the extension's button in the toolbar.</p>
+
+      <h2>Private by design</h2>
+      <ul class="soft">
+        <li>Everything runs on your computer. The extension never sends your camera anywhere; the call gets the picture as usual.</li>
+        <li>It only runs on the call sites listed above.</li>
+        <li>On a slower computer it picks a lighter level by itself, or choose Light in the extension.</li>
+      </ul>
+      <footer>Made by JasMehr for OnePieceIt.</footer>
+    </main>
+  </body>
+</html>

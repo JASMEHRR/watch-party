@@ -14,3 +14,7 @@ dist-test/
 
 # Pro codes stay on this computer only
 private/
+
+# Extension build output and downloaded models
+extension/build/
+extension/release/

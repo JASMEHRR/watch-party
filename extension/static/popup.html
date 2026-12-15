@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>OnePieceIt Camera FX</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="icons/icon48.png" alt="" width="28" height="28" />
+      <div>
+        <h1>OnePieceIt Camera FX</h1>
+        <p class="lead" id="where">Checking this tab...</p>
+      </div>
+    </header>
+
+    <label class="row switch-line"><span>Effects on my camera</span><input type="checkbox" role="switch" id="on" /></label>
+    <p class="hint">Works in Google Meet, Microsoft Teams, Zoom, Discord, Whereby and Jitsi in this browser. A change here applies the next time the call turns your camera on.</p>
+
+    <button class="go" id="go" type="button">Vanish</button>
+    <p class="hint center">Or press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> in the call tab.</p>
+
+    <h2>Effect</h2>
+    <div class="grid" id="grid"></div>
+
+    <h2>Hand sign</h2>
+    <select id="hand"></select>
+    <p class="hint" id="hand-how"></p>
+
+    <label class="row switch-line"><span>Afterimage trail <b class="tag">Pro</b></span><input type="checkbox" role="switch" id="trail" /></label>
+    <p class="hint">Move fast and coloured copies of you trail behind.</p>
+
+    <h2>Quality</h2>
+    <select id="quality">
+      <option value="auto">Auto: fits this computer</option>
+      <option value="best">Best</option>
+      <option value="light">Light: older computers and cameras</option>
+    </select>
+
+    <h2>Pro</h2>
+    <p class="hint" id="pro-state">Free: Crows, Log swap, Teleport, Dust, Smoke puff, Flash and all hand signs. Pro adds every effect and the afterimage trail.</p>
+    <form class="pro" id="pro-form">
+      <input id="code" autocomplete="off" spellcheck="false" placeholder="OPI-XXXX-XXXX-XXXX" aria-label="Pro code" />
+      <button type="submit" id="unlock">Unlock</button>
+    </form>
+    <p class="hint" id="pro-note" role="status"></p>
+    <p class="hint">OnePieceIt Pro codes work here too. Get one from Get Pro on <a href="https://onepieceit.vercel.app/" target="_blank" rel="noopener">onepieceit.vercel.app</a>.</p>
+    <p class="fine">Everything runs on this computer. Your camera is never sent anywhere by this extension.</p>
+    <script src="popup.js"></script>
+  </body>
+</html>

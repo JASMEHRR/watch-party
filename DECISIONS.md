@@ -197,3 +197,12 @@
 - Mac: Safari before 18 has no canvas blur and older ones no rounded rectangles; both have stand-ins now. The hidden camera video sits on the page (out of sight) because Safari stops decoding videos that are off the page. Real Safari was not tested: Playwright's WebKit for Windows needs system libraries this laptop lacks, and installing them changes Windows. tests/weak-camera.mjs runs Chrome with those two features removed instead.
 - AppleVisionMask itself (Apple's Vision framework inside TouchDesigner) cannot run in a web page. Its effect, the Sandevistan trail, is the Afterimage trail.
 - Undo: setFxQuality('best') everywhere, or revert the commit.
+
+## OnePieceIt Camera FX browser extension (2026-12-16)
+- What: a Chrome/Edge/Brave extension (Manifest V3) that puts the site's camera effects into Meet, Teams, Zoom (browser), Discord, Whereby and Jitsi. It is sold the same way as the site: free effects for all, Pro codes (the same list) unlock the rest and the trail.
+- How: page.js runs in the call page before its scripts and wraps getUserMedia. It hands the camera to content.js through a hidden video element. content.js runs in the extension's separate space, so the page's script rules do not block the models. It hands back the effect picture through another hidden video. The call sees it as the camera (same name, settings, stop frees the camera).
+- Models and runtime are packed in the extension (10.9 MB zip), never fetched from outside, because call sites block outside connections. MediaPipe's loader would add a script tag to the page, so the extension loads that runtime itself and passes an empty loader path.
+- Tested in Chrome 159 on a page with a Meet-like strict CSP: 21/21 (tests/extension.mjs). Not tested on the real Meet, Teams or Zoom pages (they need a signed-in account).
+- Why an extension rather than a desktop virtual camera: a virtual camera for the Zoom or Teams desktop apps needs a signed camera driver on Windows and a system extension on Mac. That is a much bigger build and a paid signing certificate. The extension covers the browser versions for free.
+- Distribution: a GitHub release (free) and /extension.html with install steps (Load unpacked). A Chrome Web Store listing needs JasMehr's one-time 5 USD developer account.
+- Undo: delete extension/, tests/extension.mjs, public/extension.html and public/extension-icon.png, and the link in the effects panel.
