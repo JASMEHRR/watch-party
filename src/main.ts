@@ -3261,6 +3261,24 @@ async function applyCameraQuality(): Promise<void> {
   }
 }
 
+// ---------- Buying Pro: plans open an email to JasMehr ----------
+/** Put together when needed, so the address is not plain text in the page for spam scrapers. */
+function proEmail(): string {
+  return ['jasmehr2005', 'gmail.com'].join('@');
+}
+const PLANS = {
+  month: { label: '1 month', price: '₹100' },
+  year: { label: '1 year', price: '₹500' },
+} as const;
+for (const el of document.querySelectorAll<HTMLAnchorElement>('.pro-plan')) {
+  const plan = PLANS[el.dataset.plan as keyof typeof PLANS];
+  if (!plan) continue;
+  const subject = `OnePieceIt Pro, ${plan.label} (${plan.price})`;
+  const body = `Hi JasMehr,\n\nI'd like OnePieceIt Pro for ${plan.label} (${plan.price}).\nPlease send me the payment details and my code.\n\nThanks`;
+  el.href = `mailto:${proEmail()}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+$('pro-mail-line').textContent = `Or write to ${proEmail()}.`;
+
 function openProSheet(why?: string): void {
   document.querySelectorAll<HTMLDetailsElement>('details[open]').forEach((d) => (d.open = false));
   const whyEl = $('pro-why');

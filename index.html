@@ -454,7 +454,21 @@
         <p class="pro-error" id="pro-error" role="alert" hidden></p>
         <button class="btn primary big" id="pro-unlock-btn" type="submit">Unlock Pro</button>
       </form>
-      <p class="fine">No payments happen on this site. No code yet? Ask the person who shared OnePieceIt with you.</p>
+      <div class="pro-plans" id="pro-plans">
+        <a class="pro-plan" data-plan="month" href="#">
+          <span class="plan-name">1 month</span>
+          <span class="plan-price">₹100</span>
+          <span class="plan-sub">30 days of Pro</span>
+        </a>
+        <a class="pro-plan best" data-plan="year" href="#">
+          <span class="plan-tag">Save ₹700</span>
+          <span class="plan-name">1 year</span>
+          <span class="plan-price">₹500</span>
+          <span class="plan-sub">Less than ₹42 a month</span>
+        </a>
+      </div>
+      <p class="pro-refund" data-icon="shield">Don't like it? Full money back in the first 7 days, no questions.</p>
+      <p class="fine">Pick a plan to email me. I reply with how to pay (UPI works) and your code. Nothing is paid on this site. <span id="pro-mail-line"></span></p>
     </dialog>
 
     <div class="reaction-layer page" id="page-reactions" aria-hidden="true"></div>
