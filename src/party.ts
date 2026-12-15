@@ -2,7 +2,7 @@
 // and the piece requests. Connections are browser to browser; free public
 // Nostr relays are only used so browsers can find each other.
 
-import { joinRoom, type TurnServerConfig, type Room, type SharedState, type UserState, type MessageAction, type RequestAction } from 'trystero';
+import { joinRoom, scale, type TurnServerConfig, type Room, type SharedState, type UserState, type MessageAction, type RequestAction } from 'trystero';
 import type { MovieMeta } from './sources';
 import type { Range } from './transfer';
 
@@ -145,12 +145,14 @@ export class Party {
   readonly hostCmd: MessageAction<{ type: 'mute' | 'lower-hand' }>;
   /** Emoji reactions that float up over the movie. */
   readonly react: MessageAction<{ emoji: string }>;
+  /** Asks someone to send on a camera this browser cannot get directly (Wi-Fi that blocks direct links). */
+  readonly forward: MessageAction<{ of: string; on: boolean }>;
   selfId = '';
 
   constructor(readonly roomId: string, turn?: TurnServerConfig[]) {
     this.room = joinRoom(
       // identity 'local': the same browser keeps the same id after a reload, so a host stays host.
-      { appId: APP_ID, password: roomId, turnConfig: turn ?? turnConfig(), identity: 'local' },
+      { appId: APP_ID, password: roomId, turnConfig: turn ?? turnConfig(), identity: 'local', use: [scale()] },
       roomId,
     );
     this.host = this.room.makeState<string | null>('host', null);
@@ -174,6 +176,7 @@ export class Party {
     this.admitted = this.room.makeState<string[]>('admitted', [], { maxBytes: 16384 });
     this.hostCmd = this.room.makeAction<{ type: 'mute' | 'lower-hand' }>('host-cmd');
     this.react = this.room.makeAction<{ emoji: string }>('react');
+    this.forward = this.room.makeAction<{ of: string; on: boolean }>('fwd');
   }
 
   async start(): Promise<void> {

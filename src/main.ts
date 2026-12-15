@@ -561,8 +561,90 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
 /** How long the second person waits before sending their camera and mic to someone who just connected. */
 const STAGGER_MS = 1500;
 
+// ---------- Forwarded cameras ----------
+// Some Wi-Fi keeps two browsers from reaching each other. Chat, the movie and room settings already travel through
+// the others (Trystero's scale plugin), but a camera needs a direct link, so someone both people reach sends it on.
+const FORWARD_LIMIT = 3; // cameras one browser sends on at most, to spare its upload
+const FORWARD_RETRY_MS = 8000;
+/** What this browser sends on for others, by `${whoAsked}|${whoseCamera}`. */
+const forwarding = new Map<string, { stream: MediaStream; peerId: string }>();
+/** Cameras this browser asked someone to send on, by whose camera. */
+const askedFor = new Map<string, { helper: string; at: number; tries: number }>();
+
+function directPeerOf(userId: string): string | null {
+  const peers = party.room.getPeers();
+  return party.peerIdsOf(userId).find((p) => peers[p]?.direct) ?? null;
+}
+
+function liveStream(s: MediaStream | null | undefined): boolean {
+  return !!s && s.getTracks().some((t) => t.readyState === 'live');
+}
+
+function stopForward(key: string): void {
+  const cur = forwarding.get(key);
+  if (!cur) return;
+  forwarding.delete(key);
+  party.room.removeStream(cur.stream, { target: cur.peerId });
+}
+
+/** Asks a shared neighbour for each camera that cannot reach this browser directly. */
+function askForMissingCameras(): void {
+  if (!party?.selfId) return;
+  const me = party.selfId;
+  const now = Date.now();
+  for (const userId of party.online()) {
+    if (userId === me) continue;
+    const prof = party.profiles.get(userId);
+    const asked = askedFor.get(userId);
+    if (directPeerOf(userId) || !prof || (!prof.cam && !prof.mic)) {
+      if (asked) {
+        const helperPeer = directPeerOf(asked.helper);
+        if (helperPeer) party.forward.send({ of: userId, on: false }, { target: helperPeer }).catch(() => undefined);
+        askedFor.delete(userId);
+      }
+      continue;
+    }
+    if (asked && (liveStream(remoteStreams.get(userId)) || now - asked.at < FORWARD_RETRY_MS)) continue;
+    const helpers = [...party.online()].filter((id) => id !== me && id !== userId && directPeerOf(id)).sort();
+    if (!helpers.length) continue;
+    const tries = (asked?.tries ?? 0) + 1;
+    const helper = helpers[(tries - 1) % helpers.length];
+    if (asked && asked.helper !== helper) {
+      const oldPeer = directPeerOf(asked.helper);
+      if (oldPeer) party.forward.send({ of: userId, on: false }, { target: oldPeer }).catch(() => undefined);
+    }
+    askedFor.set(userId, { helper, at: now, tries });
+    party.forward.send({ of: userId, on: true }, { target: directPeerOf(helper)! }).catch(() => undefined);
+  }
+}
+
+function wireForwarding(): void {
+  party.forward.onMessage((msg, { peerId, userId: asker }) => {
+    const of = typeof msg?.of === 'string' ? msg.of : '';
+    if (!of || !asker || of === asker) return;
+    const key = `${asker}|${of}`;
+    const cur = forwarding.get(key);
+    if (!msg.on) return stopForward(key);
+    const stream = remoteStreams.get(of);
+    // Only a camera this browser gets first hand, sent to someone it reaches directly.
+    if (!party.room.getPeers()[peerId]?.direct || !directPeerOf(of) || !liveStream(stream)) return;
+    if (cur?.stream === stream) return;
+    if (cur) stopForward(key);
+    else if (forwarding.size >= FORWARD_LIMIT) return;
+    forwarding.set(key, { stream: stream!, peerId });
+    party.room.addStream(stream!, { target: peerId, metadata: { kind: 'cam', of } }).catch(() => forwarding.delete(key));
+  });
+  party.room.onUserLeave(({ userId }) => {
+    for (const key of [...forwarding.keys()]) if (key.split('|').includes(userId)) stopForward(key);
+    askedFor.delete(userId);
+    for (const [of, a] of [...askedFor]) if (a.helper === userId) askedFor.delete(of);
+  });
+  window.setInterval(askForMissingCameras, 3000);
+}
+
 function wireRoom(): void {
   const { room } = party;
+  wireForwarding();
 
   room.onPeerJoin(
     ({ peerId }) => {
@@ -600,6 +682,14 @@ function wireRoom(): void {
 
   room.onPeerStream(
     (stream, { userId, metadata }) => {
+      const of = (metadata as { of?: unknown } | undefined)?.of;
+      if (typeof of === 'string') {
+        // A camera someone sends on because this browser cannot reach that person directly.
+        if (askedFor.get(of)?.helper !== userId || directPeerOf(of)) return;
+        remoteStreams.set(of, stream);
+        renderTiles();
+        return;
+      }
       if ((metadata as { kind?: string } | undefined)?.kind === 'screen') {
         screenStreams.set(userId, stream);
         stream.getVideoTracks()[0]?.addEventListener('ended', () => {
@@ -765,8 +855,8 @@ function wireRoom(): void {
       failedPeers.add(key);
       const who = userId ? nameOf(userId) : 'someone';
       toast(
-        `Couldn't connect your browser directly to ${who}. Many Wi-Fi routers (even one you share) block devices from reaching each other. ` +
-          `You may not see their camera or chat, but the movie still reaches you through the others.`,
+        `Couldn't connect directly to ${who}: some Wi-Fi blocks that. Chat, the movie and their camera come through the others in the room instead. ` +
+          `If it's just the two of you, it works once a third person joins.`,
         'error',
         10000,
       );
