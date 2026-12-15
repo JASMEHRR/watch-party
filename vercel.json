@@ -3,5 +3,8 @@
   "framework": "vite",
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/__/auth/:path*", "destination": "https://project-c9a32ca6-3478-4eeb-b36.firebaseapp.com/__/auth/:path*" }
+  ]
 }
