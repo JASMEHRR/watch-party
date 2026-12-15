@@ -1,7 +1,7 @@
 // Captain tools: lock everyone's layout, switch the layout when the movie starts,
 // mute one person just for yourself, and mute everyone.
 // Usage: node tests/captain.mjs <siteUrl> <videoPath>
-import { launch, person, join, waitFor, makeChecker, sleep } from './helpers.mjs';
+import { launch, person, join, waitFor, makeChecker, sleep, openPeople } from './helpers.mjs';
 
 const [siteUrl = 'http://localhost:4173/', videoPath] = process.argv.slice(2);
 if (!videoPath) {
@@ -24,7 +24,7 @@ const tileMuted = (p, name) =>
     (tiles, who) => tiles.find((t) => t.querySelector('.label')?.textContent.includes(who))?.querySelector('video')?.muted ?? null,
     name,
   );
-const hushButton = (p, name) => p.locator('.tile', { has: p.locator('.label', { hasText: name }) }).locator('.hush');
+const hushButton = (p, name) => p.locator('#people-list .person', { hasText: name }).locator('.hush');
 
 try {
   // ----- Without Pro, both layout tools are locked -----
@@ -109,10 +109,12 @@ try {
   await cap.$eval('#player', (v) => v.pause());
 
   // Mute for me
-  check('no Mute for me on your own tile', (await asha.locator('.tile.self .hush').count()) === 0);
+  check('no Mute for me on your own tile', (await asha.locator('#people-list .person.self .hush').count()) === 0);
+  await openPeople(asha);
   await hushButton(asha, 'Cap').click();
   check('Mute for me silences them on your side only', (await tileMuted(asha, 'Cap')) === true && (await tileMuted(bilal, 'Cap')) === false);
   check('the button shows it is on', (await hushButton(asha, 'Cap').getAttribute('aria-pressed')) === 'true');
+  await openPeople(asha);
   await hushButton(asha, 'Cap').click();
   check('pressing it again brings them back', (await tileMuted(asha, 'Cap')) === false);
 

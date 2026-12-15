@@ -1,7 +1,7 @@
 // End-to-end check with real Chrome windows talking to each other.
 // Usage: node tests/e2e.mjs <siteUrl> <videoPath> [file|link]
 import { chromium } from 'playwright-core';
-import { givePro, steadyControls } from './helpers.mjs';
+import { givePro, steadyControls, openPeople } from './helpers.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -211,13 +211,15 @@ try {
   check('friend can turn captions off', await friend.$eval('#player', (v) => v.textTracks[0].mode === 'hidden'));
 
   // Hide one person's camera on your own screen
-  await friend.click('.tile:not(.self) .hide-cam');
+  await openPeople(friend);
+  await friend.click('#people-list .person:not(.self) .hide-cam');
   const hiddenOk = await waitFor(
     () => friend.$$eval('#cam-float .mini', (els) => els.length === 1) && friend.$eval('.tile:not(.self) video', (v) => v.hidden),
     5000,
   );
   check('friend can hide one camera', !!hiddenOk);
-  await friend.click('.tile:not(.self) .hide-cam');
+  await openPeople(friend);
+  await friend.click('#people-list .person:not(.self) .hide-cam');
   // Hide from the floating box (works in full screen), including your own camera, then bring them back
   await friend.waitForFunction(() => document.querySelectorAll('#cam-float .mini').length === 2);
   await friend.click('#cam-float .mini.self .mini-hide', { force: true });
@@ -233,7 +235,8 @@ try {
   check('everyone can control by default', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('everyone can control')), 10000)));
   await host.uncheck('#everyone-check');
   check('host can limit control', !!(await waitFor(() => friend.$eval('#player', (v) => !v.controls), 10000)));
-  await host.click('.tile:not(.self) .make-host:text("Give control")');
+  await openPeople(host);
+  await host.click('#people-list .person:not(.self) .make-host:text("Give control")');
   check('friend gets control', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('you can control')), 10000)));
   await friend.$eval('#player', (v) => v.play());
   const hostPlays = await waitFor(() => host.$eval('#player', (v) => !v.paused), 8000);

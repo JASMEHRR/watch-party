@@ -1449,10 +1449,197 @@ function holdersAny(): boolean {
 
 const tiles = new Map<string, { el: HTMLElement; video: HTMLVideoElement; stream: MediaStream | null }>();
 
+// ---------- Per-person actions: a few on the camera on hover, all of them in the People panel ----------
+let pinnedId: string | null = null;
+
+function actionButton(text: string, icon: string, title: string, run: () => void, extra = ''): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = `make-host${extra ? ` ${extra}` : ''}`;
+  b.textContent = text;
+  b.dataset.icon = icon;
+  b.title = title;
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    run();
+  });
+  return b;
+}
+
+function muteUser(userId: string): void {
+  const peers = party.peerIdsOf(userId);
+  if (!peers.length) return toast(`Can't reach ${nameOf(userId)} right now.`, 'error');
+  party.hostCmd
+    .send({ type: 'mute' }, { target: peers })
+    .then(() => toast(`Muted ${nameOf(userId)}.`, 'ok'))
+    .catch((e) => toast(errorText(e), 'error'));
+}
+
+function removeUser(userId: string): void {
+  if (!confirm(`Remove ${nameOf(userId)} from the room? They can't come back with this link.`)) return;
+  const c = party.control.get();
+  Promise.all([
+    party.removed.set([...party.removed.get().filter((u) => u !== userId), userId]),
+    c.users.includes(userId) ? party.control.set({ everyone: c.everyone, users: c.users.filter((u) => u !== userId) }) : null,
+  ]).catch((e) => toast(errorText(e), 'error'));
+}
+
+function togglePin(userId: string): void {
+  pinnedId = pinnedId === userId ? null : userId;
+  renderTiles();
+}
+
+/** On the camera itself: Pin for everyone, plus Mute and Kick for the captain. Shown on hover. */
+function quickActions(userId: string, self: boolean, host: boolean, profile: Profile | null): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'tile-quick';
+  const pinned = pinnedId === userId;
+  const pin = actionButton(pinned ? 'Unpin' : 'Pin', 'bookmark', pinned ? 'Unpin this camera' : 'Pin: keep this camera first and bigger, on your screen only', () => togglePin(userId), `pin${pinned ? ' on' : ''}`);
+  pin.setAttribute('aria-pressed', String(pinned));
+  box.append(pin);
+  if (host && !self) {
+    if (profile?.mic) box.append(actionButton('Mute', 'micOff', 'Turn their mic off. They can turn it back on.', () => muteUser(userId), 'quick-mute'));
+    box.append(actionButton('Kick', 'door', 'Remove them from the room', () => removeUser(userId), 'danger quick-kick'));
+  }
+  return box;
+}
+
+/** Everything you can do about one person, for their row in the People panel. */
+function personActions(userId: string, self: boolean, host: boolean, profile: Profile | null): HTMLElement {
+  const actions = document.createElement('div');
+  actions.className = 'tile-actions';
+  const pinned = pinnedId === userId;
+  actions.append(actionButton(pinned ? 'Unpin' : 'Pin', 'bookmark', 'Keep this camera first and bigger, on your screen only', () => togglePin(userId), `pin${pinned ? ' on' : ''}`));
+  if (!self) {
+    const hidden = hiddenCams.has(userId);
+    actions.append(
+      actionButton(hidden ? 'Show video' : 'Hide video', hidden ? 'eye' : 'eyeOff', hidden ? 'Show this camera again' : 'Hide this camera on your screen only. Sound is not affected.', () => {
+        if (hidden) hiddenCams.delete(userId);
+        else hiddenCams.add(userId);
+        saveHiddenCams();
+        renderTiles();
+      }, 'hide-cam'),
+    );
+    // addHushButton builds its own button row; take just the button out of it.
+    const holder = document.createElement('div');
+    addHushButton(userId, holder);
+    const hush = holder.querySelector('.hush');
+    if (hush) actions.append(hush);
+  }
+  if (host && !self) {
+    const control = party.control.get();
+    if (!control.everyone) {
+      const has = control.users.includes(userId);
+      actions.append(
+        actionButton(has ? 'Remove control' : 'Give control', 'play', has ? 'Stop them from playing, pausing and seeking' : 'Let them play, pause and seek', () => {
+          const users = has ? control.users.filter((u) => u !== userId) : [...control.users, userId];
+          party.control.set({ everyone: control.everyone, users }).catch((e) => toast(errorText(e), 'error'));
+        }),
+      );
+    }
+    actions.append(
+      actionButton('Make captain', 'crown', 'Make them the captain', () => {
+        if (confirm(`Make ${nameOf(userId)} the captain? They get full control, including changing the movie.`)) {
+          party.host.set(userId).catch((e) => toast(errorText(e), 'error'));
+        }
+      }),
+    );
+    if (profile?.hand) {
+      actions.append(
+        actionButton('Lower hand', 'hand', 'Lower their hand', () => {
+          const peers = party.peerIdsOf(userId);
+          if (peers.length) party.hostCmd.send({ type: 'lower-hand' }, { target: peers }).catch(() => undefined);
+        }),
+      );
+    }
+    if (profile?.mic) actions.append(actionButton('Mute mic', 'micOff', 'Turn their mic off. They can turn it back on.', () => muteUser(userId)));
+    actions.append(actionButton('Remove', 'door', 'Remove them from the room', () => removeUser(userId), 'danger'));
+  }
+  return actions;
+}
+
+// ---------- People button and panel ----------
+const peopleFab = $<HTMLButtonElement>('people-fab');
+const peopleList = $('people-list');
+function peopleOpen(): boolean {
+  return app.classList.contains('people-open');
+}
+function setPeopleOpen(open: boolean): void {
+  // Two floating panels would overlap in Cameras only; the big screen's side panel can stay.
+  if (open && app.dataset.layout === 'meet' && chatIsOpen()) setChatOpen(false);
+  app.classList.toggle('people-open', open);
+  peopleFab.classList.toggle('open', open);
+  peopleFab.setAttribute('aria-expanded', String(open));
+  peopleFab.setAttribute('aria-label', open ? 'Close People' : 'People');
+  if (open) renderPeople();
+}
+peopleFab.addEventListener('click', () => {
+  setPeopleOpen(!peopleOpen());
+  peopleFab.classList.remove('burst');
+  void peopleFab.offsetWidth;
+  peopleFab.classList.add('burst');
+});
+peopleFab.addEventListener('animationend', (e) => {
+  if (e.animationName === 'fab-burst') peopleFab.classList.remove('burst');
+});
+$('people-close').addEventListener('click', () => setPeopleOpen(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && peopleOpen()) setPeopleOpen(false);
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!peopleOpen()) return;
+  const t = e.target as Element | null;
+  if (t?.closest('.people-sheet, .people-fab, dialog')) return;
+  setPeopleOpen(false);
+});
+
+function renderPeople(): void {
+  if (!party?.selfId) return;
+  const online = party.online();
+  $('people-count').textContent = String(new Set([party.selfId, ...online]).size);
+  const host = party.isHost();
+  const hostId = party.host.get();
+  const ids = [party.selfId, ...[...online].filter((id) => id !== party.selfId)];
+  peopleList.replaceChildren(
+    ...ids.map((userId) => {
+      const self = userId === party.selfId;
+      const profile: Profile | null = self ? myProfile() : party.profiles.get(userId);
+      const row = document.createElement('li');
+      row.className = `person${self ? ' self' : ''}`;
+      row.dataset.name = self ? myName : nameOf(userId);
+      const head = document.createElement('div');
+      head.className = 'person-head';
+      const avatar = document.createElement('span');
+      avatar.className = 'person-avatar';
+      avatar.textContent = (self ? myName : nameOf(userId)).slice(0, 1).toUpperCase();
+      const name = document.createElement('span');
+      name.className = 'person-name';
+      name.textContent = self ? `${myName} (you)` : nameOf(userId);
+      head.append(avatar, name);
+      const tags: string[] = [];
+      if (userId === hostId) tags.push('Captain');
+      if (profile?.pro) tags.push('Pro');
+      if (profile?.hand) tags.push('Hand up');
+      if (profile && !profile.mic) tags.push('Mic off');
+      if (mutedForMe.has(userId)) tags.push('Muted for you');
+      if (tags.length) {
+        const tagEl = document.createElement('span');
+        tagEl.className = 'person-tags';
+        tagEl.textContent = tags.join(' · ');
+        head.append(tagEl);
+      }
+      row.append(head, personActions(userId, self, host, profile));
+      return row;
+    }),
+  );
+}
+
 function renderTiles(): void {
   if (!party?.selfId) return;
   const online = party.online();
-  const order = [party.selfId, ...[...online].filter((id) => id !== party.selfId)];
+  if (pinnedId && !online.has(pinnedId)) pinnedId = null;
+  const base = [party.selfId, ...[...online].filter((id) => id !== party.selfId)];
+  const order = pinnedId ? [pinnedId, ...base.filter((id) => id !== pinnedId)] : base;
   const hostId = party.host.get();
   const host = party.isHost();
   const m = party.movie.get();
@@ -1518,84 +1705,8 @@ function renderTiles(): void {
       left.textContent = progress;
     }
     sub.append(left);
-    if (host && !self) {
-      const actions = document.createElement('div');
-      actions.className = 'tile-actions';
-      const control = party.control.get();
-      if (!control.everyone) {
-        const has = control.users.includes(userId);
-        const ctl = document.createElement('button');
-        ctl.className = 'make-host';
-        ctl.type = 'button';
-        ctl.textContent = has ? 'Remove control' : 'Give control';
-        ctl.dataset.icon = 'play';
-        ctl.title = has ? 'Stop them from playing, pausing and seeking' : 'Let them play, pause and seek';
-        ctl.addEventListener('click', () => {
-          const users = has ? control.users.filter((u) => u !== userId) : [...control.users, userId];
-          party.control.set({ everyone: control.everyone, users }).catch((e) => toast(errorText(e), 'error'));
-        });
-        actions.append(ctl);
-      }
-      const give = document.createElement('button');
-      give.className = 'make-host';
-      give.type = 'button';
-      give.textContent = 'Make captain';
-      give.dataset.icon = 'crown';
-      give.title = 'Make them the captain';
-      give.addEventListener('click', () => {
-        if (confirm(`Make ${nameOf(userId)} the captain? They get full control, including changing the movie.`)) {
-          party.host.set(userId).catch((e) => toast(errorText(e), 'error'));
-        }
-      });
-      actions.append(give);
-      if (profile?.hand) {
-        const lower = document.createElement('button');
-        lower.className = 'make-host';
-        lower.type = 'button';
-        lower.textContent = 'Lower hand';
-        lower.dataset.icon = 'hand';
-        lower.title = 'Lower their hand';
-        lower.addEventListener('click', () => {
-          const peers = party.peerIdsOf(userId);
-          if (peers.length) party.hostCmd.send({ type: 'lower-hand' }, { target: peers }).catch(() => undefined);
-        });
-        actions.append(lower);
-      }
-      if (profile?.mic) {
-        const mute = document.createElement('button');
-        mute.className = 'make-host';
-        mute.type = 'button';
-        mute.textContent = 'Mute mic';
-        mute.dataset.icon = 'micOff';
-        mute.title = 'Turn their mic off. They can turn it back on.';
-        mute.addEventListener('click', () => {
-          const peers = party.peerIdsOf(userId);
-          if (!peers.length) return toast(`Can't reach ${nameOf(userId)} right now.`, 'error');
-          party.hostCmd
-            .send({ type: 'mute' }, { target: peers })
-            .then(() => toast(`Muted ${nameOf(userId)}.`, 'ok'))
-            .catch((e) => toast(errorText(e), 'error'));
-        });
-        actions.append(mute);
-      }
-      const remove = document.createElement('button');
-      remove.className = 'make-host danger';
-      remove.type = 'button';
-      remove.textContent = 'Remove';
-      remove.dataset.icon = 'door';
-      remove.title = 'Remove them from the room';
-      remove.addEventListener('click', () => {
-        if (!confirm(`Remove ${nameOf(userId)} from the room? They can't come back with this link.`)) return;
-        const c = party.control.get();
-        Promise.all([
-          party.removed.set([...party.removed.get().filter((u) => u !== userId), userId]),
-          c.users.includes(userId) ? party.control.set({ everyone: c.everyone, users: c.users.filter((u) => u !== userId) }) : null,
-        ]).catch((e) => toast(errorText(e), 'error'));
-      });
-      actions.append(remove);
-      sub.append(actions);
-    }
-    if (!self) addHushButton(userId, sub);
+    t.el.classList.toggle('pinned', pinnedId === userId);
+    sub.append(quickActions(userId, self, host, profile));
     const label = document.createElement('div');
     label.className = 'label';
     const nameEl = document.createElement('span');
@@ -1640,24 +1751,9 @@ function renderTiles(): void {
       muted.title = 'Mic is off';
       label.append(muted);
     }
-    {
-      const hidden = hiddenCams.has(userId);
-      const eye = document.createElement('button');
-      eye.className = 'make-host hide-cam';
-      eye.type = 'button';
-      eye.textContent = hidden ? 'Show video' : 'Hide video';
-      eye.dataset.icon = hidden ? 'eye' : 'eyeOff';
-      eye.title = hidden ? 'Show this camera again' : 'Hide this camera on your screen only. Sound is not affected.';
-      eye.addEventListener('click', () => {
-        if (hidden) hiddenCams.delete(userId);
-        else hiddenCams.add(userId);
-        saveHiddenCams();
-        renderTiles();
-      });
-      label.append(eye);
-    }
     t.el.append(sub, label);
   });
+  renderPeople();
   renderScreens();
   renderFloat();
   renderPipCall();
@@ -5093,6 +5189,10 @@ function setChatOpen(open: boolean): void {
   else {
     app.classList.toggle('crew-open', open);
     crewBtn.classList.toggle('on', open);
+  }
+  if (open && app.dataset.layout === 'meet' && app.classList.contains('people-open')) {
+    app.classList.remove('people-open');
+    $('people-fab').classList.remove('open');
   }
   chatFab.classList.toggle('open', open);
   chatFab.setAttribute('aria-expanded', String(open));

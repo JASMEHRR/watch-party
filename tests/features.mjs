@@ -2,7 +2,7 @@
 // web and YouTube links, and deleting the movie when it ends.
 // Usage: node tests/features.mjs <siteUrl> <videoPath>
 import { chromium } from 'playwright-core';
-import { givePro, steadyControls } from './helpers.mjs';
+import { givePro, steadyControls, openPeople } from './helpers.mjs';
 
 const [siteUrl = 'http://localhost:4173/', videoPath] = process.argv.slice(2);
 if (!videoPath) {
@@ -93,7 +93,7 @@ try {
   await friend.click('#hand-btn');
   check('raised hand shows for the captain', !!(await waitFor(() => host.$$eval('.tile .pill.hand', (e) => e.length === 1), 15000)));
   check('crew button counts raised hands', (await host.$eval('#people-count', (e) => e.textContent)).includes('✋1'));
-  await host.evaluate(() => [...document.querySelectorAll('.tile button')].find((b) => b.textContent === 'Lower hand')?.click());
+  await host.evaluate(() => [...document.querySelectorAll('#people-list button')].find((b) => b.textContent === 'Lower hand')?.click());
   check('captain can lower a hand', !!(await waitFor(() => friend.$eval('#hand-btn', (b) => !b.classList.contains('on')), 15000)));
 
   // Emoji reactions float up for everyone
@@ -115,7 +115,7 @@ try {
   // Web link: everyone streams it straight from the web (started from the saved icon)
   await host.evaluate(() => [...document.querySelectorAll('.site-btn')].find((b) => b.textContent.includes('Flower')).click());
   const webOk = await waitFor(() => friend.$eval('#player', (v) => v.src === 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4' && v.readyState >= 2), 30000);
-  check('web link plays for the friend straight from the web', !!webOk, (await host.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | '))));
+  check('web link plays for the friend straight from the web', !!webOk, (await host.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | '))) + ' friend:' + JSON.stringify(await friend.evaluate(() => ({ src: document.getElementById('player').src, rs: document.getElementById('player').readyState, m: window.opiMedia() }))) + ' host:' + JSON.stringify(await host.evaluate(() => ({ src: document.getElementById('player').src, m: window.opiMedia() }))));
   if (webOk) {
     await host.$eval('#player', (v) => v.play());
     const synced = await waitFor(() => friend.$eval('#player', (v) => !v.paused), 10000);
@@ -141,8 +141,9 @@ try {
 
   await host.click('#crew-btn');
   // Captain mutes the friend
-  await host.waitForSelector('.tile:not(.self) .make-host:text-is("Mute mic")', { timeout: 10000 });
-  await host.click('.tile:not(.self) .make-host:text-is("Mute mic")');
+  await openPeople(host);
+  await host.waitForSelector('#people-list .person:not(.self) .make-host:text-is("Mute mic")', { timeout: 10000 });
+  await host.click('#people-list .person:not(.self) .make-host:text-is("Mute mic")');
   const muted = await waitFor(() => friend.$eval('#mic-btn', (b) => b.classList.contains('off')), 10000);
   check('captain can mute someone', !!muted);
   await host.click('#crew-btn');
@@ -213,7 +214,8 @@ try {
   await waitFor(() => host.$$eval('.tile', (t) => t.length === 3), 25000);
   host.once('dialog', (d) => d.accept());
   const thirdTile = host.locator('.tile', { hasText: 'Third' });
-  await thirdTile.locator('.make-host:text("Remove")').click();
+  await thirdTile.hover();
+  await thirdTile.locator('.tile-quick .quick-kick').click();
   const out = await waitFor(() => third.$eval('#lobby-title', (e) => e.textContent.includes('removed you')), 15000);
   check('captain can remove someone', !!out);
   await third.goto('about:blank');

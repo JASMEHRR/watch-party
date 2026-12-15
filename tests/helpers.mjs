@@ -147,3 +147,10 @@ export function tileVideoState(page, name) {
     name,
   );
 }
+
+/** Opens the People panel (bottom corner) if it is closed, so its buttons can be clicked. */
+export async function openPeople(page) {
+  const open = await page.evaluate(() => document.getElementById('app').classList.contains('people-open'));
+  if (!open) await page.click('#people-fab');
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('people-panel')).visibility === 'visible');
+}
