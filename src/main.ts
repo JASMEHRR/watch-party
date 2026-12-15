@@ -448,13 +448,26 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   }
 }
 
+/** How long the second person waits before sending their camera and mic to someone who just connected. */
+const STAGGER_MS = 1500;
+
 function wireRoom(): void {
   const { room } = party;
 
   room.onPeerJoin(
     ({ peerId }) => {
-      if (localStream) room.addStream(localStream, { target: peerId, metadata: { kind: 'cam' } }).catch(() => undefined);
-      if (screenStream) room.addStream(screenStream, { target: peerId, metadata: { kind: 'screen' } }).catch(() => undefined);
+      // When both people send their camera and mic the instant they connect, the two offers cross, one side
+      // steps back, and Chrome then keeps that side's incoming sound muted for good. So the person with the
+      // lower id sends first and the other waits a moment.
+      const them = party.userOfPeer(peerId);
+      const wait = them && party.selfId > them ? STAGGER_MS : 0;
+      const send = (): void => {
+        if (!(peerId in room.getPeers())) return;
+        if (localStream) room.addStream(localStream, { target: peerId, metadata: { kind: 'cam' } }).catch(() => undefined);
+        if (screenStream) room.addStream(screenStream, { target: peerId, metadata: { kind: 'screen' } }).catch(() => undefined);
+      };
+      if (wait) window.setTimeout(send, wait);
+      else send();
       renderAll();
       downloader?.pump();
     },

@@ -123,9 +123,14 @@ try {
     await host.$eval('#player', (v) => v.pause());
   }
 
-  // Voice ducking: the fake mic beeps, so the host's movie volume should dip at times
+  // Voice ducking: the friend's fake mic beeps, so the host's movie volume should dip at times.
+  // The host's mic goes off first: both fake mics play the same beep, and Chrome's echo cancellation
+  // would treat one as an echo of the other and take it out.
+  const hostMicOn = await host.$eval('#mic-btn', (b) => !b.classList.contains('off'));
+  if (hostMicOn) await host.click('#mic-btn');
   const dipped = await waitFor(() => host.$eval('#player', (v) => v.volume < 0.8), 15000, 100);
   check('movie gets quieter when someone talks', !!dipped, dipped ? '' : await host.evaluate(() => [...document.querySelectorAll('.tile')].map((t) => t.className).join(',') + ' vol ' + document.getElementById('player').volume + ' duck ' + document.getElementById('duck-check').checked + ' ' + JSON.stringify(window.opiVoices?.())));
+  if (hostMicOn) await host.click('#mic-btn');
   await host.evaluate(() => {
     const c = document.getElementById('duck-check');
     c.checked = false;
