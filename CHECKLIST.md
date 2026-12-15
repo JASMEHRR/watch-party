@@ -24,8 +24,8 @@ when it is live and checked on onepieceit.vercel.app (commit id next to it).
 - [x] **Scroll a shared tab from inside the meeting** (Chrome 136+ Captured Surface Control, for the person sharing). Viewers cannot control someone else's tab; tell him so in the UI. (f086226)
 
 ## 3. Who can play what
-- [~] **Anyone can present a movie**, not only the captain: local files, local links and web links. Add a captain switch ("Everyone can add movies"), on by default, so the captain can still lock it.
-- [ ] **Local apps play again, sent ahead like before.** Example: his own local video app on this PC (a localhost or 192.168 address). Find why it no longer pre-streams to the others (link helper or LinkSource path) and fix it, so local links are sent ahead in pieces like files.
+- [x] **Anyone can present a movie**, not only the captain: local files, local links and web links. Add a captain switch ("Everyone can add movies"), on by default, so the captain can still lock it. (67ff80c)
+- [~] **Local apps play again, sent ahead like before.** Example: his own local video app on this PC (a localhost or 192.168 address). Find why it no longer pre-streams to the others (link helper or LinkSource path) and fix it, so local links are sent ahead in pieces like files.
 - [ ] **Stream a local app window.** Share an app window (not just a tab) with sound where the browser allows it, as a clear "Present an app" choice.
 
 ## 4. Preloading (the core idea)

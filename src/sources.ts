@@ -94,6 +94,24 @@ const HELPER_NEEDED =
   'Fix: on this PC, double-click "Start link helper.bat" in the watch-party folder, keep that window open, ' +
   'then click Use link again (click Allow if Chrome asks about local network access). Or pick the file instead.';
 
+const LOCAL_BLOCKED =
+  'Chrome is blocking this site from reaching apps on your PC. Click the icon left of the address bar, open Site settings, ' +
+  'set Local network access to Allow, then click Use link again. Or pick the file instead.';
+
+/** True when the browser has been told not to let this site reach apps on this PC or network. */
+async function localAccessBlocked(): Promise<boolean> {
+  // Chrome renamed this permission while rolling it out; the first name the browser knows wins.
+  for (const name of ['local-network-access', 'local-network', 'loopback-network']) {
+    try {
+      const status = await navigator.permissions.query({ name: name as PermissionName });
+      return status.state === 'denied';
+    } catch {
+      // this browser doesn't know that name
+    }
+  }
+  return false;
+}
+
 /** The browser could not reach the URL at all (blocked or offline), as opposed to a bad answer. */
 class Unreachable extends Error {}
 
@@ -134,7 +152,7 @@ export class LinkSource implements ByteSource {
     try {
       return await LinkSource.probe(`${HELPER}/stream?url=${encodeURIComponent(parsed.href)}`, parsed);
     } catch (err) {
-      if (err instanceof Unreachable) throw new SourceError(HELPER_NEEDED);
+      if (err instanceof Unreachable) throw new SourceError((await localAccessBlocked()) ? LOCAL_BLOCKED : HELPER_NEEDED);
       throw err;
     }
   }

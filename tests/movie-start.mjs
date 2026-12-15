@@ -57,6 +57,10 @@ try {
   });
   check('the friend sees the picture move', f.t > t1 + 1 && f.w > 300 && f.frames > 10, JSON.stringify(f));
   check('the friend hears it: sound on and volume up', !f.muted && f.volume > 0.5, JSON.stringify(f));
+  // A local link is read on the captain's PC and sent ahead to friends in pieces, like a file
+  const ahead = await waitFor(() => friend.$eval('#movie-sub', (e) => /Downloaded \d+%|Saved on this device/.test(e.textContent) && e.textContent), 15000);
+  check('it is sent ahead to the friend in pieces', !!ahead, ahead || (await friend.$eval('#movie-sub', (e) => e.textContent)));
+  check('the captain sends it from this PC', /Playing from this device/.test(await host.$eval('#movie-sub', (e) => e.textContent)), await host.$eval('#movie-sub', (e) => e.textContent));
   await sleep(2500);
   const warned = await host.$$eval('.toast', (t) => t.some((x) => x.textContent.includes('No sound is coming out')));
   if (expect === 'sound-warning') check('a movie with AC3 sound gets a clear warning', warned);
