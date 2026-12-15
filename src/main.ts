@@ -5,6 +5,7 @@ import { ICONS, installIconStyles } from './icons';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
+import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
 import { FaceWatcher, type WatchState } from './facewatch';
 import { GuardWatch, SleepWatch, type FaceReading } from './watchers';
 import { encode } from 'uqr';
@@ -3033,16 +3034,175 @@ function hueOf(text: string): number {
 }
 
 function openSite(site: Site, note?: string): void {
+  // The two built-in sites open inside the room instead of a new tab.
+  if (site.url === BUILT_IN_SITES[0].url) return openBrowse('youtube');
+  if (site.url === BUILT_IN_SITES[1].url) return openBrowse('films');
   if (!requirePro('Your sites are part of Pro.')) return;
   if (playableLink(site.url)) {
     linkInput.value = site.url;
-    void addLink(site.url);
+    void addLink(site.url).then(autoStart);
     return;
   }
-  window.open(site.url, '_blank', 'noopener');
-  linkInput.focus();
-  toast(note ?? 'Find a video there, copy its link and paste it here.', 'info', 9000);
+  openOutside(site.url);
+  toast(note ?? 'Copy a video link there and come back: it starts by itself.', 'info', 9000);
 }
+
+// ---------- Find a movie: search inside the room, pick, and it plays ----------
+type BrowseSrc = 'films' | 'youtube';
+const browseSheet = $<HTMLDialogElement>('browse-sheet');
+const browseInput = $<HTMLInputElement>('browse-input');
+const browseGrid = $('browse-grid');
+const browseNote = $('browse-note');
+const browseTabs = document.querySelectorAll<HTMLButtonElement>('.browse-tabs [data-src]');
+let browseSrc: BrowseSrc = 'films';
+let browseAbort: AbortController | null = null;
+
+function openBrowse(src: BrowseSrc): void {
+  setBrowseSrc(src);
+  if (!browseSheet.open) browseSheet.showModal();
+  if (window.innerWidth > 760) browseInput.focus();
+}
+
+function setBrowseSrc(src: BrowseSrc): void {
+  browseSrc = src;
+  browseTabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.src === src)));
+  browseInput.placeholder = src === 'films' ? 'Search free films' : 'Search YouTube';
+  browseNote.hidden = true;
+  browseGrid.replaceChildren();
+  // Free films show the most watched ones straight away; YouTube waits for words.
+  if (src === 'films' || browseInput.value.trim()) void runBrowse();
+}
+
+$('browse-btn').addEventListener('click', () => {
+  closeMovieMenu();
+  openBrowse(browseSrc);
+});
+browseTabs.forEach((t) => t.addEventListener('click', () => setBrowseSrc(t.dataset.src === 'youtube' ? 'youtube' : 'films')));
+$('browse-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  void runBrowse();
+});
+
+function browseMessage(text: string, action?: { label: string; run: () => void }): void {
+  browseNote.replaceChildren(document.createTextNode(text));
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn';
+    b.textContent = action.label;
+    b.addEventListener('click', action.run);
+    browseNote.append(' ', b);
+  }
+  browseNote.hidden = false;
+}
+
+async function runBrowse(): Promise<void> {
+  browseAbort?.abort();
+  const ctrl = new AbortController();
+  browseAbort = ctrl;
+  const q = browseInput.value;
+  browseNote.hidden = true;
+  browseGrid.replaceChildren(...Array.from({ length: 8 }, () => Object.assign(document.createElement('div'), { className: 'browse-item skeleton' })));
+  try {
+    const found = browseSrc === 'films' ? await searchFilms(q, ctrl.signal) : await searchYouTube(q, ctrl.signal);
+    if (ctrl.signal.aborted) return;
+    browseGrid.replaceChildren(...found.map(browseItem));
+    if (!found.length) browseMessage(browseSrc === 'youtube' && !q.trim() ? 'Type what you want to watch.' : 'Nothing found. Try other words.');
+  } catch (err) {
+    if (ctrl.signal.aborted) return;
+    browseGrid.replaceChildren();
+    if (err instanceof SearchOff) {
+      browseMessage("YouTube search isn't switched on here yet. Open YouTube, copy a video's link, and come back: it starts by itself.", {
+        label: 'Open YouTube',
+        run: () => openOutside('https://www.youtube.com/'),
+      });
+    } else browseMessage(errorText(err));
+  }
+}
+
+function browseItem(f: Found): HTMLElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'browse-item';
+  const img = document.createElement('img');
+  img.alt = '';
+  img.decoding = 'async';
+  img.src = f.thumb;
+  img.addEventListener('load', () => img.classList.add('in'));
+  img.addEventListener('error', () => img.classList.add('in'));
+  const t = document.createElement('span');
+  t.className = 'browse-title';
+  t.textContent = f.title;
+  const s = document.createElement('span');
+  s.className = 'browse-sub';
+  s.textContent = f.sub;
+  b.append(img, t, s);
+  b.addEventListener('click', () => void pickFound(f, b));
+  return b;
+}
+
+async function pickFound(f: Found, el: HTMLElement): Promise<void> {
+  if (!requirePro('Finding and playing movies inside the room is part of Pro.')) return;
+  if (party && !party.isHost()) {
+    toast('Only the captain can choose the movie.', 'error');
+    return;
+  }
+  el.classList.add('loading');
+  try {
+    const link = f.link || (await filmLink(f.archiveId ?? ''));
+    browseSheet.close();
+    await addLink(link);
+    void autoStart();
+  } catch (err) {
+    toast(errorText(err), 'error');
+  } finally {
+    el.classList.remove('loading');
+  }
+}
+
+/** Starts the movie you just picked once it can play, so nobody has to press play. */
+async function autoStart(): Promise<void> {
+  const until = Date.now() + 25000;
+  const startedWith = party?.movie.get()?.id;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 400));
+    const m = party?.movie.get();
+    if (!m || m.id !== startedWith) return;
+    if (Number.isFinite(media.duration) && media.duration > 0) {
+      if (media.paused && canSteer()) media.play().catch(() => undefined);
+      return;
+    }
+  }
+}
+
+// ---------- Other sites: copy a video link there, come back, and it plays ----------
+let clipWatchUntil = 0;
+let lastClip = '';
+async function readClip(): Promise<string> {
+  try {
+    return (await navigator.clipboard.readText()).trim();
+  } catch {
+    return '';
+  }
+}
+function openOutside(url: string): void {
+  // Read once now (a click, so the browser may ask for permission here) so an old copied link is not replayed.
+  void readClip().then((t) => (lastClip = t));
+  clipWatchUntil = Date.now() + 30 * 60 * 1000;
+  window.open(url, '_blank', 'noopener');
+}
+window.addEventListener('focus', async () => {
+  if (Date.now() > clipWatchUntil) return;
+  const text = await readClip();
+  if (!text || text === lastClip || !playableLink(text)) return;
+  lastClip = text;
+  clipWatchUntil = 0;
+  if (browseSheet.open) browseSheet.close();
+  toast('Playing the link you copied.', 'info');
+  linkInput.value = text;
+  await addLink(text);
+  void autoStart();
+});
 
 function siteIcon(site: Site, opts: { color: string; glyph: string; note?: string; removable: boolean; index?: number }): HTMLElement {
   const wrap = document.createElement('div');

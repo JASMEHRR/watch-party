@@ -69,3 +69,14 @@ Until step 4, sign-in stays hidden and codes work on any device as before.
 - The start page lists rooms you were in lately, with who was there and the movie, so you can jump back in. Kept on your device only.
 - Both run Google's MediaPipe face landmarker in the browser on your own camera picture. Nothing is recorded or sent. The model loads only when you turn one of them on.
 - Tests: `node tests/e2e.mjs <site> <video> file`, `node tests/features.mjs <site> <video>`, `node tests/resume.mjs <site> <video>`, `node tests/pro.mjs <site>`, `node tests/face.mjs <site>`, `node tests/captain.mjs <site> <video>`, `node tests/extras.mjs <site> <video>`, `node tests/moments.mjs <site> <video>`, `node tests/polish.mjs <site> <video>` (needs the test code: `node tools/pro-codes.mjs new 1 --lifetime --note test --no-push`, then publish the list).
+
+## Turn on YouTube search (free, about 5 minutes)
+
+The "Find a movie" panel searches free films with no setup. YouTube search needs a free YouTube key, kept on Vercel so it never appears in the page.
+
+1. Open https://console.cloud.google.com, create a project (any name). No billing account is needed.
+2. APIs and Services, Library: search "YouTube Data API v3" and press Enable.
+3. APIs and Services, Credentials: Create credentials, API key. Edit it and under API restrictions pick only "YouTube Data API v3". Save.
+4. Vercel dashboard, the onepieceit project, Settings, Environment Variables: add `YT_API_KEY` with that key, for Production. Then Deployments, the latest one, Redeploy.
+
+The free quota is 10,000 units a day; one search costs 100, so about 100 new searches a day. Repeated searches are cached for a day. When the quota runs out the panel says so and people can still paste links.

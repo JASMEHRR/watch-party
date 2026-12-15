@@ -320,6 +320,7 @@
                   <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Movie volume" />
                   <button class="btn" id="sync-btn" type="button" data-icon="sync">Sync</button>
                 </div>
+                <button class="btn" id="browse-btn" type="button" data-icon="film">Find another movie</button>
                 <button class="btn" id="cc-btn" type="button" data-icon="captions" hidden>Captions on</button>
                 <select class="btn select" id="cc-size" title="Caption size" aria-label="Caption size" hidden>
                   <option value="s">Small text</option>
@@ -427,6 +428,7 @@
       </div>
       <p class="pro-why" id="pro-why" hidden></p>
       <ul class="pro-list" id="pro-list">
+        <li data-icon="film">Find free films and YouTube videos inside the room: pick one and it plays for everyone</li>
         <li data-icon="users">Up to 12 people instead of 4</li>
         <li data-icon="link">YouTube, web and local links, and your sites</li>
         <li data-icon="screen">Screen share</li>
@@ -473,6 +475,24 @@
       </div>
       <p class="pro-refund" data-icon="shield">Don't like it? Full money back in the first 7 days, no questions.</p>
       <p class="fine">Pick a plan to email me. I reply with how to pay (UPI works) and your code. Nothing is paid on this site. <span id="pro-mail-line"></span></p>
+    </dialog>
+
+    <dialog class="sheet browse-sheet" id="browse-sheet" aria-labelledby="browse-title">
+      <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close"></button></form>
+      <div class="sheet-head">
+        <p class="eyebrow">Find a movie</p>
+        <h2 id="browse-title">Pick one. It plays for everyone.</h2>
+      </div>
+      <div class="browse-tabs" role="tablist" aria-label="Where to look">
+        <button type="button" role="tab" data-src="films" aria-selected="true">Free films</button>
+        <button type="button" role="tab" data-src="youtube" aria-selected="false">YouTube</button>
+      </div>
+      <form class="browse-search" id="browse-form" role="search">
+        <input id="browse-input" type="search" autocomplete="off" placeholder="Search free films" aria-label="Search" />
+        <button class="btn primary" type="submit">Search</button>
+      </form>
+      <div class="browse-note" id="browse-note" hidden></div>
+      <div class="browse-grid" id="browse-grid" aria-live="polite"></div>
     </dialog>
 
     <div class="reaction-layer page" id="page-reactions" aria-hidden="true"></div>

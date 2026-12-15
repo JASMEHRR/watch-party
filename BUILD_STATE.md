@@ -23,6 +23,7 @@ Finished. Only R5 going live waits on the Firebase setup in Blocked.
 
 ## Blocked
 - Firebase project for sign-in (JasMehr): create project, enable Google sign-in, add domains onepieceit.vercel.app and jasmehrr.github.io, create Firestore, register a web app and paste its config into src/firebase-config.ts. Then publish firestore.rules (paste into the console Rules tab). Waits: R5 going live.
+- YouTube search key (JasMehr): free YouTube Data API v3 key in Vercel env var YT_API_KEY, then redeploy. Steps in README "Turn on YouTube search". Waits: the YouTube tab of Find a movie (free films already work).
 
 ## Previous build
 Stages 1 to 10 of the overnight build are done and live (git log up to 8e0ce3d). Test commands: see README Develop/Tests line.
