@@ -4117,3 +4117,9 @@ body.calm .app[data-layout='meet'] .chat-panel {
 body.dock-rest .edge-bottom {
   opacity: 0.8;
 }
+
+/* Messages sit below the captain's "Everyone can play" switch, never on top of it */
+body:has(#app[data-layout='meet']:not([hidden]) #everyone-row:not([hidden])) .toasts,
+body:has(#app[data-layout='meet']:not([hidden]) #host-banner:not([hidden])) .toasts {
+  top: 122px;
+}
