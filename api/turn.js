@@ -1,8 +1,12 @@
 // Relay (TURN) servers for browsers that cannot reach each other directly, such as two people on a Wi-Fi
-// network that keeps its devices apart. Runs on Vercel, so the Cloudflare token stays on the server.
-// Needs CF_TURN_KEY_ID and CF_TURN_API_TOKEN (a free Cloudflare Realtime TURN key). Without them it answers
-// 503 and the site keeps using direct connections only.
-// The same short-lived login is shared for 10 minutes (edge cache), which keeps calls to Cloudflare low.
+// network that keeps its devices apart. Runs on Vercel, so the relay keys stay on the server.
+// Two providers, whichever is set up in Vercel:
+//   Metered Open Relay (free, no card, 20 GB a month, then it simply stops relaying): METERED_DOMAIN
+//   (like yourapp.metered.live) and METERED_API_KEY.
+//   Cloudflare Realtime TURN (1,000 GB a month free, needs a card on the account): CF_TURN_KEY_ID and
+//   CF_TURN_API_TOKEN.
+// With neither it answers 503 and the site keeps using direct connections only.
+// The same short-lived login is shared for 10 minutes (edge cache), which keeps calls to the provider low.
 
 const ALLOWED = new Set(['https://onepieceit.vercel.app', 'https://jasmehrr.github.io', 'http://localhost:4173', 'http://localhost:5173']);
 const TTL_SECONDS = 4 * 60 * 60;
@@ -15,6 +19,10 @@ export default async function handler(req, res) {
   }
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'GET only' });
+
+  const meteredDomain = process.env.METERED_DOMAIN;
+  const meteredKey = process.env.METERED_API_KEY;
+  if (meteredDomain && meteredKey) return metered(res, meteredDomain, meteredKey);
 
   const keyId = process.env.CF_TURN_KEY_ID;
   const token = process.env.CF_TURN_API_TOKEN;
@@ -48,6 +56,31 @@ export default async function handler(req, res) {
       credential: s?.credential,
     }))
     .filter((s) => s.urls.length);
+  if (!servers.length) return res.status(502).json({ error: 'The relay service sent no servers.' });
+  res.setHeader('Cache-Control', 'public, s-maxage=600, max-age=0');
+  return res.status(200).json(servers);
+}
+
+/** Metered answers with a plain list of servers: [{ urls, username, credential }]. */
+async function metered(res, domain, apiKey) {
+  const host = String(domain).replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  if (!/^[a-z0-9-]+\.metered\.live$/i.test(host)) return res.status(500).json({ error: 'METERED_DOMAIN should look like yourapp.metered.live.' });
+  let upstream;
+  try {
+    upstream = await fetch(`https://${host}/api/v1/turn/credentials?apiKey=${encodeURIComponent(apiKey)}`, { signal: AbortSignal.timeout(6000) });
+  } catch {
+    return res.status(502).json({ error: 'The relay service did not answer.' });
+  }
+  if (!upstream.ok) return res.status(502).json({ error: `The relay service answered ${upstream.status}.` });
+  let data;
+  try {
+    data = await upstream.json();
+  } catch {
+    return res.status(502).json({ error: 'The relay service sent something unreadable.' });
+  }
+  const servers = (Array.isArray(data) ? data : [])
+    .map((s) => ({ urls: [s?.urls ?? []].flat().filter((u) => typeof u === 'string'), username: s?.username, credential: s?.credential }))
+    .filter((s) => s.urls.some((u) => /^turns?:/.test(u)));
   if (!servers.length) return res.status(502).json({ error: 'The relay service sent no servers.' });
   res.setHeader('Cache-Control', 'public, s-maxage=600, max-age=0');
   return res.status(200).json(servers);
