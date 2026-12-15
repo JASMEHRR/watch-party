@@ -44,7 +44,7 @@ when it is live and checked on onepieceit.vercel.app (commit id next to it).
 - [x] **Record button**: records the room to a file on this device. Everyone sees a "Recording" badge and gets a notice when it starts and stops. (cc9a1b6)
 
 ## 7. Phone
-- [ ] **Phone pass**: every screen above works on a phone (390 px wide): lobby, room, chat, People, Find a movie, Pro sheet, Downloads. Fix anything cramped, hidden or unclickable.
+- [x] **Phone pass**: every screen above works on a phone (390 px wide): lobby, room, chat, People, Find a movie, Pro sheet, Downloads. Fix anything cramped, hidden or unclickable. (c66d437)
 
 ## 8. Fun
 - [ ] **One Piece nods and easter eggs**, original only (public site: no characters, logos, art or quoted lines). Pirate voyage wording, a hidden straw hat moment, a secret key combo, captain lines.
