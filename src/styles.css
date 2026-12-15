@@ -5142,9 +5142,10 @@ body.pip-body .pip-call video {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: conic-gradient(from -45deg, #ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0);
-  color: #fff;
-  font-size: 13px;
+  /* Google colours as a ring; the letter sits dark on a white centre so it stays readable. */
+  background: radial-gradient(circle, #fff 0 62%, transparent 63%), conic-gradient(from -45deg, #ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0);
+  color: #1f2937;
+  font-size: 12px;
   font-weight: 900;
 }
 .account-card,
