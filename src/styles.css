@@ -5260,3 +5260,9 @@ body.pip-body .pip-call video {
   background: var(--accent, #f5c542);
   color: #1b1b1b;
 }
+/* the action under a browse note (Present an app, Show YouTube on the screen) gets its own line */
+.browse-note > .btn {
+  display: flex;
+  width: fit-content;
+  margin-top: 10px;
+}

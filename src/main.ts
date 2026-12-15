@@ -1929,7 +1929,10 @@ function tabSteerButtons(video: HTMLVideoElement): HTMLButtonElement[] {
   return buttons;
 }
 
-async function startShare(preferTab = false): Promise<void> {
+/** tab: a browser tab first in Chrome's picker. window: an app window first. any: Chrome's own order. */
+type ShareKind = 'any' | 'tab' | 'window';
+
+async function startShare(prefer: ShareKind = 'any'): Promise<void> {
   if (!navigator.mediaDevices?.getDisplayMedia) {
     toast("This browser can't share its screen. Use Chrome or Edge on a computer.", 'error');
     return;
@@ -1943,7 +1946,8 @@ async function startShare(preferTab = false): Promise<void> {
       audio: true,
       selfBrowserSurface: 'exclude',
       surfaceSwitching: 'include',
-      ...(preferTab ? { preferCurrentTab: false, video: { frameRate: 30, displaySurface: 'browser' } } : {}),
+      ...(prefer === 'tab' ? { preferCurrentTab: false, video: { frameRate: 30, displaySurface: 'browser' } } : {}),
+      ...(prefer === 'window' ? { video: { frameRate: 30, displaySurface: 'window' }, systemAudio: 'include' } : {}),
       ...(shareController ? { controller: shareController } : {}),
     };
     stream = await navigator.mediaDevices.getDisplayMedia(opts as DisplayMediaStreamOptions);
@@ -1953,6 +1957,9 @@ async function startShare(preferTab = false): Promise<void> {
     return;
   }
   screenStream = stream;
+  if (prefer === 'window' && stream.getAudioTracks().length === 0) {
+    toast("Everyone sees the app. Chrome can't send one app's sound by itself: for sound too, share again, pick Entire screen and turn on Also share system audio.", 'info', 12000);
+  }
   // Chrome's own "Stop sharing" bar ends the track.
   stream.getVideoTracks()[0]?.addEventListener('ended', stopShare);
   party.room.addStream(stream, { metadata: { kind: 'screen' } }).catch(() => toast("Couldn't send your screen to everyone.", 'error'));
@@ -3469,6 +3476,18 @@ function openBrowse(src: BrowseSrc): void {
   if (window.innerWidth > 760) (src === 'site' ? $<HTMLInputElement>('site-show-input') : browseInput).focus();
 }
 
+/** Shares one app window from this PC on the screen for everyone. */
+function presentApp(): void {
+  if (!requirePro('Presenting an app is part of Pro.')) return;
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    toast("This browser can't share an app window. Use Chrome or Edge on a computer.", 'error');
+    return;
+  }
+  browseSheet.close();
+  if (screenStream) stopShare();
+  void startShare('window');
+}
+
 function setBrowseSrc(src: BrowseSrc): void {
   browseSrc = src;
   browseTabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.src === src)));
@@ -3478,7 +3497,10 @@ function setBrowseSrc(src: BrowseSrc): void {
   $('browse-form').hidden = src === 'site';
   $('site-show-form').hidden = src !== 'site';
   if (src === 'site') {
-    browseMessage('It opens in a new tab and you share that tab: everyone sees and hears it on the screen, and you use it there. Netflix, Prime and similar apps show black when shared; that is their copy protection.');
+    browseMessage(
+      'It opens in a new tab and you share that tab: everyone sees and hears it on the screen, and you use it there. Netflix, Prime and similar apps show black when shared; that is their copy protection. For a program on this PC (a player, a game, slides), present its window instead.',
+      { label: 'Present an app on this PC', run: presentApp },
+    );
     return;
   }
   // Free films show the most watched ones straight away; YouTube waits for words.
@@ -3619,7 +3641,7 @@ function showSiteOnScreen(url: string, name: string): void {
 $('share-offer-btn').addEventListener('click', () => {
   shareOffer.hidden = true;
   if (screenStream) stopShare();
-  void startShare(true);
+  void startShare('tab');
 });
 $('share-offer-x').addEventListener('click', () => (shareOffer.hidden = true));
 $('site-show-form').addEventListener('submit', (e) => {

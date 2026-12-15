@@ -25,8 +25,8 @@ when it is live and checked on onepieceit.vercel.app (commit id next to it).
 
 ## 3. Who can play what
 - [x] **Anyone can present a movie**, not only the captain: local files, local links and web links. Add a captain switch ("Everyone can add movies"), on by default, so the captain can still lock it. (67ff80c)
-- [~] **Local apps play again, sent ahead like before.** Example: his own local video app on this PC (a localhost or 192.168 address). Find why it no longer pre-streams to the others (link helper or LinkSource path) and fix it, so local links are sent ahead in pieces like files.
-- [ ] **Stream a local app window.** Share an app window (not just a tab) with sound where the browser allows it, as a clear "Present an app" choice.
+- [x] **Local apps play again, sent ahead like before.** Example: his own local video app on this PC (a localhost or 192.168 address). Find why it no longer pre-streams to the others (link helper or LinkSource path) and fix it, so local links are sent ahead in pieces like files. (b302e7d: checked sent ahead live; clear message when Chrome blocks local access)
+- [~] **Stream a local app window.** Share an app window (not just a tab) with sound where the browser allows it, as a clear "Present an app" choice.
 
 ## 4. Preloading (the core idea)
 - [ ] **Preload bar with a percentage** for every movie, visible to each person: how much of the movie is already on this device, and each crew member's progress in the People list.

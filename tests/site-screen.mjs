@@ -60,6 +60,22 @@ try {
   await friend.click('#site-show-form button[type=submit]');
   await (await ftab)?.close();
   check('a friend in a Pro room can show a site too', await friend.$eval('#share-offer', (e) => !e.hidden));
+
+  // Present an app: a clear choice under Any site that shares a window from this PC
+  await host.evaluate(() => {
+    const s = document.getElementById('browse-sheet');
+    if (!s.open) s.showModal();
+  });
+  await host.click('#browse-sheet [data-src="site"]');
+  const appBtn = await host.$('#browse-note button:text-is("Present an app on this PC")');
+  check('Any site offers Present an app on this PC', !!appBtn);
+  await appBtn?.click();
+  const presented = await waitFor(() => friend.evaluate(() => {
+    const v = document.querySelector('.stage > .screens .screen-tile video');
+    return !!v && v.readyState >= 2 && v.videoWidth > 0;
+  }), 15000);
+  check('presenting shows it in the middle for the friend', !!presented);
+  check('the sheet closes', await host.$eval('#browse-sheet', (s) => !s.open));
 } catch (err) {
   console.error('test crashed:', err);
   state.failed++;
