@@ -5,7 +5,6 @@
 import { joinRoom, type TurnServerConfig, type Room, type SharedState, type UserState, type MessageAction, type RequestAction } from 'trystero';
 import type { MovieMeta } from './sources';
 import type { Range } from './transfer';
-import { SteadyPeerConnection } from './sdp';
 
 const APP_ID = 'p2p-watch-party-v1';
 
@@ -138,8 +137,7 @@ export class Party {
   constructor(readonly roomId: string, turn?: TurnServerConfig[]) {
     this.room = joinRoom(
       // identity 'local': the same browser keeps the same id after a reload, so a host stays host.
-      // SteadyPeerConnection keeps a shared screen from breaking the link (see sdp.ts).
-      { appId: APP_ID, password: roomId, turnConfig: turn ?? turnConfig(), identity: 'local', rtcPolyfill: SteadyPeerConnection },
+      { appId: APP_ID, password: roomId, turnConfig: turn ?? turnConfig(), identity: 'local' },
       roomId,
     );
     this.host = this.room.makeState<string | null>('host', null);
