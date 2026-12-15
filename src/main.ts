@@ -366,6 +366,7 @@ function initLobby(): void {
     $('lobby-lead').textContent = 'Enter your name to join. Use headphones so the movie sound does not echo into your mic.';
     lobbyBtn.textContent = 'Join the crew';
   }
+  $('join-form').hidden = !!room;
   lobby.hidden = false;
   renderRecent();
   if (!nameInput.value) nameInput.focus();
@@ -396,6 +397,38 @@ function initLobby(): void {
     });
   });
 }
+
+// ---------- Join a room from a pasted invite link or room code ----------
+/** The room in a pasted invite: a full link, a #room=... part, or just the room code. */
+function roomFromInvite(text: string): string | null {
+  const t = text.trim();
+  if (!t) return null;
+  let id = t;
+  const at = t.indexOf('room=');
+  if (at >= 0) id = t.slice(at + 5).split(/[&\s]/)[0];
+  id = decodeURIComponent(id).trim().toLowerCase();
+  return isRoomId(id) ? id : null;
+}
+
+const joinInput = $<HTMLInputElement>('join-input');
+const joinNote = $('join-note');
+joinInput.addEventListener('input', () => (joinNote.textContent = ''));
+$<HTMLFormElement>('join-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const id = roomFromInvite(joinInput.value);
+  if (!id) {
+    joinNote.textContent = joinInput.value.trim() ? "That doesn't look like a room link. Paste the whole link your friend sent." : 'Paste the invite link first.';
+    joinInput.focus();
+    return;
+  }
+  if (!nameInput.value.trim()) {
+    joinNote.textContent = 'Add your name above, then press Join.';
+    nameInput.focus();
+    return;
+  }
+  history.replaceState(null, '', `#room=${id}`);
+  lobbyForm.requestSubmit();
+});
 
 // ---------- Service worker (streams partly downloaded movies) ----------
 async function registerServiceWorker(): Promise<boolean> {
@@ -2746,14 +2779,18 @@ miniChatForm.addEventListener('submit', (e) => {
 miniChatInput.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') miniChatInput.blur();
 });
-// Enter anywhere opens the small chat when it is showing.
+// Enter anywhere opens the chat: the small box when it shows, otherwise the full chat.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || app.hidden) return;
   const t = e.target as HTMLElement;
   if (t.closest('input, textarea, select, button, summary')) return;
-  if (getComputedStyle(chatOverlay).display === 'none') return;
   e.preventDefault();
-  miniChatInput.focus();
+  if (getComputedStyle(chatOverlay).display !== 'none' && getComputedStyle(miniChatForm).display !== 'none') {
+    miniChatInput.focus();
+    return;
+  }
+  setChatOpen(true);
+  chatInput.focus();
 });
 
 micBtn.addEventListener('click', () => {
@@ -3790,6 +3827,8 @@ crewBtn.addEventListener('click', () => {
   const open = app.classList.toggle('crew-open');
   crewBtn.classList.toggle('on', open);
   $('chat-fab').classList.toggle('open', open);
+  // The cameras panel and the People panel share the right side, so the People panel steps aside
+  if (open) setPeopleOpen(false);
 });
 
 duckCheck.addEventListener('change', () => {
@@ -5369,6 +5408,8 @@ interface RecentRoom {
   at: number;
   movie?: string;
   people?: string[];
+  /** Pinned rooms stay at the top and never expire. */
+  pinned?: boolean;
 }
 const RECENT_KEY = 'opi-recent';
 const RECENT_KEEP = 6;
@@ -5382,9 +5423,9 @@ function loadRecent(): RecentRoom[] {
     return list
       .filter(
         (r): r is RecentRoom =>
-          !!r && typeof r.id === 'string' && isRoomId(r.id) && typeof r.at === 'number' && r.at > since,
+          !!r && typeof r.id === 'string' && isRoomId(r.id) && typeof r.at === 'number' && (r.pinned === true || r.at > since),
       )
-      .slice(0, RECENT_KEEP);
+      .sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true));
   } catch {
     return [];
   }
@@ -5392,7 +5433,9 @@ function loadRecent(): RecentRoom[] {
 
 function saveRecent(list: RecentRoom[]): void {
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_KEEP)));
+    const pinned = list.filter((r) => r.pinned);
+    const rest = list.filter((r) => !r.pinned).slice(0, RECENT_KEEP);
+    localStorage.setItem(RECENT_KEY, JSON.stringify([...pinned, ...rest]));
   } catch {
     // Storage full or blocked: the list is only a shortcut, so the room works without it.
   }
@@ -5412,7 +5455,12 @@ function rememberRoom(force = false): void {
     .filter(Boolean);
   const people = [...new Set([...here, ...(before?.people ?? [])])].slice(0, 4);
   const movie = party.movie.get()?.name ?? before?.movie;
-  saveRecent([{ id: party.roomId, at: Date.now(), movie, people }, ...list.filter((r) => r.id !== party.roomId)]);
+  const pinned = before?.pinned === true ? { pinned: true } : {};
+  saveRecent([{ id: party.roomId, at: Date.now(), movie, people, ...pinned }, ...list.filter((r) => r.id !== party.roomId)]);
+}
+
+function toggleRoomPin(id: string): void {
+  saveRecent(loadRecent().map((r) => (r.id === id ? { ...r, pinned: !r.pinned } : r)));
 }
 
 function forgetRoom(id: string): void {
@@ -5436,7 +5484,8 @@ function listNames(names: string[]): string {
 }
 
 function renderRecent(): void {
-  const rooms = roomFromHash() ? [] : loadRecent().slice(0, 4);
+  const all = roomFromHash() ? [] : loadRecent();
+  const rooms = [...all.filter((r) => r.pinned), ...all.filter((r) => !r.pinned).slice(0, 4)];
   $('recent').hidden = rooms.length === 0;
   $('recent-list').replaceChildren(
     ...rooms.map((r) => {
@@ -5468,7 +5517,19 @@ function renderRecent(): void {
         forgetRoom(r.id);
         renderRecent();
       });
-      li.append(a, forget);
+      const pin = document.createElement('button');
+      pin.type = 'button';
+      pin.className = 'recent-pin' + (r.pinned ? ' on' : '');
+      pin.dataset.icon = 'bookmark';
+      pin.title = r.pinned ? 'Unpin' : 'Pin to the top';
+      pin.setAttribute('aria-pressed', String(!!r.pinned));
+      pin.setAttribute('aria-label', `${r.pinned ? 'Unpin' : 'Pin'}: ${title.textContent}`);
+      pin.addEventListener('click', () => {
+        toggleRoomPin(r.id);
+        renderRecent();
+      });
+      li.classList.toggle('pinned', !!r.pinned);
+      li.append(a, pin, forget);
       return li;
     }),
   );
@@ -6384,6 +6445,18 @@ function applyRest(): void {
   b.toggle('idle', b.contains('dock-rest') && b.contains('top-rest') && app.dataset.layout === 'big');
 }
 
+// The bars' real heights, so their grid rows can slide shut and open smoothly as they hide and return.
+function measureBars(): void {
+  const top = document.querySelector<HTMLElement>('.topbar');
+  const dock = document.querySelector<HTMLElement>('.dock');
+  if (top?.offsetHeight) app.style.setProperty('--top-h', `${top.offsetHeight}px`);
+  if (dock?.offsetHeight) app.style.setProperty('--dock-h', `${dock.offsetHeight}px`);
+}
+if ('ResizeObserver' in window) {
+  const barWatch = new ResizeObserver(measureBars);
+  document.querySelectorAll('.topbar, .dock').forEach((el) => barWatch.observe(el));
+}
+
 /** Brings every bar back, as a tap or a pause does. */
 function wakeControls(): void {
   EDGES.forEach((e) => (lastIn[e] = Date.now()));
@@ -6399,7 +6472,25 @@ window.addEventListener(
   },
   { passive: true },
 );
+/** A tap or click on the picture itself (the movie or a camera), not on any button or panel. */
+function onPicture(target: EventTarget | null): boolean {
+  const t = target instanceof Element ? target : null;
+  if (!t) return false;
+  if (t.closest('button, a, input, select, textarea, summary, label, dialog, .dock, .topbar, .chat-fab, .people-sheet, .movie-controls, .chat-panel, .chat-overlay, #empty, .tile-quick, .tile-actions, .cam-float-head')) return false;
+  return !!t.closest('.stage, .tiles, .screens, .cam-float');
+}
+
 window.addEventListener('pointerdown', (e) => {
+  // Tapping the picture flips the bars: away if they show, back if they were hidden.
+  if (onPicture(e.target) && autohideCheck.checked) {
+    const b = document.body.classList;
+    const showing = !b.contains('dock-rest') || (canRest('top') && !b.contains('top-rest'));
+    if (showing && canRest('bottom')) {
+      EDGES.forEach((edge) => (lastIn[edge] = Date.now() - 3000));
+      applyRest();
+    } else wakeControls();
+    return;
+  }
   if (e.pointerType !== 'mouse') wakeControls();
   else if (edgesAt(e.clientY).length) wakeControls();
 });

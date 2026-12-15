@@ -80,7 +80,7 @@ try {
 
   // Small chat on the movie: only new texts, fading away
   await friend.keyboard.press('Enter');
-  check('Enter opens the small chat', await friend.evaluate(() => document.activeElement?.id === 'mini-chat-input'));
+  check('Enter opens the chat', await friend.evaluate(() => document.activeElement?.id === 'chat-input'));
   await friend.keyboard.type('ahoy from friend');
   await friend.keyboard.press('Enter');
   const shown = await waitFor(() => host.$eval('#mini-msgs', (e) => e.textContent.includes('ahoy from friend')), 10000);
@@ -95,8 +95,10 @@ try {
     await host.screenshot({ path: `E:/imp/scratch/watch-party/layout-${layout}.png` });
   }
   check('layouts switch', (await host.$eval('#app', (a) => a.dataset.layout)) === 'big');
+  await openPeople(host);
   await host.click('#crew-btn');
   check('Crew button opens the crew panel', await host.$eval('.side', (s) => getComputedStyle(s).display !== 'none'));
+  await openPeople(host);
   await host.click('#crew-btn');
 
   // Hand raise: the captain sees it and can lower it
@@ -155,6 +157,7 @@ try {
   }
   check('turning it off keeps the movie volume steady', steady);
 
+  await openPeople(host);
   await host.click('#crew-btn');
   // Captain mutes the friend
   await openPeople(host);
@@ -162,6 +165,7 @@ try {
   await host.click('#people-list .person:not(.self) .make-host:text-is("Mute mic")');
   const muted = await waitFor(() => friend.$eval('#mic-btn', (b) => b.classList.contains('off')), 10000);
   check('captain can mute someone', !!muted);
+  await openPeople(host);
   await host.click('#crew-btn');
 
   // Screen share: with the movie paused it takes the middle for others, and stays big in Cameras only
@@ -224,6 +228,7 @@ try {
   check('Watch again brings it back', !!(await waitFor(() => friend.$eval('#deleted-note', (e) => e.hidden), 10000)));
 
   // Captain removes someone; they cannot rejoin with the link
+  await openPeople(host);
   await host.click('#crew-btn');
   const third = await person('third');
   await join(third, 'Third', roomUrl);

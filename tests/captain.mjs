@@ -31,7 +31,7 @@ try {
   const free = await person(browser, 'free', { pro: false });
   await join(free, 'Free', siteUrl, { cam: false, mic: false });
   await waitFor(() => free.$eval('#status', (e) => e.textContent.includes('captain')));
-  await openSettings(free);
+  await openPeople(free);
   check('the captain sees the captain settings', await free.isVisible('#lock-check'));
   await free.click('#lock-check');
   check('locking the layout needs Pro', (await sheetOpen(free)) && !(await free.isChecked('#lock-check')));
@@ -71,9 +71,9 @@ try {
   check('a friend picks their own layout', (await layoutOf(asha)) === 'meet');
 
   // Lock
-  await openSettings(cap);
+  await openPeople(cap);
   await cap.click('#lock-check');
-  await closeSettings(cap);
+  await cap.click('#people-close');
   const locked = await waitFor(
     async () => (await layoutOf(asha)) === 'big' && (await menuLocked(asha)) && (await layoutOf(bilal)) === 'big',
     10000,
@@ -84,9 +84,9 @@ try {
   await cap.selectOption('#layout-select', 'split');
   const followed = await waitFor(async () => (await layoutOf(asha)) === 'split' && (await layoutOf(bilal)) === 'split', 10000);
   check('everyone follows when the captain changes it', !!followed);
-  await openSettings(cap);
+  await openPeople(cap);
   await cap.click('#lock-check');
-  await closeSettings(cap);
+  await cap.click('#people-close');
   const unlocked = await waitFor(
     async () => (await layoutOf(asha)) === 'meet' && !(await menuLocked(asha)) && (await layoutOf(bilal)) === 'big',
     10000,

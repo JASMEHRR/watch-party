@@ -389,13 +389,13 @@ input[type='checkbox'][role='switch']:checked::before {
   gap: 10px;
   min-width: 0;
 }
-/* A dark puzzle piece on a cyan badge: many pieces, one movie. */
+/* The site's own straw hat with a play button on its crown, on a sky badge. */
 .logo {
   flex: none;
   width: 30px;
   height: 30px;
   border-radius: 10px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='1' stop-color='%23d9e1ec'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='10' fill='url(%23g)'/%3E%3Cpath d='M8 11h5a3 3 0 0 1 6 0h5v5a3 3 0 0 1 0 6v4H8z' fill='%2302040a'/%3E%3C/svg%3E")
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231a7be8'/%3E%3Cpath d='M7 15h8M5 21h5M50 11h8' stroke='%23bfe3ff' stroke-width='2.4' stroke-linecap='round'/%3E%3Cg transform='translate(32 33) scale(1.14) translate(-32 -32)'%3E%3Cellipse cx='32' cy='42' rx='26' ry='8.5' fill='%23f2bf45' stroke='%233b2510' stroke-width='2.4'/%3E%3Cpath d='M13 43.5q19 6 38 0M17 47q15 3.6 30 0' fill='none' stroke='%23cf9a2c' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M17.5 41C17 27 23 17.5 32 17.5S47 27 46.5 41Z' fill='%23f8d867' stroke='%233b2510' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M17.9 33.5h28.2l.4 6.4H17.5Z' fill='%23e2362c' stroke='%233b2510' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M28.6 21.8l8.6 4.9-8.6 4.9Z' fill='%23fff' stroke='%233b2510' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M21.5 26.5q1-4 4-6' fill='none' stroke='%23fff6c8' stroke-width='1.8' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E")
     center / cover no-repeat;
   box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.7);
 }
@@ -5645,15 +5645,24 @@ body.calm .hat-drop {
   .app[data-layout='meet'] .screens:not([hidden]) ~ .tiles .tile {
     aspect-ratio: 16 / 9;
   }
-  /* A hidden bar stops holding its row, so the cameras or the movie grow into it */
+  /* A hidden bar gives its row back and the cameras slide into the space. The rows use the bars'
+     measured heights (set from main.ts) so the change can glide instead of jumping. */
+  .app[data-layout]:not([data-layout='big']) {
+    grid-template-rows: var(--top-h, 58px) minmax(0, 1fr) var(--dock-h, 64px);
+    transition: grid-template-rows 0.42s var(--m-in, ease);
+  }
   body.dock-rest .app[data-layout]:not([data-layout='big']) {
-    grid-template-rows: auto minmax(0, 1fr) 0;
+    grid-template-rows: var(--top-h, 58px) minmax(0, 1fr) 0px;
+    transition: grid-template-rows 0.36s var(--m-out, ease);
   }
   body.top-rest .app[data-layout='meet'] {
-    grid-template-rows: 0 minmax(0, 1fr) auto;
+    grid-template-rows: 0px minmax(0, 1fr) var(--dock-h, 64px);
   }
   body.top-rest.dock-rest .app[data-layout='meet'] {
-    grid-template-rows: 0 minmax(0, 1fr) 0;
+    grid-template-rows: 0px minmax(0, 1fr) 0px;
+  }
+  body.calm .app[data-layout] {
+    transition: none;
   }
   body.top-rest .app[data-layout='meet'] .topbar {
     align-self: start;
@@ -5822,16 +5831,33 @@ select.btn option {
   color-scheme: dark;
 }
 
-/* Big screen: the call bar sits 62px up (the movie's play bar runs under it); the round buttons line up with it */
+/* Big screen: the call bar sits at the very bottom so it covers as little of the movie as it can.
+   The movie's play bar rides just above it, and drops to the bottom when the call bar hides. */
 @media (min-width: 761px) {
-  body:has(#app[data-layout='big']:not([hidden])) .chat-fab {
-    bottom: 65px;
+  .app[data-layout='big'] {
+    padding-bottom: 10px;
   }
+  .app[data-layout='big'] .movie-controls {
+    bottom: 88px;
+  }
+  body.dock-rest .app[data-layout='big'] .movie-controls {
+    bottom: 18px;
+  }
+  .app[data-layout='big'] .chat-overlay {
+    bottom: 96px;
+  }
+  body:has(#app[data-layout='big']:not([hidden])) .chat-fab {
+    bottom: 13px;
+  }
+}
+/* No message box over the picture: the chat button opens the full chat */
+.app[data-layout] .chat-overlay .mini-chat-form {
+  display: none;
 }
 @media (min-width: 761px) {
   body:has(#app[data-layout='big']:not([hidden])) .people-sheet {
-    bottom: 136px;
-    max-height: min(560px, calc(100vh - 220px));
+    bottom: 84px;
+    max-height: min(560px, calc(100vh - 170px));
   }
 }
 .invite-body {
@@ -5861,4 +5887,107 @@ select.btn option {
 }
 .invite-plan .invite-send {
   margin-top: 2px;
+}
+/* People panel scrolls as one; the captain's settings sit under the quick buttons */
+.people-sheet {
+  overflow-y: auto;
+}
+.people-sheet .people-list {
+  overflow: visible;
+}
+.people-tools .switch-line {
+  font-size: 13px;
+}
+.people-tools #captain-settings:not([hidden]) {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+.people-tools .hint {
+  margin: -4px 0 0;
+  font-size: 12px;
+}
+.people-tools #crew-btn .count {
+  display: none;
+}
+.people-tools #crew-btn.on {
+  background: rgba(255, 255, 255, 0.22);
+}
+/* Calendar box: even spacing, buttons the same size as the rest of the sheet */
+.invite-plan {
+  display: block;
+  padding: 12px 14px 14px;
+}
+.invite-plan > * + * {
+  margin-top: 12px;
+}
+.invite-plan .field {
+  gap: 6px;
+}
+.invite-plan .invite-send .btn {
+  min-height: 40px;
+  height: auto;
+  padding: 8px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.invite-plan .fine {
+  margin: 12px 0 0;
+  font-size: 12px;
+}
+
+/* ---------- Start page: join from a pasted link, and pinned rooms ---------- */
+.join-form {
+  display: grid;
+  gap: 8px;
+}
+.join-form[hidden] {
+  display: none;
+}
+.join-row {
+  display: flex;
+  gap: 8px;
+}
+.join-row input {
+  flex: 1;
+  min-width: 0;
+}
+.join-row .btn {
+  flex: none;
+}
+.recent-pin {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.recent-pin::before {
+  width: 16px;
+  height: 16px;
+}
+.recent-pin:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+.recent-pin.on {
+  color: #ffd45c;
+}
+.recent-list li.pinned .recent-room {
+  border-color: rgba(255, 212, 92, 0.45);
+}
+@media (min-width: 901px) {
+  .app[data-layout]:not([data-layout='big']) .topbar {
+    align-self: start;
+  }
+  .app[data-layout]:not([data-layout='big']) .dock {
+    align-self: end;
+  }
 }

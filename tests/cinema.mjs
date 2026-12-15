@@ -1,6 +1,6 @@
 // Cinema glass: the controls slide away while the movie plays, Resize freely, and no orb.
 // Usage: node tests/cinema.mjs [url] [video]
-import { launch, person, join, waitFor, makeChecker, sleep } from './helpers.mjs';
+import { launch, person, join, waitFor, makeChecker, sleep, openPeople } from './helpers.mjs';
 
 const [url = 'http://localhost:4173/', videoPath = 'E:/imp/scratch/watch-party/test.mp4'] = process.argv.slice(2);
 const { check, state } = makeChecker();
@@ -109,6 +109,7 @@ try {
   await cap.selectOption('#layout-select', 'big');
 
   // Resize freely: drag the side panel's edge
+  await openPeople(cap);
   await cap.click('#crew-btn');
   const grip = await cap.waitForSelector('#side-grip', { state: 'visible' });
   const box = await grip.boundingBox();

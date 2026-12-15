@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#2c5aa8" />
     <meta name="description" content="OnePieceIt: free watch parties. The movie sails to every browser in pieces, so nobody buffers. Chat, cameras and synced play." />
     <title>OnePieceIt</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%23ffffff'/><stop offset='1' stop-color='%23d9e1ec'/></linearGradient></defs><rect width='32' height='32' rx='10' fill='url(%23g)'/><path d='M8 11h5a3 3 0 0 1 6 0h5v5a3 3 0 0 1 0 6v4H8z' fill='%2302040a'/></svg>" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231a7be8'/%3E%3Cpath d='M7 15h8M5 21h5M50 11h8' stroke='%23bfe3ff' stroke-width='2.4' stroke-linecap='round'/%3E%3Cg transform='translate(32 33) scale(1.14) translate(-32 -32)'%3E%3Cellipse cx='32' cy='42' rx='26' ry='8.5' fill='%23f2bf45' stroke='%233b2510' stroke-width='2.4'/%3E%3Cpath d='M13 43.5q19 6 38 0M17 47q15 3.6 30 0' fill='none' stroke='%23cf9a2c' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M17.5 41C17 27 23 17.5 32 17.5S47 27 46.5 41Z' fill='%23f8d867' stroke='%233b2510' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M17.9 33.5h28.2l.4 6.4H17.5Z' fill='%23e2362c' stroke='%233b2510' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M28.6 21.8l8.6 4.9-8.6 4.9Z' fill='%23fff' stroke='%233b2510' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M21.5 26.5q1-4 4-6' fill='none' stroke='%23fff6c8' stroke-width='1.8' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E" />
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
@@ -52,6 +52,14 @@
               <label class="switch-line"><span class="switch-text" data-icon="mic">Mic</span><input type="checkbox" role="switch" id="mic-check" checked /></label>
             </div>
             <button class="btn primary big" id="lobby-btn" type="submit">Set sail: create a room</button>
+          </form>
+          <form class="join-form" id="join-form" autocomplete="off">
+            <label class="field-label" for="join-input">Join a room</label>
+            <div class="join-row">
+              <input id="join-input" name="join" spellcheck="false" placeholder="Paste the invite link" />
+              <button class="btn" id="join-btn" type="submit" data-icon="door">Join</button>
+            </div>
+            <span class="field-note" id="join-note" aria-live="polite"></span>
           </form>
           <button class="btn ghost lobby-downloads" id="lobby-downloads-btn" type="button" data-icon="download">Downloads on this device</button>
           <button class="btn primary big" id="retry-btn" type="button" hidden>Try again</button>
@@ -103,7 +111,6 @@
             <option value="split">Side by side</option>
             <option value="meet">Cameras only (call)</option>
           </select>
-          <button class="btn" id="crew-btn" type="button" data-icon="users"><span class="btn-label">Crew</span> <span class="count" id="people-count"></span></button>
           <details class="settings" id="settings">
             <summary class="btn icon" data-icon="settings" aria-label="Settings" title="Settings"></summary>
             <div class="settings-menu">
@@ -135,15 +142,6 @@
                   <option value="split">Switch to Side by side</option>
                 </select>
               </label>
-              <div class="settings-group" id="captain-settings" hidden>
-                <p class="eyebrow">Captain</p>
-                <label class="switch-line"><span>Everyone sees my layout <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="lock-check" /></label>
-                <p class="hint">Their layout menu locks and follows yours until you turn this off.</p>
-                <label class="switch-line"><span>Everyone can add movies</span><input type="checkbox" role="switch" id="everyone-adds-check" checked /></label>
-                <p class="hint">Anyone can pick a file, paste a link or choose a film, and they can play and pause what they added. Turn off so only you choose.</p>
-                <label class="switch-line"><span>Noise removal for everyone <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-all-check" /></label>
-                <p class="hint">Cleans every mic in the room on each person's own device.</p>
-              </div>
               <p class="eyebrow">Camera</p>
               <label class="switch-line"><span>HD camera (720p) <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="hd-check" /></label>
               <label class="switch-line" title="Takes fans, traffic, typing and other background noise out of your mic"><span>AI noise removal <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-check" /></label>
@@ -346,9 +344,19 @@
           <label class="switch-line control-row" id="everyone-row" hidden>
             <span>Everyone can play, pause and seek</span><input type="checkbox" role="switch" id="everyone-check" />
           </label>
+          <button class="btn ghost mini" id="crew-btn" type="button" data-icon="users"><span class="btn-label">Cameras beside the movie</span> <span class="count" id="people-count"></span></button>
           <div class="host-banner" id="host-banner" hidden>
             <span>The captain left.</span>
             <button class="btn primary" id="claim-btn" type="button" data-icon="crown">Become captain</button>
+          </div>
+          <div class="settings-group" id="captain-settings" hidden>
+            <p class="eyebrow">Captain</p>
+            <label class="switch-line"><span>Everyone sees my layout <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="lock-check" /></label>
+            <p class="hint">Their layout menu locks and follows yours until you turn this off.</p>
+            <label class="switch-line"><span>Everyone can add movies</span><input type="checkbox" role="switch" id="everyone-adds-check" checked /></label>
+            <p class="hint">Anyone can pick a file, paste a link or choose a film, and they can play and pause what they added. Turn off so only you choose.</p>
+            <label class="switch-line"><span>Noise removal for everyone <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-all-check" /></label>
+            <p class="hint">Cleans every mic in the room on each person's own device.</p>
           </div>
         </div>
         <ul class="people-list" id="people-list"></ul>

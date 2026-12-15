@@ -167,3 +167,9 @@
 - Invite sheet: WhatsApp and Email links, plus "Schedule it on a calendar" (Google Calendar link or an .ics file for Outlook and Apple), 2 hours long, starting at the next whole hour by default.
 - Auto hide only counts menus that are actually on screen. Before, an expanded "Why OnePieceIt?" on the hidden start page kept the bars up for the whole call.
 - Big screen: People and Chat buttons sit at the call bar's height (65px up) and the People panel opens above them.
+- Logo: the site's own straw hat drawing with a play button on its crown, on a sky blue badge (favicon too). Original art; picked by JasMehr from six options.
+- Start page: "Join a room" box takes a pasted invite link (or a room code) and joins with the name above. Jump back in rooms can be pinned: pinned rooms sit at the top, never expire and do not count against the 6 recent ones.
+- People panel also holds the captain settings (Everyone sees my layout, Everyone can add movies, Noise removal for everyone) and "Cameras beside the movie" (the old Crew button). The Crew button left the top bar.
+- Big screen: the call bar sits at the very bottom (was 62px up). The movie's play bar sits just above it and drops to the bottom when the call bar hides. The "Message the crew" box over the picture is gone in every layout; Enter or the chat button opens the full chat.
+- Hidden bars now slide their rows shut over 0.36 to 0.42 s (heights measured with a ResizeObserver into --top-h and --dock-h) instead of jumping. Calm motion turns the slide off.
+- Tapping or clicking the picture (movie or cameras, not a button or panel) hides the bars at once; tapping again brings them back. Only while "Hide controls when idle" is on.
