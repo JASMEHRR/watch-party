@@ -1,4 +1,4 @@
-// Weaker setups: a small, slow camera (320x180 at 12 frames a second) on a computer slowed to a sixth of its
+// Weaker setups: a small, slow camera (320x180 at 12 frames a second) on a computer slowed to a tenth of its
 // speed, in a browser without canvas blur or rounded shapes (like older Safari on a Mac). Effects must still play and come back, Auto must go lighter by itself, and Light must stick when picked.
 // Usage: node tests/weak-camera.mjs [siteUrl]
 import { launch, person, join, waitFor, makeChecker, sleep } from './helpers.mjs';
@@ -56,7 +56,7 @@ try {
 
   check('Auto is the default quality', (await host.$eval('#fx-quality', (e) => e.value)) === 'auto');
   const cdp = await host.context().newCDPSession(host);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 10 });
 
   // Keep the effect picture running (afterimage trail) so Auto has frames to judge.
   const startTier = (await fxState(host)).tier;
