@@ -1820,6 +1820,13 @@ function renderScreens(): void {
       big.textContent = 'Full screen';
       big.addEventListener('click', () => el.requestFullscreen().catch(() => undefined));
       label.append(name, big);
+      if (self && canSteerTab()) label.append(...tabSteerButtons(video));
+      if (!self) {
+        const note = document.createElement('span');
+        note.className = 'screen-note';
+        note.textContent = `Only ${nameOf(userId)} can scroll or click it`;
+        label.append(note);
+      }
       if (self) {
         const stop = document.createElement('button');
         stop.type = 'button';
@@ -1851,6 +1858,59 @@ function placeScreens(): void {
   else if (!onStage && screensEl.parentElement === stage && screensHome.parent) screensHome.parent.insertBefore(screensEl, screensHome.next);
 }
 
+/** Chrome's Captured Surface Control (136+): whoever shares a tab can scroll and zoom it from the shared picture. */
+interface SurfaceController {
+  forwardWheel?: (el: HTMLElement | null) => Promise<void>;
+  increaseZoomLevel?: () => Promise<void>;
+  decreaseZoomLevel?: () => Promise<void>;
+}
+let shareController: SurfaceController | null = null;
+/** True when this device shares a browser tab that Chrome lets it scroll from here. */
+function canSteerTab(): boolean {
+  return !!shareController?.forwardWheel && screenStream?.getVideoTracks()[0]?.getSettings().displaySurface === 'browser';
+}
+
+/** Scroll here and zoom buttons for the person sharing a tab. Chrome asks once before it allows it. */
+function tabSteerButtons(video: HTMLVideoElement): HTMLButtonElement[] {
+  const ctl = shareController;
+  if (!ctl?.forwardWheel) return [];
+  const make = (text: string, title: string): HTMLButtonElement => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'make-host';
+    b.textContent = text;
+    b.title = title;
+    return b;
+  };
+  const scroll = make('Scroll it from here', 'Scroll on the picture and your shared tab scrolls for everyone');
+  scroll.dataset.steer = 'scroll';
+  scroll.addEventListener('click', async () => {
+    const on = scroll.classList.contains('on');
+    try {
+      await ctl.forwardWheel?.(on ? null : video);
+      scroll.classList.toggle('on', !on);
+      scroll.textContent = on ? 'Scroll it from here' : 'Scrolling here: on';
+      if (!on) toast('Scroll on the picture and your shared tab scrolls. Everyone sees it move.', 'ok');
+    } catch (err) {
+      toast(`Chrome didn't allow scrolling the tab from here: ${errorText(err)}`, 'error');
+    }
+  });
+  const buttons = [scroll];
+  const zoom = (text: string, title: string, fn: (() => Promise<void>) | undefined): void => {
+    if (!fn) return;
+    const b = make(text, title);
+    b.dataset.steer = text === '+' ? 'zoom-in' : 'zoom-out';
+    b.setAttribute('aria-label', title);
+    b.addEventListener('click', () => {
+      fn.call(ctl).catch((err: unknown) => toast(`Chrome didn't allow zooming the tab from here: ${errorText(err)}`, 'error'));
+    });
+    buttons.push(b);
+  };
+  zoom('−', 'Zoom the shared tab out', ctl.decreaseZoomLevel);
+  zoom('+', 'Zoom the shared tab in', ctl.increaseZoomLevel);
+  return buttons;
+}
+
 async function startShare(preferTab = false): Promise<void> {
   if (!navigator.mediaDevices?.getDisplayMedia) {
     toast("This browser can't share its screen. Use Chrome or Edge on a computer.", 'error');
@@ -1858,9 +1918,19 @@ async function startShare(preferTab = false): Promise<void> {
   }
   let stream: MediaStream;
   try {
-    const opts = { video: { frameRate: 30 }, audio: true, selfBrowserSurface: 'exclude', surfaceSwitching: 'include', ...(preferTab ? { preferCurrentTab: false, video: { frameRate: 30, displaySurface: 'browser' } } : {}) };
+    const Ctl = (window as unknown as { CaptureController?: new () => SurfaceController }).CaptureController;
+    shareController = Ctl ? new Ctl() : null;
+    const opts = {
+      video: { frameRate: 30 },
+      audio: true,
+      selfBrowserSurface: 'exclude',
+      surfaceSwitching: 'include',
+      ...(preferTab ? { preferCurrentTab: false, video: { frameRate: 30, displaySurface: 'browser' } } : {}),
+      ...(shareController ? { controller: shareController } : {}),
+    };
     stream = await navigator.mediaDevices.getDisplayMedia(opts as DisplayMediaStreamOptions);
   } catch (err) {
+    shareController = null;
     if (!(err instanceof DOMException && err.name === 'NotAllowedError')) toast(`Couldn't share the screen: ${errorText(err)}`, 'error');
     return;
   }
@@ -1877,6 +1947,7 @@ function stopShare(): void {
   const s = screenStream;
   if (!s) return;
   screenStream = null;
+  shareController = null;
   try {
     party.room.removeStream(s);
   } catch {
