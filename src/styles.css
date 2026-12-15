@@ -5991,3 +5991,161 @@ select.btn option {
     align-self: end;
   }
 }
+
+/* ---------- Waiting room ---------- */
+.waiting-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(255, 255, 255, 0.12), transparent 60%),
+    rgba(8, 18, 38, 0.82);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.waiting-screen[hidden] {
+  display: none;
+}
+.waiting-card {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: min(440px, 100%);
+  padding: 30px 28px 24px;
+  border-radius: 28px;
+  text-align: center;
+}
+.waiting-card h2 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+}
+.waiting-sub {
+  margin: 0;
+  color: var(--text-2, rgba(255, 255, 255, 0.8));
+  font-size: 14px;
+  line-height: 1.5;
+}
+.waiting-logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  animation: waiting-bob 2.4s ease-in-out infinite;
+}
+@keyframes waiting-bob {
+  50% {
+    transform: translateY(-6px) rotate(-4deg);
+  }
+}
+.waiting-cam {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.35);
+  transform: scaleX(-1);
+}
+.waiting-dots {
+  display: flex;
+  gap: 6px;
+}
+.waiting-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0.35;
+  animation: waiting-dot 1.2s ease-in-out infinite;
+}
+.waiting-dots i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.waiting-dots i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes waiting-dot {
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+body.calm .waiting-logo,
+body.calm .waiting-dots i {
+  animation: none;
+}
+/* The captain's knock card, top middle */
+.knock-card {
+  position: fixed;
+  top: 84px;
+  left: 50%;
+  z-index: 80;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  max-width: min(560px, calc(100vw - 24px));
+  padding: 10px 12px 10px 18px;
+  border-radius: 20px;
+  transform: translateX(-50%);
+  animation: knock-in 0.4s var(--m-in, ease) both;
+}
+.knock-card[hidden] {
+  display: none;
+}
+.knock-text {
+  font-size: 14px;
+  font-weight: 700;
+}
+.knock-actions {
+  display: flex;
+  gap: 6px;
+}
+@keyframes knock-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+}
+body.calm .knock-card {
+  animation: none;
+}
+.waiting-list {
+  display: grid;
+  gap: 8px;
+}
+.waiting-list[hidden] {
+  display: none;
+}
+.waiting-people {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.waiting-people li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.waiting-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 700;
+}
+.knock-card {
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03) 45%),
+    rgba(14, 22, 40, 0.94);
+}

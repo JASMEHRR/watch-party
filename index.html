@@ -345,12 +345,18 @@
             <span>Everyone can play, pause and seek</span><input type="checkbox" role="switch" id="everyone-check" />
           </label>
           <button class="btn ghost mini" id="crew-btn" type="button" data-icon="users"><span class="btn-label">Cameras beside the movie</span> <span class="count" id="people-count"></span></button>
+          <div class="waiting-list" id="waiting-list" hidden>
+            <p class="eyebrow" id="waiting-count">Waiting to join</p>
+            <ul class="waiting-people" id="waiting-people"></ul>
+          </div>
           <div class="host-banner" id="host-banner" hidden>
             <span>The captain left.</span>
             <button class="btn primary" id="claim-btn" type="button" data-icon="crown">Become captain</button>
           </div>
           <div class="settings-group" id="captain-settings" hidden>
             <p class="eyebrow">Captain</p>
+            <label class="switch-line"><span>Waiting room</span><input type="checkbox" role="switch" id="waiting-check" /></label>
+            <p class="hint">New people wait on a holding screen until you let them in. Anyone already here stays.</p>
             <label class="switch-line"><span>Everyone sees my layout <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="lock-check" /></label>
             <p class="hint">Their layout menu locks and follows yours until you turn this off.</p>
             <label class="switch-line"><span>Everyone can add movies</span><input type="checkbox" role="switch" id="everyone-adds-check" checked /></label>
@@ -446,6 +452,26 @@
         <h2 id="shield-title">Someone walked in</h2>
         <p class="sheet-lead">Your camera and mic are off, the sound is off and the screen is hidden.</p>
         <button class="btn primary big" id="shield-btn" type="button" data-icon="eye">Show the screen</button>
+      </div>
+    </div>
+
+    <div class="waiting-screen" id="waiting-screen" role="status" aria-live="polite" hidden>
+      <div class="waiting-card glass">
+        <span class="logo waiting-logo" aria-hidden="true"></span>
+        <p class="eyebrow">Waiting room</p>
+        <h2 id="waiting-title">Waiting for the captain to let you in</h2>
+        <p class="waiting-sub">The captain can see you are here. You go in by yourself the moment they let you in.</p>
+        <video class="waiting-cam" id="waiting-cam" autoplay muted playsinline></video>
+        <div class="waiting-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        <button class="btn ghost" id="waiting-leave" type="button" data-icon="leave">Leave</button>
+      </div>
+    </div>
+    <div class="knock-card glass" id="knock-card" role="alert" hidden>
+      <span class="knock-text" id="knock-text"></span>
+      <div class="knock-actions">
+        <button class="btn primary mini" id="knock-in" type="button">Let in</button>
+        <button class="btn ghost mini" id="knock-away" type="button">Turn away</button>
+        <button class="btn ghost mini" id="knock-all" type="button" hidden>Let everyone in</button>
       </div>
     </div>
 

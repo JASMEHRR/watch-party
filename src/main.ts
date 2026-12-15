@@ -657,6 +657,15 @@ function wireRoom(): void {
   });
   party.readyCheck.onChange(() => renderReady());
   party.upNext.onChange(() => renderUpNext());
+  party.waitingRoom.onChange(() => {
+    renderAll();
+    renderPeople();
+  });
+  party.admitted.onChange(() => {
+    announceLetIn();
+    renderAll();
+    renderPeople();
+  });
 
   party.removed.onChange((list) => {
     if (party.selfId && list.includes(party.selfId)) void kickedOut();
@@ -710,7 +719,7 @@ function wireRoom(): void {
         : `free rooms fit ${FREE_SEATS} people. With Pro a room fits ${PRO_SEATS}`;
       systemMessage(`${value.name} couldn't join: ${why}.`);
       if (party.isHost()) toast(`${value.name} couldn't join because the room is full.`, 'info', 9000);
-    } else if (value && !ctx.self && !announced.has(ctx.userId) && ctx.online && value.seated !== false && !value.away) {
+    } else if (value && !ctx.self && !announced.has(ctx.userId) && ctx.online && value.seated !== false && !value.away && !party.isWaiting(ctx.userId)) {
       announced.add(ctx.userId);
       systemMessage(`${value.name} joined`);
     }
@@ -1439,6 +1448,7 @@ function renderAll(): void {
 }
 
 function renderStatus(): void {
+  renderWaiting();
   rememberRoom();
   renderRecBadge();
   const online = party.online();
@@ -1639,6 +1649,139 @@ function muteUser(userId: string): void {
     .then(() => toast(`Muted ${nameOf(userId)}.`, 'ok'))
     .catch((e) => toast(errorText(e), 'error'));
 }
+
+// ---------- Waiting room: newcomers wait until the captain lets them in ----------
+const waitingScreen = $('waiting-screen');
+const waitingCheck = $<HTMLInputElement>('waiting-check');
+const knockCard = $('knock-card');
+let wasWaiting = false;
+let mutedForWaiting = false;
+const knockSeen = new Set<string>();
+
+/** A soft two note knock for the captain when someone arrives in the waiting room. */
+function playChime(): void {
+  try {
+    audioCtx ??= new AudioContext();
+    const ctx = audioCtx;
+    const t = ctx.currentTime;
+    [660, 880].forEach((hz, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = hz;
+      gain.gain.setValueAtTime(0, t + i * 0.16);
+      gain.gain.linearRampToValueAtTime(0.12, t + i * 0.16 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.16 + 0.4);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t + i * 0.16);
+      osc.stop(t + i * 0.16 + 0.42);
+    });
+  } catch {
+    // No sound is fine: the card still shows.
+  }
+}
+
+function letIn(ids: string[]): void {
+  const now = party.admitted.get();
+  party.admitted.set([...now.filter((u) => !ids.includes(u)), ...ids]).catch((e) => toast(errorText(e), 'error'));
+}
+
+function turnAway(userId: string): void {
+  party.removed.set([...party.removed.get().filter((u) => u !== userId), userId]).catch((e) => toast(errorText(e), 'error'));
+}
+
+/** Says joined in the chat for people the captain just let in. */
+function announceLetIn(): void {
+  for (const id of party.online()) {
+    if (id === party.selfId || announced.has(id) || !party.profiles.get(id)) continue;
+    announced.add(id);
+    systemMessage(`${nameOf(id)} joined`);
+  }
+}
+
+function renderWaiting(): void {
+  if (!party?.selfId) return;
+  const me = party.isWaiting(party.selfId);
+  waitingScreen.hidden = !me;
+  document.body.classList.toggle('in-waiting', me);
+  const cam = $<HTMLVideoElement>('waiting-cam');
+  if (me && cam.srcObject !== localStream) cam.srcObject = localStream;
+  // Nothing from the room plays while waiting
+  if (me && !player.muted) {
+    player.muted = true;
+    mutedForWaiting = true;
+  }
+  if (!me && wasWaiting) {
+    if (mutedForWaiting) player.muted = false;
+    mutedForWaiting = false;
+    cam.srcObject = null;
+    toast("You're in. Welcome aboard.", 'ok');
+  }
+  wasWaiting = me;
+
+  // The captain's side: the switch, the list in the People panel and the card that asks
+  const host = party.isHost();
+  waitingCheck.checked = party.waitingRoom.get() === true;
+  const waiting = host ? party.waiting().filter((id) => party.profiles.get(id)) : [];
+  $('waiting-list').hidden = waiting.length === 0;
+  $('waiting-count').textContent = `Waiting to join (${waiting.length})`;
+  $('waiting-people').replaceChildren(
+    ...waiting.map((id) => {
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.className = 'waiting-name';
+      name.textContent = nameOf(id);
+      const yes = document.createElement('button');
+      yes.type = 'button';
+      yes.className = 'btn primary mini';
+      yes.textContent = 'Let in';
+      yes.addEventListener('click', () => letIn([id]));
+      const no = document.createElement('button');
+      no.type = 'button';
+      no.className = 'btn ghost mini';
+      no.textContent = 'Turn away';
+      no.addEventListener('click', () => turnAway(id));
+      li.append(name, yes, no);
+      return li;
+    }),
+  );
+  knockCard.hidden = waiting.length === 0;
+  if (waiting.length) {
+    const first = waiting[0];
+    knockCard.dataset.user = first;
+    $('knock-text').textContent =
+      waiting.length === 1 ? `${nameOf(first)} wants to join` : `${nameOf(first)} and ${waiting.length - 1} more want to join`;
+    $('knock-all').hidden = waiting.length < 2;
+    for (const id of waiting) {
+      if (knockSeen.has(id)) continue;
+      knockSeen.add(id);
+      playChime();
+    }
+  }
+}
+
+$('knock-in').addEventListener('click', () => {
+  const id = knockCard.dataset.user;
+  if (id) letIn([id]);
+});
+$('knock-away').addEventListener('click', () => {
+  const id = knockCard.dataset.user;
+  if (id) turnAway(id);
+});
+$('knock-all').addEventListener('click', () => letIn(party.waiting()));
+$('waiting-leave').addEventListener('click', () => void leaveRoom());
+waitingCheck.addEventListener('change', () => {
+  if (!party?.isHost()) {
+    waitingCheck.checked = party?.waitingRoom.get() === true;
+    return;
+  }
+  const on = waitingCheck.checked;
+  // Everyone here now stays in; only people who arrive later wait
+  const ready = on ? party.admitted.set([...new Set([...party.admitted.get(), ...party.present()])]) : Promise.resolve();
+  ready
+    .then(() => party.waitingRoom.set(on))
+    .then(() => toast(on ? 'Waiting room on. New people wait until you let them in.' : 'Waiting room off. Anyone with the link comes straight in.', 'ok'))
+    .catch((e) => toast(errorText(e), 'error'));
+});
 
 function removeUser(userId: string): void {
   if (!confirm(`Remove ${nameOf(userId)} from the room? They can't come back with this link.`)) return;

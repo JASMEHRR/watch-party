@@ -75,8 +75,16 @@ export interface PieceRequest {
  * VITE_TURN_CREDENTIALS_URL: a Metered Open Relay credentials URL (returns a list of servers).
  * Or VITE_TURN_URLS / VITE_TURN_USERNAME / VITE_TURN_CREDENTIAL for a fixed server.
  */
+/** The site's own relay list on Vercel (api/turn.js), from either home of the site. */
+function defaultRelayUrl(): string | undefined {
+  const host = location.hostname;
+  if (host === 'onepieceit.vercel.app') return '/api/turn';
+  if (host === 'jasmehrr.github.io') return 'https://onepieceit.vercel.app/api/turn';
+  return undefined;
+}
+
 export async function fetchTurnServers(): Promise<TurnServerConfig[] | undefined> {
-  const url = import.meta.env.VITE_TURN_CREDENTIALS_URL as string | undefined;
+  const url = (import.meta.env.VITE_TURN_CREDENTIALS_URL as string | undefined) || defaultRelayUrl();
   if (!url) return turnConfig();
   try {
     const ctrl = new AbortController();
@@ -129,6 +137,10 @@ export class Party {
   readonly clock: RequestAction<null, number>;
   /** userIds the captain removed; they leave on their own and cannot rejoin this room. */
   readonly removed: SharedState<string[]>;
+  /** While on, newcomers wait until the captain lets them in. */
+  readonly waitingRoom: SharedState<boolean>;
+  /** userIds the captain let in (or who were here when the waiting room was turned on). */
+  readonly admitted: SharedState<string[]>;
   /** Captain-only commands such as muting someone's mic. */
   readonly hostCmd: MessageAction<{ type: 'mute' | 'lower-hand' }>;
   /** Emoji reactions that float up over the movie. */
@@ -158,6 +170,8 @@ export class Party {
     this.clock = this.room.makeAction<null, number>('clock', { kind: 'request' });
     this.clock.onRequest(() => Date.now());
     this.removed = this.room.makeState<string[]>('removed', [], { maxBytes: 8192 });
+    this.waitingRoom = this.room.makeState<boolean>('waiting-room', false);
+    this.admitted = this.room.makeState<string[]>('admitted', [], { maxBytes: 16384 });
     this.hostCmd = this.room.makeAction<{ type: 'mute' | 'lower-hand' }>('host-cmd');
     this.react = this.room.makeAction<{ emoji: string }>('react');
   }
@@ -168,11 +182,38 @@ export class Party {
     this.selfId = self.userId;
   }
 
-  /** userIds currently connected, including this device. */
-  online(): Set<string> {
+  /** userIds connected right now (not removed), including this device, waiting or not. */
+  present(): Set<string> {
     const removed = new Set(this.removed.get());
     const ids = new Set(Object.keys(this.room.getUsers()).filter((id) => !removed.has(id)));
     if (this.selfId) ids.add(this.selfId);
+    return ids;
+  }
+
+  /**
+   * Whether someone is in the waiting room: it is on, the captain is here to let them in, and they are not
+   * the captain or already let in. With no captain present nobody waits, so a room is never locked shut.
+   */
+  isWaiting(userId: string): boolean {
+    if (!userId || this.waitingRoom.get() !== true) return false;
+    const h = this.host.get();
+    if (!h || userId === h || !this.present().has(h)) return false;
+    return !this.admitted.get().includes(userId);
+  }
+
+  /** People waiting to be let in, for the captain. */
+  waiting(): string[] {
+    return [...this.present()].filter((id) => id !== this.selfId && this.isWaiting(id));
+  }
+
+  /**
+   * userIds in the room, including this device. People in the waiting room are left out, and while this
+   * device waits it sees only itself, so nobody sees or hears anyone across the waiting room.
+   */
+  online(): Set<string> {
+    const ids = this.present();
+    if (this.selfId && this.isWaiting(this.selfId)) return new Set([this.selfId]);
+    for (const id of ids) if (id !== this.selfId && this.isWaiting(id)) ids.delete(id);
     return ids;
   }
 
@@ -196,7 +237,7 @@ export class Party {
 
   hostOnline(): boolean {
     const h = this.host.get();
-    return !!h && this.online().has(h);
+    return !!h && this.present().has(h);
   }
 
   /** Host, the person who presented the movie, everyone when shared, or people the host picked can play, pause and seek. */
