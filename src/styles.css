@@ -4489,3 +4489,257 @@ body:has(#app:not([hidden])) .clouds {
   border-color: rgba(255, 255, 255, 0.55);
   background: rgba(255, 255, 255, 0.12);
 }
+
+/* ================= Calm motion: one system for everything that appears and hides =================
+   No overshoot on anything large, fade and slide finish together, short travel, and nothing scales text. */
+:root {
+  --m-in: cubic-bezier(0.22, 1, 0.36, 1);
+  --m-out: cubic-bezier(0.4, 0, 0.2, 1);
+}
+body .app[data-layout] .topbar,
+body .app[data-layout] .dock,
+body .chat-fab {
+  transition:
+    opacity 0.42s var(--m-in),
+    transform 0.42s var(--m-in),
+    visibility 0s linear 0s;
+}
+body.dock-rest .app[data-layout] .dock,
+body.dock-rest .chat-fab,
+body.top-rest .app[data-layout] .topbar {
+  transition:
+    opacity 0.3s var(--m-out),
+    transform 0.3s var(--m-out),
+    visibility 0s linear 0.3s;
+}
+body.dock-rest .app .dock {
+  transform: translateY(14px);
+}
+body.top-rest .app[data-layout] .topbar {
+  transform: translateY(-14px);
+}
+body.dock-rest .chat-fab {
+  transform: translateY(14px);
+}
+.chat-fab:hover {
+  transform: scale(1.06);
+}
+.chat-fab:active {
+  transform: scale(0.94);
+  transition-duration: 0.12s;
+}
+.chat-fab-icon path {
+  transition:
+    transform 0.4s var(--m-in),
+    opacity 0.25s ease;
+}
+.chat-fab-icon .i-x {
+  transform: rotate(-90deg) scale(0.6);
+}
+.chat-fab.open .chat-fab-icon .i-bubble {
+  transform: rotate(90deg) scale(0.6);
+}
+.chat-fab-badge {
+  transition: transform 0.35s var(--m-in);
+}
+@keyframes fab-jelly {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.1);
+  }
+  70% {
+    transform: scale(0.97);
+  }
+}
+.chat-fab.jelly {
+  animation: fab-jelly 0.6s var(--m-in);
+}
+/* The chat fades up a little from its button; it never scales its text */
+.app[data-layout='meet'] .chat-panel {
+  transform: translateY(14px);
+  transition:
+    opacity 0.25s var(--m-out),
+    transform 0.25s var(--m-out),
+    visibility 0s linear 0.25s;
+}
+.app[data-layout='meet'].chat-open .chat-panel {
+  transform: none;
+  transition:
+    opacity 0.4s var(--m-in),
+    transform 0.4s var(--m-in),
+    visibility 0s linear 0s;
+}
+.app[data-layout='meet'].chat-open .chat-panel .messages li {
+  animation: none;
+}
+.app[data-layout='big'] .side {
+  transition:
+    opacity 0.42s var(--m-in),
+    transform 0.42s var(--m-in);
+}
+body.side-rest .app[data-layout='big'] .side {
+  transform: translateX(14px);
+  transition:
+    opacity 0.3s var(--m-out),
+    transform 0.3s var(--m-out);
+}
+.chat-overlay .mini-chat-form {
+  transition:
+    opacity 0.4s var(--m-in),
+    transform 0.4s var(--m-in);
+}
+@media (max-width: 760px) {
+  body.dock-rest .app .dock {
+    transform: translate(-50%, 14px);
+  }
+}
+
+/* ---------- Pop-out buttons: a small bar at the top, there while the pointer is on the window ---------- */
+.pip-bar {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  z-index: 50;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(14, 20, 34, 0.78);
+  box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.8);
+  opacity: 0;
+  transform: translate(-50%, -8px);
+  transition:
+    opacity 0.3s var(--m-in, ease),
+    transform 0.3s var(--m-in, ease);
+}
+body.pip-body:hover .pip-bar,
+.pip-bar:focus-within {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.pip-btn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    transform 0.2s var(--m-in, ease);
+}
+.pip-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  transform: scale(1.06);
+}
+.pip-btn:active {
+  transform: scale(0.94);
+}
+.pip-btn.off {
+  background: rgba(239, 68, 68, 0.85);
+  border-color: rgba(255, 200, 200, 0.5);
+}
+.pip-btn[data-icon]::before {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.pip-btn[hidden] {
+  display: none;
+}
+
+/* ---------- A shared tab on the big screen, and the "show it to everyone" card ---------- */
+.stage > .screens {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  margin: 0;
+  gap: 0;
+  background: #000;
+}
+.stage > .screens .screen-tile {
+  aspect-ratio: auto;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+.stage > .screens .screen-tile video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.stage > .screens .screen-tile + .screen-tile {
+  display: none;
+}
+.share-offer {
+  position: fixed;
+  left: 50%;
+  bottom: 132px;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(560px, calc(100vw - 24px));
+  padding: 12px 12px 12px 16px;
+  border-radius: 18px;
+  transform: translateX(-50%);
+  background: rgba(14, 20, 34, 0.94);
+  animation: offer-in 0.42s var(--m-in, ease) both;
+}
+.share-offer[hidden] {
+  display: none;
+}
+.share-offer p {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.share-offer-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+.share-offer-icon::before {
+  width: 18px;
+  height: 18px;
+}
+@keyframes offer-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px);
+  }
+}
+.site-show[hidden] {
+  display: none;
+}
+@media (max-width: 600px) {
+  .share-offer {
+    flex-wrap: wrap;
+    bottom: 150px;
+  }
+  .share-offer p {
+    flex-basis: calc(100% - 100px);
+  }
+}
+.stage > .screens .screen-label {
+  /* below the top bar (58px tall, 10px down) */
+  top: 80px;
+  bottom: auto;
+  left: 12px;
+  right: auto;
+  max-width: calc(100% - 24px);
+}

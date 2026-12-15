@@ -5,6 +5,7 @@ import { ICONS, installIconStyles } from './icons';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
+import { canDenoise, denoiseTrack, type Denoised } from './denoise';
 import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
 import { FaceWatcher, type WatchState } from './facewatch';
 import { GuardWatch, SleepWatch, type FaceReading } from './watchers';
@@ -104,6 +105,7 @@ const popoutBtn = $<HTMLButtonElement>('popout-btn');
 const autoPipCheck = $<HTMLInputElement>('autopip-check');
 const calmCheck = $<HTMLInputElement>('calm-check');
 const hdCheck = $<HTMLInputElement>('hd-check');
+const denoiseCheck = $<HTMLInputElement>('denoise-check');
 const proBtn = $<HTMLButtonElement>('pro-btn');
 const proSheet = $<HTMLDialogElement>('pro-sheet');
 const proForm = $<HTMLFormElement>('pro-form');
@@ -194,6 +196,9 @@ let markReady: () => void = () => undefined;
 const roomReady = new Promise<void>((resolve) => (markReady = resolve));
 let myName = '';
 let localStream: MediaStream | null = null;
+/** The AI-cleaned mic and the raw one feeding it, while noise removal is on. */
+let denoised: { raw: MediaStreamTrack; clean: Denoised } | null = null;
+let denoiseBusy = false;
 let camOn = true;
 let micOn = true;
 let localSource: ByteSource | null = null;
@@ -404,6 +409,7 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   if (camOn) camCounts.opened++;
   micOn = wantMic && setTrackEnabled(localStream, 'audio', true);
   if (!wantMic) setTrackEnabled(localStream, 'audio', false);
+  void applyDenoise();
 
   party = new Party(roomId, await fetchTurnServers());
   wireRoom();
@@ -1355,6 +1361,7 @@ function renderStage(): void {
   const m = party.movie.get();
   const host = party.isHost();
   empty.hidden = !!m;
+  placeScreens();
   moviebar.hidden = !m;
   $('dock-movie').hidden = !m;
   if (!m) closeMovieMenu();
@@ -1720,16 +1727,30 @@ function renderScreens(): void {
     if (screensEl.children[i] !== t.el) screensEl.insertBefore(t.el, screensEl.children[i] ?? null);
   });
   screensEl.hidden = list.length === 0;
+  placeScreens();
 }
 
-async function startShare(): Promise<void> {
+/** On the Big screen with no movie, a shared tab or window fills the screen itself; otherwise it sits with the crew. */
+const screensHome = { parent: null as HTMLElement | null, next: null as Node | null };
+function placeScreens(): void {
+  if (!screensHome.parent) {
+    screensHome.parent = screensEl.parentElement;
+    screensHome.next = screensEl.nextSibling;
+  }
+  const onStage = app.dataset.layout === 'big' && !party?.movie.get() && !screensEl.hidden;
+  if (onStage && screensEl.parentElement !== stage) stage.append(screensEl);
+  else if (!onStage && screensEl.parentElement === stage && screensHome.parent) screensHome.parent.insertBefore(screensEl, screensHome.next);
+}
+
+async function startShare(preferTab = false): Promise<void> {
   if (!navigator.mediaDevices?.getDisplayMedia) {
     toast("This browser can't share its screen. Use Chrome or Edge on a computer.", 'error');
     return;
   }
   let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+    const opts = { video: { frameRate: 30 }, audio: true, selfBrowserSurface: 'exclude', surfaceSwitching: 'include', ...(preferTab ? { preferCurrentTab: false, video: { frameRate: 30, displaySurface: 'browser' } } : {}) };
+    stream = await navigator.mediaDevices.getDisplayMedia(opts as DisplayMediaStreamOptions);
   } catch (err) {
     if (!(err instanceof DOMException && err.name === 'NotAllowedError')) toast(`Couldn't share the screen: ${errorText(err)}`, 'error');
     return;
@@ -2014,7 +2035,9 @@ async function togglePip(auto = false): Promise<void> {
       pipCall.className = 'pip-call';
       w.document.body.append(pipCall);
       renderPipCall();
+      addPipBar(w, 'call');
       w.addEventListener('pagehide', () => {
+        pipBar = null;
         pipCall = null;
         pipCallItems.clear();
         pipWindow = null;
@@ -2029,10 +2052,12 @@ async function togglePip(auto = false): Promise<void> {
     placeholder.textContent = 'Playing in the pop-out window. Close it to bring the movie back here.';
     stage.before(placeholder);
     w.document.body.append(stage);
+    addPipBar(w, 'movie');
     if (yt && before) yt.rebuild(before); // YouTube has to be rebuilt in the new window
     applyCaptionSize();
     resumeMedia();
     w.addEventListener('pagehide', () => {
+      pipBar = null;
       const back = yt?.snapshot();
       placeholder.replaceWith(stage);
       if (yt && back) yt.rebuild(back);
@@ -2050,6 +2075,60 @@ async function togglePip(auto = false): Promise<void> {
   }
   if (!auto) toast('Pop-out needs Chrome or Edge on a computer.', 'error');
 }
+
+// ---------- Pop-out buttons: play, mic, camera and back, shown while the pointer is on the window ----------
+let pipBar: HTMLElement | null = null;
+function addPipBar(w: Window, mode: 'movie' | 'call'): void {
+  const doc = w.document;
+  const bar = doc.createElement('div');
+  bar.className = 'pip-bar';
+  const add = (act: string, label: string, run: () => void): void => {
+    const b = doc.createElement('button');
+    b.type = 'button';
+    b.className = 'pip-btn';
+    b.dataset.act = act;
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.addEventListener('click', run);
+    bar.append(b);
+  };
+  if (mode === 'movie') add('play', 'Play or pause', () => togglePlay());
+  add('mic', 'Mic on or off', () => micBtn.click());
+  add('cam', 'Camera on or off', () => camBtn.click());
+  add('back', 'Back to the tab', () => w.close());
+  add('leave', 'Leave the room', () => $('leave-btn').click());
+  doc.body.append(bar);
+  pipBar = bar;
+  renderPipBar();
+}
+function renderPipBar(): void {
+  if (!pipBar) return;
+  const btn = (act: string): HTMLButtonElement | null => pipBar?.querySelector<HTMLButtonElement>(`[data-act="${act}"]`) ?? null;
+  const play = btn('play');
+  if (play) {
+    play.hidden = !canSteer();
+    play.dataset.icon = media.paused ? 'play' : 'pause';
+  }
+  const mic = btn('mic');
+  if (mic) {
+    mic.dataset.icon = micOn ? 'mic' : 'micOff';
+    mic.classList.toggle('off', !micOn);
+    mic.disabled = micBtn.disabled;
+  }
+  const cam = btn('cam');
+  if (cam) {
+    cam.dataset.icon = camOn ? 'cam' : 'camOff';
+    cam.classList.toggle('off', !camOn);
+  }
+  const back = btn('back');
+  if (back) back.dataset.icon = 'popout';
+  const leave = btn('leave');
+  if (leave) {
+    leave.dataset.icon = 'leave';
+    leave.classList.add('off');
+  }
+}
+window.setInterval(renderPipBar, 300);
 
 // ---------- Call pop-out: everyone's camera in a small window when no movie is on ----------
 let pipCall: HTMLElement | null = null;
@@ -2716,6 +2795,7 @@ function setLayout(layout: Layout, remember = true): void {
   layoutSelect.value = layout;
   if (remember) localStorage.setItem('wp-layout', layout);
   app.classList.remove('crew-open', 'chat-open');
+  placeScreens();
   crewBtn.classList.remove('on');
   const fab = $('chat-fab');
   fab.classList.remove('open');
@@ -2755,6 +2835,69 @@ duckCheck.addEventListener('change', () => {
   if (!lockedSwitch(duckCheck, 'Lowering the movie when someone talks is part of Pro.')) return;
   localStorage.setItem('wp-duck', duckCheck.checked ? 'on' : 'off');
 });
+denoiseCheck.addEventListener('change', () => {
+  if (!lockedSwitch(denoiseCheck, 'AI noise removal is part of Pro.')) return;
+  localStorage.setItem('opi-denoise', denoiseCheck.checked ? 'on' : 'off');
+  void applyDenoise();
+});
+
+// ---------- AI noise removal (Pro): the cleaned mic replaces the raw one in the call ----------
+async function applyDenoise(): Promise<void> {
+  if (denoiseBusy || !localStream) return;
+  const want = roomProOn && denoiseCheck.checked && canDenoise();
+  if (want === !!denoised) return;
+  denoiseBusy = true;
+  try {
+    if (want) {
+      const raw = localStream.getAudioTracks().find((t) => t.readyState === 'live');
+      if (!raw) return;
+      const clean = await denoiseTrack(raw);
+      // Something may have changed while it loaded (left the room, switched off).
+      if (!localStream || !localStream.getAudioTracks().includes(raw) || !(roomProOn && denoiseCheck.checked)) {
+        clean.stop();
+        return;
+      }
+      clean.track.enabled = raw.enabled;
+      raw.enabled = true; // the raw mic keeps feeding the cleaner; muting now mutes the cleaned one
+      // Leaving the room stops every track in the stream: stopping the cleaned one stops the mic too.
+      const stopClean = clean.track.stop.bind(clean.track);
+      clean.track.stop = () => {
+        stopClean();
+        clean.stop();
+        raw.stop();
+        if (denoised?.clean === clean) denoised = null;
+      };
+      if (party) await party.room.replaceTrack(raw, clean.track).catch(() => undefined);
+      localStream.removeTrack(raw);
+      localStream.addTrack(clean.track);
+      denoised = { raw, clean };
+    } else if (denoised) {
+      const { raw, clean } = denoised;
+      denoised = null;
+      raw.enabled = clean.track.enabled;
+      if (party) await party.room.replaceTrack(clean.track, raw).catch(() => undefined);
+      localStream.removeTrack(clean.track);
+      localStream.addTrack(raw);
+      clean.stop();
+    }
+  } catch {
+    // The raw mic keeps working; only the cleaning is missing.
+    toast('AI noise removal could not start in this browser. Your mic still works.', 'info');
+  } finally {
+    denoiseBusy = false;
+  }
+  renderTiles();
+}
+
+// For tests: the mic track the call is sending right now.
+(window as unknown as { opiMicTrack: () => MediaStreamTrack | null }).opiMicTrack = () => localStream?.getAudioTracks()[0] ?? null;
+// Debug readout for tests: which mic is in the call, and is the raw one still open?
+(window as unknown as { opiMic: () => unknown }).opiMic = () => ({
+  denoised: !!denoised,
+  raw: denoised?.raw.readyState ?? null,
+  tracks: localStream?.getAudioTracks().map((t) => `${t.readyState}:${t.enabled ? 'on' : 'off'}:${denoised?.clean.track === t ? 'clean' : 'raw'}`) ?? [],
+});
+
 hdCheck.addEventListener('change', () => {
   if (!lockedSwitch(hdCheck, 'The HD camera is part of Pro.')) return;
   localStorage.setItem('wp-hd-cam', hdCheck.checked ? 'on' : 'off');
@@ -3033,7 +3176,7 @@ function hueOf(text: string): number {
   return h;
 }
 
-function openSite(site: Site, note?: string): void {
+function openSite(site: Site): void {
   // The two built-in sites open inside the room instead of a new tab.
   if (site.url === BUILT_IN_SITES[0].url) return openBrowse('youtube');
   if (site.url === BUILT_IN_SITES[1].url) return openBrowse('films');
@@ -3043,12 +3186,11 @@ function openSite(site: Site, note?: string): void {
     void addLink(site.url).then(autoStart);
     return;
   }
-  openOutside(site.url);
-  toast(note ?? 'Copy a video link there and come back: it starts by itself.', 'info', 9000);
+  showSiteOnScreen(site.url, site.name);
 }
 
 // ---------- Find a movie: search inside the room, pick, and it plays ----------
-type BrowseSrc = 'films' | 'youtube';
+type BrowseSrc = 'films' | 'youtube' | 'site';
 const browseSheet = $<HTMLDialogElement>('browse-sheet');
 const browseInput = $<HTMLInputElement>('browse-input');
 const browseGrid = $('browse-grid');
@@ -3060,7 +3202,7 @@ let browseAbort: AbortController | null = null;
 function openBrowse(src: BrowseSrc): void {
   setBrowseSrc(src);
   if (!browseSheet.open) browseSheet.showModal();
-  if (window.innerWidth > 760) browseInput.focus();
+  if (window.innerWidth > 760) (src === 'site' ? $<HTMLInputElement>('site-show-input') : browseInput).focus();
 }
 
 function setBrowseSrc(src: BrowseSrc): void {
@@ -3069,6 +3211,12 @@ function setBrowseSrc(src: BrowseSrc): void {
   browseInput.placeholder = src === 'films' ? 'Search free films' : 'Search YouTube';
   browseNote.hidden = true;
   browseGrid.replaceChildren();
+  $('browse-form').hidden = src === 'site';
+  $('site-show-form').hidden = src !== 'site';
+  if (src === 'site') {
+    browseMessage('It opens in a new tab and you share that tab: everyone sees and hears it on the screen, and you use it there. Netflix, Prime and similar apps show black when shared; that is their copy protection.');
+    return;
+  }
   // Free films show the most watched ones straight away; YouTube waits for words.
   if (src === 'films' || browseInput.value.trim()) void runBrowse();
 }
@@ -3077,7 +3225,7 @@ $('browse-btn').addEventListener('click', () => {
   closeMovieMenu();
   openBrowse(browseSrc);
 });
-browseTabs.forEach((t) => t.addEventListener('click', () => setBrowseSrc(t.dataset.src === 'youtube' ? 'youtube' : 'films')));
+browseTabs.forEach((t) => t.addEventListener('click', () => setBrowseSrc(t.dataset.src === 'youtube' || t.dataset.src === 'site' ? t.dataset.src : 'films')));
 $('browse-form').addEventListener('submit', (e) => {
   e.preventDefault();
   void runBrowse();
@@ -3112,9 +3260,9 @@ async function runBrowse(): Promise<void> {
     if (ctrl.signal.aborted) return;
     browseGrid.replaceChildren();
     if (err instanceof SearchOff) {
-      browseMessage("YouTube search isn't switched on here yet. Open YouTube, copy a video's link, and come back: it starts by itself.", {
-        label: 'Open YouTube',
-        run: () => openOutside('https://www.youtube.com/'),
+      browseMessage("YouTube search isn't switched on here yet. Show YouTube on the screen and use it there, or copy a video's link in YouTube and come back: it starts by itself.", {
+        label: 'Show YouTube on the screen',
+        run: () => showSiteOnScreen('https://www.youtube.com/', 'YouTube'),
       });
     } else browseMessage(errorText(err));
   }
@@ -3175,6 +3323,40 @@ async function autoStart(): Promise<void> {
   }
 }
 
+// ---------- Show any site on the screen: open it in a tab, then share that tab with everyone ----------
+// Websites can't show YouTube, Netflix and most other sites inside themselves (those sites forbid it),
+// so the site opens in its own tab and the captain shares that tab: everyone sees and hears it on the screen.
+const shareOffer = $('share-offer');
+function showSiteOnScreen(url: string, name: string): void {
+  if (!requirePro('Showing a site on the screen is part of Pro.')) return;
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    toast("This browser can't share a tab. Use Chrome or Edge on a computer.", 'error');
+    return;
+  }
+  if (browseSheet.open) browseSheet.close();
+  $('share-offer-text').textContent = `Opened ${name} in a new tab. Press the button, pick that tab, and everyone sees it here with sound.`;
+  shareOffer.hidden = false;
+  openOutside(url);
+}
+$('share-offer-btn').addEventListener('click', () => {
+  shareOffer.hidden = true;
+  if (screenStream) stopShare();
+  void startShare(true);
+});
+$('share-offer-x').addEventListener('click', () => (shareOffer.hidden = true));
+$('site-show-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const raw = $<HTMLInputElement>('site-show-input').value.trim();
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+  } catch {
+    toast('That is not a web address.', 'error');
+    return;
+  }
+  showSiteOnScreen(url.href, url.hostname.replace(/^www\./, ''));
+});
+
 // ---------- Other sites: copy a video link there, come back, and it plays ----------
 let clipWatchUntil = 0;
 let lastClip = '';
@@ -3219,7 +3401,7 @@ function siteIcon(site: Site, opts: { color: string; glyph: string; note?: strin
   name.className = 'site-name';
   name.textContent = site.name;
   b.append(icon, name);
-  b.addEventListener('click', () => openSite(site, opts.note));
+  b.addEventListener('click', () => openSite(site));
   wrap.append(b);
   if (playableLink(site.url)) {
     const tag = document.createElement('span');
@@ -3378,6 +3560,8 @@ function renderProUi(): void {
 
   duckCheck.checked = roomProOn && localStorage.getItem('wp-duck') !== 'off';
   autoPipCheck.checked = roomProOn && localStorage.getItem('wp-autopip') !== 'off';
+  denoiseCheck.checked = roomProOn && localStorage.getItem('opi-denoise') !== 'off';
+  void applyDenoise();
   const hdWas = hdCheck.checked;
   hdCheck.checked = roomProOn && localStorage.getItem('wp-hd-cam') === 'on';
   if (hdWas !== hdCheck.checked) void applyCameraQuality();
@@ -4760,6 +4944,7 @@ const ambientCtx = ambientCanvas.getContext('2d', { alpha: false });
 let ambientWanted = localStorage.getItem('opi-ambient') !== 'off';
 
 /** Paints a tiny copy of the frame behind the movie; the page blurs it. YouTube frames can't be read, so no glow there. */
+let ambientBox = '';
 function drawAmbient(): void {
   const stage = $('stage');
   const on =
@@ -4776,10 +4961,13 @@ function drawAmbient(): void {
   ambientCanvas.hidden = !on;
   if (!on || !ambientCtx) return;
   const pad = 24;
-  ambientCanvas.style.left = `${stage.offsetLeft - pad}px`;
-  ambientCanvas.style.top = `${stage.offsetTop - pad}px`;
-  ambientCanvas.style.width = `${stage.offsetWidth + pad * 2}px`;
-  ambientCanvas.style.height = `${stage.offsetHeight + pad * 2}px`;
+  // Only touch the size when it changed: rewriting it every tick makes the browser redo the big blur.
+  const box = `${stage.offsetLeft - pad},${stage.offsetTop - pad},${stage.offsetWidth + pad * 2},${stage.offsetHeight + pad * 2}`;
+  if (box !== ambientBox) {
+    ambientBox = box;
+    const [l, t, w, h] = box.split(',');
+    Object.assign(ambientCanvas.style, { left: `${l}px`, top: `${t}px`, width: `${w}px`, height: `${h}px` });
+  }
   try {
     ambientCtx.drawImage(player, 0, 0, ambientCanvas.width, ambientCanvas.height);
   } catch {

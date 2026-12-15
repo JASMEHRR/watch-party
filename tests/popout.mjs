@@ -34,6 +34,18 @@ try {
     15000,
   );
   check("call pops out with everyone's camera", !!callPip, callPip ? '' : await toasts(host));
+  // Its buttons: mic, camera and back (no play button without a movie)
+  const bar = await host.evaluate(() => [...(window.documentPictureInPicture?.window?.document.querySelectorAll('.pip-btn') ?? [])].filter((b) => !b.hidden).map((b) => b.dataset.act));
+  check('the pop-out has mic, camera, back and leave buttons', JSON.stringify(bar) === '["mic","cam","back","leave"]', JSON.stringify(bar));
+  const micBefore = await host.$eval('#mic-btn', (b) => b.getAttribute('aria-pressed') ?? b.className);
+  await host.evaluate(() => window.documentPictureInPicture.window.document.querySelector('[data-act="mic"]').click());
+  await sleep(500);
+  check('the pop-out mic button works', (await host.$eval('#mic-btn', (b) => b.getAttribute('aria-pressed') ?? b.className)) !== micBefore);
+  await host.evaluate(() => window.documentPictureInPicture.window.document.querySelector('[data-act="mic"]').click());
+  await host.evaluate(() => window.documentPictureInPicture.window.document.querySelector('[data-act="back"]').click());
+  check('Back closes the pop-out', !!(await waitFor(() => host.evaluate(() => !window.documentPictureInPicture?.window), 5000)));
+  await host.click('#popout-btn');
+  await waitFor(() => host.evaluate(() => !!window.documentPictureInPicture?.window), 5000);
   await host.click('#popout-btn');
   check('pop-out closes again', !!(await waitFor(() => host.evaluate(() => !window.documentPictureInPicture?.window), 5000)));
 

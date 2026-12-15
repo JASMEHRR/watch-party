@@ -1,0 +1,53 @@
+# OnePieceIt: what's left
+
+JasMehr's open requests, in one place. The watch party session works down this list and ticks each item
+when it is live and checked on onepieceit.vercel.app (commit id next to it).
+`[ ]` not started, `[~]` in progress, `[x]` live and checked.
+
+## 1. Things JasMehr says he cannot see yet (do first)
+- [ ] **People button** next to the chat button in the bottom corner, holding every per-person option.
+- [ ] **Hover a camera: Pin, Mute, Kick only.** Pin is new. Mute and Kick are for the captain.
+- [~] **Noise reduction visible and working**, plus a switch that turns it on for everyone's mic.
+- [~] **Pop out (picture in picture) has the call controls**: mic, camera, leave, and the main options inside the pop out window.
+- [ ] **Sign in with Google on the lobby card** next to "Set sail: create a room".
+- [ ] **Profile button**: Google account, sign in or out, Pro status.
+
+## 2. Layout
+- [ ] **Screen share takes the middle.** When anyone shares, their screen becomes the main stage and the layout rearranges around it (cameras move to the side or a strip). It goes back when sharing stops.
+- [ ] **Scroll a shared tab from inside the meeting** (Chrome 136+ Captured Surface Control, for the person sharing). Viewers cannot control someone else's tab; tell him so in the UI.
+
+## 3. Who can play what
+- [ ] **Anyone can present a movie**, not only the captain: local files, local links and web links. Add a captain switch ("Everyone can add movies"), on by default, so the captain can still lock it.
+- [ ] **Local apps play again, sent ahead like before.** Example: his own local video app on this PC (a localhost or 192.168 address). Find why it no longer pre-streams to the others (link helper or LinkSource path) and fix it, so local links are sent ahead in pieces like files.
+- [ ] **Stream a local app window.** Share an app window (not just a tab) with sound where the browser allows it, as a clear "Present an app" choice.
+
+## 4. Preloading (the core idea)
+- [ ] **Preload bar with a percentage** for every movie, visible to each person: how much of the movie is already on this device, and each crew member's progress in the People list.
+- [ ] **YouTube: show how far it has buffered** using the YouTube player's own loaded fraction. Be honest in the UI: YouTube cannot be fully downloaded ahead (YouTube does not allow it and the browser cannot reach the video file). Files and direct links can be.
+- [ ] **Direct web video links are sent ahead like files**, where the link allows it.
+
+## 5. Storage
+- [ ] **Downloads page**: every saved movie, its size, and the total space used.
+- [ ] **Free up storage**: delete one, several, or all at once.
+- [ ] **"Keep downloaded movies" setting**, plus a clear list of what is kept.
+- [ ] **Choose a folder** where movies are saved (File System Access, Chrome and Edge desktop). Show what is in it, and allow bulk removal from it. On other browsers, fall back to the built-in storage and say so.
+
+## 6. Rooms and recording
+- [ ] **Custom room names**: an optional name on the lobby card; links look like `#room=movie-night-k4x` (3 random characters keep strangers out). Old links keep working.
+- [ ] **Record button**: records the room to a file on this device. Everyone sees a "Recording" badge and gets a notice when it starts and stops.
+
+## 7. Phone
+- [ ] **Phone pass**: every screen above works on a phone (390 px wide): lobby, room, chat, People, Find a movie, Pro sheet, Downloads. Fix anything cramped, hidden or unclickable.
+
+## 8. Fun
+- [ ] **One Piece nods and easter eggs**, original only (public site: no characters, logos, art or quoted lines). Pirate voyage wording, a hidden straw hat moment, a secret key combo, captain lines.
+
+## Waiting on JasMehr
+- [ ] **YouTube search key**: free key in the Vercel env var `YT_API_KEY` (steps in README "Turn on YouTube search"). Until then the YouTube tab of Find a movie falls back to copy a link.
+
+## Done recently
+- [x] Chat button in the corner, slides with the call bar (082747a)
+- [x] Pro plans: 1 month 100 rupees, 1 year 500, 7 day money back, buy by email (e77485e)
+- [x] Straw hat theme (9750f31)
+- [x] Find a movie: free films play for everyone on pick (3ef24c3)
+- [x] Google sign-in live, one Pro code per Google account (3b71197)

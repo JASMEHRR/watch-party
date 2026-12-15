@@ -43,6 +43,8 @@ async function person(label) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
   await steadyControls(ctx);
   await givePro(ctx);
+  // The fake mic plays a beep, which AI noise removal takes out; ducking needs to hear it. tests/denoise.mjs covers the cleaner.
+  await ctx.addInitScript(() => localStorage.setItem('opi-denoise', 'off'));
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${label} pageerror] ${e.message}`));
   return page;

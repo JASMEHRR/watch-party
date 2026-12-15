@@ -53,13 +53,16 @@ export async function launch(extraArgs = [], headless = true) {
   });
 }
 
-/** Saves the test code in a browser profile before any page loads, as if it was typed in. */
+/** Saves the test code in a browser profile before any page loads, as if it was typed in and claimed by a signed-in account. */
 export async function givePro(ctx) {
   const code = testProCode();
   if (!code) throw new Error('No test Pro code. Make one: node tools/pro-codes.mjs new 1 --lifetime --note test');
   await ctx.addInitScript((body) => {
     if (!localStorage.getItem('opi-pro')) localStorage.setItem('opi-pro', JSON.stringify({ code: body, since: Date.now(), terms: {} }));
+    // With Google sign-in on, a code counts once an account claimed it; the site stores that here after sign-in.
+    if (!localStorage.getItem('opi-pro-claimed')) localStorage.setItem('opi-pro-claimed', JSON.stringify(body));
   }, code.replace(/^OPI-/, '').replace(/-/g, ''));
+  await noGoogleSignIn(ctx);
 }
 
 /** A new person in their own browser profile. init runs before the page's own scripts. */
@@ -91,6 +94,19 @@ function openMovieMenuFirst(page) {
 export async function steadyControls(ctx) {
   ctx.on('page', openMovieMenuFirst);
   await ctx.addInitScript(() => localStorage.getItem('opi-autohide') || localStorage.setItem('opi-autohide', 'off'));
+}
+
+/**
+ * Test browsers cannot sign in to Google, so the sign-in code is kept from loading. The site then treats
+ * Google as unreachable, and an already claimed code keeps working, exactly as it does offline.
+ */
+export async function noGoogleSignIn(ctx) {
+  await ctx.route('**/assets/index.esm-*.js', async (route) => {
+    const res = await route.fetch();
+    const body = await res.text();
+    if (/firebase/i.test(body)) return route.abort();
+    return route.fulfill({ response: res, body });
+  });
 }
 
 export async function person(browser, label, { viewport = { width: 1280, height: 800 }, init, pro = true, autohide = false } = {}) {

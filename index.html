@@ -122,6 +122,7 @@
               </div>
               <p class="eyebrow">Camera</p>
               <label class="switch-line"><span>HD camera (720p) <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="hd-check" /></label>
+              <label class="switch-line" title="Takes fans, traffic, typing and other background noise out of your mic"><span>AI noise removal <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-check" /></label>
               <label class="switch-line"><span>Privacy guard <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="guard-check" /></label>
               <p class="hint">If someone walks in behind you, your camera and mic turn off, the sound stops and the screen hides.</p>
               <label class="field-row">
@@ -437,6 +438,7 @@
         <li data-icon="speaker">The movie gets quieter when someone talks</li>
         <li data-icon="timer">Leave the room automatically</li>
         <li data-icon="smile">All the reactions</li>
+        <li data-icon="mic">AI noise removal: fans, traffic and typing taken out of your mic</li>
         <li data-icon="cam">HD camera</li>
         <li data-icon="shield">Privacy guard and sleep timer</li>
         <li data-icon="lock">Lock everyone's layout, switch it when the movie starts</li>
@@ -486,7 +488,12 @@
       <div class="browse-tabs" role="tablist" aria-label="Where to look">
         <button type="button" role="tab" data-src="films" aria-selected="true">Free films</button>
         <button type="button" role="tab" data-src="youtube" aria-selected="false">YouTube</button>
+        <button type="button" role="tab" data-src="site" aria-selected="false">Any site</button>
       </div>
+      <form class="browse-search site-show" id="site-show-form" hidden>
+        <input id="site-show-input" type="text" inputmode="url" autocomplete="off" placeholder="youtube.com, a streaming site, any web address" aria-label="Web address" />
+        <button class="btn primary" type="submit">Show on the screen</button>
+      </form>
       <form class="browse-search" id="browse-form" role="search">
         <input id="browse-input" type="search" autocomplete="off" placeholder="Search free films" aria-label="Search" />
         <button class="btn primary" type="submit">Search</button>
@@ -494,6 +501,13 @@
       <div class="browse-note" id="browse-note" hidden></div>
       <div class="browse-grid" id="browse-grid" aria-live="polite"></div>
     </dialog>
+
+    <div class="share-offer glass" id="share-offer" role="dialog" aria-label="Show the site to everyone" hidden>
+      <span class="share-offer-icon" data-icon="screen" aria-hidden="true"></span>
+      <p id="share-offer-text"></p>
+      <button class="btn primary" id="share-offer-btn" type="button">Show it to everyone</button>
+      <button class="btn icon ghost" id="share-offer-x" type="button" data-icon="x" aria-label="Not now"></button>
+    </div>
 
     <div class="reaction-layer page" id="page-reactions" aria-hidden="true"></div>
     <div class="toasts" id="toasts" role="status" aria-live="polite"></div>

@@ -31,6 +31,9 @@ const listeners = new Set<() => void>();
 
 /** True once the Firebase config has been filled in. */
 export function accountsOn(): boolean {
+  // Test builds only (npm run build:test): browsers driven by tests cannot sign in to Google.
+  // Set at build time, so the published site can never turn this off.
+  if (import.meta.env.MODE === 'accounts-off') return false;
   return !!(firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId);
 }
 
