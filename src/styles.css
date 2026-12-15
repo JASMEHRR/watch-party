@@ -5456,3 +5456,98 @@ body.pip-body .pip-call video {
 body.calm .rec-badge::before {
   animation: none;
 }
+
+/* ---------- Phone pass ---------- */
+/* The seek bar keeps its thin look but is easy to hit with a thumb */
+.mc-seek {
+  height: 24px;
+  background-color: transparent;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 6px;
+}
+/* Small close buttons get a bigger invisible hit area */
+.cam-float-x,
+.mini-hide {
+  position: relative;
+}
+.mini-hide {
+  position: absolute;
+}
+.cam-float-x::after,
+.mini-hide::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+.pun summary {
+  min-height: 40px;
+}
+@media (max-width: 900px) {
+  /* "Big screen" fits in full */
+  .top-actions {
+    gap: 4px;
+  }
+  #layout-select {
+    padding: 0 22px 0 10px;
+    background-position: right 6px center;
+    font-size: 12px;
+  }
+  #crew-btn {
+    padding: 0 8px;
+  }
+  /* The add-a-movie card makes the stage as tall as it needs, instead of scrolling inside it */
+  .stage:has(#empty:not([hidden])) {
+    min-height: 0;
+  }
+  .stage:has(#empty:not([hidden])) #player {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+  }
+  .app {
+    padding-bottom: calc(150px + env(safe-area-inset-bottom));
+  }
+  .link-row .btn {
+    flex: none;
+  }
+  .link-row input {
+    flex: 1;
+    min-width: 0;
+  }
+  .stage:has(#empty:not([hidden])) #empty {
+    position: relative;
+    inset: auto;
+    overflow: visible;
+    padding: 12px;
+  }
+  /* Chat and crew open as a solid sheet above the round buttons, not see-through over the movie */
+  .app[data-layout='big'].crew-open .side {
+    bottom: 146px;
+    background: rgba(9, 12, 20, 0.96);
+  }
+  .app[data-layout='meet'] .chat-panel {
+    background: rgba(9, 12, 20, 0.96);
+  }
+  .person .make-host {
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+}
+@media (max-width: 760px) {
+  /* The small chat over the movie crowds a phone screen; the chat button has it all */
+  .app[data-layout] .chat-overlay {
+    display: none;
+  }
+  /* The movie menu sits on top of the round chat and People buttons */
+  .app:has(#moviebar.open) .chat-fab {
+    visibility: hidden;
+  }
+}
+@media (hover: none) {
+  /* Touch: the quick buttons on a camera tile are big enough for a thumb */
+  .tile .tile-quick .make-host {
+    min-width: 34px;
+    min-height: 34px;
+  }
+}
