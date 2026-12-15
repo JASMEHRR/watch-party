@@ -5303,3 +5303,98 @@ body.pip-body .pip-call video {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* ---------- Downloads on this device ---------- */
+.downloads-sheet .switch-line {
+  margin-top: 4px;
+}
+.downloads-sheet .hint {
+  margin: 4px 0 12px;
+}
+.downloads-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  max-height: 34vh;
+  margin: 0 0 12px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.download-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.downloads-empty {
+  padding: 14px;
+  border: 1px dashed var(--line-2);
+  border-radius: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.download-pick {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+}
+.download-pick input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand-300);
+}
+.download-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+.download-text strong {
+  overflow: hidden;
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.download-text span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.download-tools {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+.download-tools .btn {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+.download-tools .btn.icon {
+  width: 36px;
+  padding: 0;
+}
+.downloads-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.downloads-actions .btn[hidden] {
+  display: none;
+}
+.downloads-folder {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.lobby-downloads {
+  width: 100%;
+  margin-top: 10px;
+}

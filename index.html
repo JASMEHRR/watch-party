@@ -47,6 +47,7 @@
             </div>
             <button class="btn primary big" id="lobby-btn" type="submit">Set sail: create a room</button>
           </form>
+          <button class="btn ghost lobby-downloads" id="lobby-downloads-btn" type="button" data-icon="download">Downloads on this device</button>
           <div class="lobby-account" id="lobby-account" hidden>
             <button class="btn google-btn" id="lobby-signin-btn" type="button"><span class="g-mark" aria-hidden="true">G</span>Sign in with Google</button>
             <div class="account-card" id="lobby-account-card" hidden>
@@ -99,6 +100,7 @@
               <p class="eyebrow">Movie</p>
               <label class="switch-line"><span>Lower the movie when someone talks <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="duck-check" checked /></label>
               <label class="switch-line"><span>Delete the movie from this device when it ends</span><input type="checkbox" role="switch" id="autodelete-check" checked /></label>
+              <button class="btn ghost settings-link" id="downloads-btn" type="button" data-icon="download">Downloads on this device</button>
               <p class="eyebrow">Pop out</p>
               <label class="switch-line"><span>Pop out when I switch tabs <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="autopip-check" checked /></label>
               <p class="hint" id="autopip-hint">Chrome or Edge on a computer. Chrome does it by itself while your mic or camera is on. Otherwise allow "Automatic picture-in-picture" in the site settings (the icon left of the web address).</p>
@@ -527,6 +529,32 @@
       </div>
       <p class="pro-refund" data-icon="shield">Don't like it? Full money back in the first 7 days, no questions.</p>
       <p class="fine">Pick a plan to email me. I reply with how to pay (UPI works) and your code. Nothing is paid on this site. <span id="pro-mail-line"></span></p>
+    </dialog>
+
+    <dialog class="sheet downloads-sheet" id="downloads-sheet" aria-labelledby="downloads-title">
+      <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close"></button></form>
+      <div class="sheet-head">
+        <p class="eyebrow">Downloads</p>
+        <h2 id="downloads-title">Movies on this device</h2>
+        <p class="hint" id="downloads-total"></p>
+      </div>
+      <label class="switch-line"><span>Keep downloaded movies</span><input type="checkbox" role="switch" id="keep-check" /></label>
+      <p class="hint">Off: only the latest movie stays, for 6 hours, and leaving a room deletes it. On: movies stay until you delete them here, so a rewatch starts instantly.</p>
+      <ul class="downloads-list" id="downloads-list"></ul>
+      <div class="downloads-actions">
+        <button class="btn" id="downloads-delete-selected" type="button" disabled>Delete selected</button>
+        <button class="btn danger" id="downloads-delete-all" type="button">Delete all</button>
+      </div>
+      <div class="downloads-folder">
+        <p class="eyebrow">A folder on this PC</p>
+        <p class="hint" id="folder-hint"></p>
+        <div class="downloads-actions">
+          <button class="btn primary" id="folder-allow-btn" type="button" hidden>Allow access</button>
+          <button class="btn" id="folder-pick-btn" type="button" data-icon="folder">Choose a folder</button>
+          <button class="btn" id="folder-delete-selected" type="button" disabled hidden>Remove selected from the folder</button>
+        </div>
+        <ul class="downloads-list" id="folder-list"></ul>
+      </div>
     </dialog>
 
     <dialog class="sheet browse-sheet" id="browse-sheet" aria-labelledby="browse-title">

@@ -49,11 +49,112 @@ interface SavedInfo {
   t: number;
 }
 
-function markSaved(id: string, room: string): void {
+const LIBRARY_KEY = 'wp-library';
+const KEEP_KEY = 'opi-keep-movies';
+
+/** What this device knows about each movie it saved: the files themselves only carry the id. */
+interface LibraryEntry {
+  name: string;
+  size: number;
+  chunkSize: number;
+  t: number; // last used
+  copied?: boolean; // copied into the folder the person picked
+}
+
+function readLibrary(): Record<string, LibraryEntry> {
   try {
-    localStorage.setItem(SAVED_KEY, JSON.stringify({ id, room, t: Date.now() } satisfies SavedInfo));
+    const lib = JSON.parse(localStorage.getItem(LIBRARY_KEY) ?? '{}') as Record<string, LibraryEntry>;
+    return lib && typeof lib === 'object' ? lib : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLibrary(lib: Record<string, LibraryEntry>): void {
+  try {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(lib));
+  } catch {
+    // the list is a convenience; the files are still there
+  }
+}
+
+/** "Keep downloaded movies": on keeps every movie until it is deleted; off keeps only the latest, for 6 hours. */
+export function keepMovies(): boolean {
+  return localStorage.getItem(KEEP_KEY) === 'on';
+}
+
+export function setKeepMovies(on: boolean): void {
+  localStorage.setItem(KEEP_KEY, on ? 'on' : 'off');
+}
+
+function markSaved(meta: MovieMeta, room: string): void {
+  try {
+    localStorage.setItem(SAVED_KEY, JSON.stringify({ id: meta.id, room, t: Date.now() } satisfies SavedInfo));
   } catch {
     // Cleanup just falls back to deleting on the next visit.
+  }
+  const lib = keepMovies() ? readLibrary() : {};
+  lib[meta.id] = { ...lib[meta.id], name: meta.name, size: meta.size, chunkSize: meta.chunkSize, t: Date.now() };
+  writeLibrary(lib);
+}
+
+/** A movie saved on this device, for the Downloads list. */
+export interface SavedMovie {
+  id: string;
+  name: string;
+  size: number;
+  /** bytes it takes on disk now */
+  onDisk: number;
+  /** how much of it is here, 0 to 1 */
+  have: number;
+  t: number;
+  copied: boolean;
+}
+
+function haveOf(id: string, entry: LibraryEntry | undefined): number {
+  if (!entry || !entry.size || !entry.chunkSize) return 0;
+  const count = Math.ceil(entry.size / entry.chunkSize);
+  const bits = decodeBits(localStorage.getItem(bitsKey(id)) ?? '', Math.ceil(count / 8));
+  if (!bits) return 0;
+  let n = 0;
+  for (let i = 0; i < count; i++) if (bits[i >> 3] & (1 << (i & 7))) n++;
+  return n / count;
+}
+
+/** Every movie saved on this device, newest first. */
+export async function listSavedMovies(): Promise<SavedMovie[]> {
+  const files = await storage.call<Array<{ name: string; size: number }>>({ op: 'list' });
+  const lib = readLibrary();
+  return files
+    .map(({ name, size }) => {
+      const entry = lib[name];
+      return { id: name, name: entry?.name ?? 'A movie', size: entry?.size ?? size, onDisk: size, have: haveOf(name, entry), t: entry?.t ?? 0, copied: !!entry?.copied };
+    })
+    .sort((a, b) => b.t - a.t);
+}
+
+/** Deletes one saved movie. */
+export async function removeSavedMovie(id: string): Promise<void> {
+  await storage.call({ op: 'remove', name: id });
+  localStorage.removeItem(bitsKey(id));
+  const lib = readLibrary();
+  delete lib[id];
+  writeLibrary(lib);
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_KEY) ?? 'null') as SavedInfo | null;
+    if (saved?.id === id) localStorage.removeItem(SAVED_KEY);
+  } catch {
+    localStorage.removeItem(SAVED_KEY);
+  }
+}
+
+/** Copies one saved movie into a folder on this PC, under fileName. */
+export async function copySavedMovie(id: string, dir: FileSystemDirectoryHandle, fileName: string): Promise<void> {
+  await storage.call({ op: 'copyTo', name: id, dir, fileName });
+  const lib = readLibrary();
+  if (lib[id]) {
+    lib[id].copied = true;
+    writeLibrary(lib);
   }
 }
 
@@ -63,7 +164,7 @@ export async function deleteSavedMovies(): Promise<void> {
   await storage.call({ op: 'prune', keep: '' });
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const key = localStorage.key(i);
-    if (key === SAVED_KEY || key?.startsWith('wp-bits-')) localStorage.removeItem(key);
+    if (key === SAVED_KEY || key === LIBRARY_KEY || key?.startsWith('wp-bits-')) localStorage.removeItem(key);
   }
 }
 
@@ -79,6 +180,7 @@ export async function cleanupSavedMovies(): Promise<void> {
   } catch {
     saved = null;
   }
+  if (keepMovies()) return; // kept until the person deletes them on the Downloads page
   if (saved && Date.now() - saved.t < KEEP_FOR_MS) return;
   await deleteSavedMovies();
 }
@@ -118,8 +220,9 @@ export class ChunkStore {
 
   static async open(meta: MovieMeta, room: string): Promise<ChunkStore> {
     const store = new ChunkStore(meta, room);
-    markSaved(meta.id, room);
-    await storage.call({ op: 'prune', keep: meta.id });
+    markSaved(meta, room);
+    const keep = keepMovies();
+    if (!keep) await storage.call({ op: 'prune', keep: meta.id });
     const { size } = await storage.call<{ size: number }>({ op: 'open', name: meta.id });
     const saved = size > 0 ? localStorage.getItem(bitsKey(meta.id)) : null;
     const bits = saved ? decodeBits(saved, store.bits.length) : null;
@@ -127,8 +230,8 @@ export class ChunkStore {
       store.bits = bits;
       for (let i = 0; i < store.count; i++) if (store.has(i)) store.haveCount++;
     }
-    // Drop saved progress for other movies.
-    for (let i = localStorage.length - 1; i >= 0; i--) {
+    // Drop saved progress for other movies, unless every movie is being kept.
+    for (let i = keep ? -1 : localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
       if (key?.startsWith('wp-bits-') && key !== bitsKey(meta.id)) localStorage.removeItem(key);
     }
@@ -198,7 +301,7 @@ export class ChunkStore {
 
   saveNow(): void {
     if (this.closed) return;
-    markSaved(this.meta.id, this.room);
+    markSaved(this.meta, this.room);
     try {
       localStorage.setItem(bitsKey(this.meta.id), encodeBits(this.bits));
     } catch {

@@ -21,10 +21,34 @@ import {
   type ByteSource,
   type MovieMeta,
 } from './sources';
-import { ChunkStore, Downloader, cleanupSavedMovies, deleteSavedMovies, type Holder } from './transfer';
+import {
+  ChunkStore,
+  Downloader,
+  cleanupSavedMovies,
+  deleteSavedMovies,
+  copySavedMovie,
+  keepMovies,
+  listSavedMovies,
+  removeSavedMovie,
+  setKeepMovies,
+  type Holder,
+  type SavedMovie,
+} from './transfer';
 import { readCaptionFile } from './captions';
 import { YTMedia, YT_ERRORS, youtubeId, youtubeTitle, type MediaLike } from './youtube';
-import { canRememberFiles, pickVideoFile, recallFile, recallLink, rememberFile, rememberLink, type FileHandle } from './remember';
+import {
+  canPickFolder,
+  canRememberFiles,
+  pickFolder,
+  pickVideoFile,
+  recallFile,
+  recallFolder,
+  recallLink,
+  rememberFile,
+  rememberLink,
+  type DownloadsFolder,
+  type FileHandle,
+} from './remember';
 
 // ---------- DOM ----------
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -801,6 +825,7 @@ async function applyMovie(m: MovieMeta | null): Promise<void> {
         publishProfile();
         if (s.complete) {
           toast('The whole movie is saved on this device. No more buffering.', 'ok');
+          void copyToFolder(s.meta.id, s.meta.name, false);
           publishProfileNow();
           renderControls();
         }
@@ -2834,7 +2859,7 @@ async function leaveRoom(): Promise<void> {
   localStream?.getTracks().forEach((t) => t.stop());
   await party?.leave().catch(() => undefined);
   await stopDownload().catch(() => undefined);
-  await deleteSavedMovies().catch(() => undefined);
+  if (!keepMovies()) await deleteSavedMovies().catch(() => undefined);
   location.href = location.pathname;
 }
 
@@ -3014,7 +3039,8 @@ function onMovieEnded(): void {
   if (!m || endHandledFor === m.id) return;
   endHandledFor = m.id;
   if (autoLeaveSelect.value === 'end') startLeaveCountdown('The movie ended.');
-  if (autoDeleteCheck.checked && canDeleteCopy(m)) void deleteMyCopy(true);
+  // Kept movies stay: the person asked for that on the Downloads page.
+  if (autoDeleteCheck.checked && !keepMovies() && canDeleteCopy(m)) void deleteMyCopy(true);
   onUpNextEnd();
 }
 
@@ -3033,7 +3059,7 @@ async function deleteMyCopy(auto: boolean): Promise<void> {
   if (!m || !canDeleteCopy(m)) return;
   deletedFor = m.id;
   await stopDownload();
-  await deleteSavedMovies().catch(() => undefined);
+  await removeSavedMovie(m.id).catch(() => undefined);
   clearPlayer();
   renderAll();
   publishProfileNow();
@@ -3049,6 +3075,270 @@ $('watch-again-btn').addEventListener('click', () => {
   queueMovie(party.movie.get());
 });
 
+// ---------- Downloads on this device ----------
+const downloadsSheet = $<HTMLDialogElement>('downloads-sheet');
+const downloadsList = $('downloads-list');
+const downloadsTotal = $('downloads-total');
+const keepCheck = $<HTMLInputElement>('keep-check');
+const dlDeleteSelected = $<HTMLButtonElement>('downloads-delete-selected');
+const dlDeleteAll = $<HTMLButtonElement>('downloads-delete-all');
+const folderHint = $('folder-hint');
+const folderAllowBtn = $<HTMLButtonElement>('folder-allow-btn');
+const folderPickBtn = $<HTMLButtonElement>('folder-pick-btn');
+const folderDeleteSelected = $<HTMLButtonElement>('folder-delete-selected');
+const folderList = $('folder-list');
+const VIDEO_FILE = /\.(mp4|m4v|mkv|webm|mov|avi|ogv)$/i;
+let downloadsFolder: DownloadsFolder | null = null;
+let savedMovies: SavedMovie[] = [];
+const copying = new Set<string>();
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** A movie's name as a file name Windows and macOS accept. */
+function folderFileName(name: string): string {
+  const clean = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 150) || 'movie';
+  return VIDEO_FILE.test(clean) ? clean : `${clean}.mp4`;
+}
+
+async function folderAccess(ask: boolean): Promise<boolean> {
+  if (!downloadsFolder) return false;
+  try {
+    if ((await downloadsFolder.queryPermission({ mode: 'readwrite' })) === 'granted') return true;
+    return ask && (await downloadsFolder.requestPermission({ mode: 'readwrite' })) === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+/** Copies a finished movie into the picked folder. Called when a download completes and from the list. */
+async function copyToFolder(id: string, name: string, fromList: boolean): Promise<void> {
+  if (copying.has(id) || !canPickFolder()) return;
+  downloadsFolder ??= await recallFolder();
+  if (!downloadsFolder) return;
+  if (!(await folderAccess(fromList))) {
+    if (!fromList) toast(`Open Downloads and press Allow access to copy it into "${downloadsFolder.name}".`, 'info');
+    return;
+  }
+  copying.add(id);
+  if (downloadsSheet.open) void renderDownloads();
+  try {
+    await copySavedMovie(id, downloadsFolder, folderFileName(name));
+    toast(`Copied into your folder "${downloadsFolder.name}".`, 'ok');
+  } catch (err) {
+    toast(`Couldn't copy it into the folder: ${errorText(err)}`, 'error');
+  } finally {
+    copying.delete(id);
+    if (downloadsSheet.open) void renderDownloads();
+  }
+}
+
+function checkRow(id: string, title: string, detail: string, group: string): { li: HTMLLIElement; tools: HTMLElement } {
+  const li = document.createElement('li');
+  li.className = 'download-row';
+  const box = document.createElement('label');
+  box.className = 'download-pick';
+  const check = document.createElement('input');
+  check.type = 'checkbox';
+  check.dataset.id = id;
+  check.dataset.group = group;
+  check.setAttribute('aria-label', `Select ${title}`);
+  box.append(check);
+  const text = document.createElement('div');
+  text.className = 'download-text';
+  const name = document.createElement('strong');
+  name.textContent = title;
+  const sub = document.createElement('span');
+  sub.textContent = detail;
+  text.append(name, sub);
+  const tools = document.createElement('div');
+  tools.className = 'download-tools';
+  li.append(box, text, tools);
+  return { li, tools };
+}
+
+function savedRow(m: SavedMovie, playing: boolean): HTMLLIElement {
+  const have = m.have >= 1 ? 'whole movie' : `${Math.floor(m.have * 100)}% here`;
+  const notes = [formatBytes(m.size), have];
+  if (playing) notes.push('open now');
+  if (copying.has(m.id)) notes.push('copying to your folder');
+  else if (m.copied) notes.push('also in your folder');
+  const { li, tools } = checkRow(m.id, m.name, notes.join(' · '), 'saved');
+  if (downloadsFolder && m.have >= 1 && !copying.has(m.id)) {
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'btn small';
+    copy.dataset.icon = 'folder';
+    copy.textContent = m.copied ? 'Copy again' : 'Copy to folder';
+    copy.addEventListener('click', () => void copyToFolder(m.id, m.name, true));
+    tools.append(copy);
+  }
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'btn icon ghost small';
+  del.dataset.icon = 'trash';
+  del.setAttribute('aria-label', `Delete ${m.name}`);
+  del.title = 'Delete from this device';
+  del.addEventListener('click', () => {
+    if (!confirm(`Delete "${m.name}" from this device? You would have to download it again.`)) return;
+    void deleteSaved([m.id]);
+  });
+  tools.append(del);
+  return li;
+}
+
+function selected(group: string): string[] {
+  return [...document.querySelectorAll<HTMLInputElement>(`input[data-group="${group}"]:checked`)].map((c) => c.dataset.id!);
+}
+
+function syncSelected(): void {
+  const saved = selected('saved').length;
+  dlDeleteSelected.disabled = !saved;
+  dlDeleteSelected.textContent = saved ? `Delete selected (${saved})` : 'Delete selected';
+  const inFolder = selected('folder').length;
+  folderDeleteSelected.disabled = !inFolder;
+  folderDeleteSelected.textContent = inFolder ? `Remove selected from the folder (${inFolder})` : 'Remove selected from the folder';
+}
+
+async function deleteSaved(ids: string[]): Promise<void> {
+  for (const id of ids) {
+    if (store?.meta.id === id) {
+      const m = party?.movie.get();
+      if (m?.id === id && canDeleteCopy(m)) {
+        await deleteMyCopy(false);
+        continue;
+      }
+      await stopDownload();
+    }
+    await removeSavedMovie(id).catch(() => undefined);
+  }
+  if (ids.length > 1) toast(`Deleted ${plural(ids.length, 'movie', 'movies')} from this device.`, 'ok');
+  else if (!party?.movie.get() || party.movie.get()?.id !== ids[0]) toast('Deleted from this device.', 'ok');
+  await renderDownloads();
+}
+
+async function renderFolder(): Promise<void> {
+  folderList.replaceChildren();
+  folderDeleteSelected.hidden = true;
+  folderAllowBtn.hidden = true;
+  if (!canPickFolder()) {
+    folderHint.textContent = "This browser can't save into a folder you choose (Chrome and Edge on a computer can). Movies stay in the browser's own storage, listed above.";
+    folderPickBtn.hidden = true;
+    return;
+  }
+  downloadsFolder ??= await recallFolder();
+  if (!downloadsFolder) {
+    folderHint.textContent = 'Pick a folder, and every movie that finishes downloading is copied into it too, to keep or play in any app.';
+    folderPickBtn.textContent = 'Choose a folder';
+    return;
+  }
+  folderPickBtn.textContent = 'Change folder';
+  if (!(await folderAccess(false))) {
+    folderHint.textContent = `Your folder is "${downloadsFolder.name}". The browser asks for your OK again after a restart.`;
+    folderAllowBtn.hidden = false;
+    return;
+  }
+  const files: Array<{ name: string; size: number }> = [];
+  try {
+    for await (const entry of downloadsFolder.values()) {
+      if (entry.kind !== 'file' || !VIDEO_FILE.test(entry.name)) continue;
+      const file = await (entry as FileSystemFileHandle).getFile().catch(() => null);
+      files.push({ name: entry.name, size: file?.size ?? 0 });
+    }
+  } catch (err) {
+    folderHint.textContent = `Couldn't open "${downloadsFolder.name}": ${errorText(err)}`;
+    return;
+  }
+  files.sort((a, b) => a.name.localeCompare(b.name));
+  const used = files.reduce((n, f) => n + f.size, 0);
+  folderHint.textContent = files.length
+    ? `"${downloadsFolder.name}" has ${plural(files.length, 'video', 'videos')}, ${formatBytes(used)}. New downloads are copied here when they finish.`
+    : `"${downloadsFolder.name}" has no videos yet. New downloads are copied here when they finish.`;
+  folderList.replaceChildren(...files.map((f) => checkRow(f.name, f.name, formatBytes(f.size), 'folder').li));
+  folderDeleteSelected.hidden = !files.length;
+}
+
+async function renderDownloads(): Promise<void> {
+  try {
+    savedMovies = await listSavedMovies();
+  } catch {
+    savedMovies = [];
+  }
+  if (canPickFolder()) downloadsFolder ??= await recallFolder(); // the rows offer Copy when there is a folder
+  const open = store?.meta.id ?? null;
+  downloadsList.replaceChildren(...savedMovies.map((m) => savedRow(m, m.id === open)));
+  if (!savedMovies.length) {
+    const li = document.createElement('li');
+    li.className = 'downloads-empty';
+    li.textContent = 'No movies are saved on this device.';
+    downloadsList.append(li);
+  }
+  const used = savedMovies.reduce((n, m) => n + m.onDisk, 0);
+  let total = savedMovies.length ? `${plural(savedMovies.length, 'movie', 'movies')}, ${formatBytes(used)} in all.` : 'Nothing saved yet.';
+  const est = await navigator.storage?.estimate?.().catch(() => null);
+  if (est?.quota) total += ` This browser can use about ${formatBytes(Math.max(0, est.quota - (est.usage ?? 0)))} more.`;
+  downloadsTotal.textContent = total;
+  dlDeleteAll.disabled = !savedMovies.length;
+  await renderFolder();
+  syncSelected();
+}
+
+async function openDownloads(): Promise<void> {
+  $<HTMLDetailsElement>('settings').open = false;
+  keepCheck.checked = keepMovies();
+  if (!downloadsSheet.open) downloadsSheet.showModal();
+  await renderDownloads();
+}
+
+$('downloads-btn').addEventListener('click', () => void openDownloads());
+$('lobby-downloads-btn').addEventListener('click', () => void openDownloads());
+downloadsSheet.addEventListener('change', (e) => {
+  if ((e.target as HTMLElement).matches('input[data-group]')) syncSelected();
+});
+keepCheck.addEventListener('change', () => {
+  setKeepMovies(keepCheck.checked);
+  toast(
+    keepCheck.checked
+      ? 'Movies stay on this device until you delete them here.'
+      : 'Only the latest movie stays now, for 6 hours. Older ones go when the next movie starts.',
+    'ok',
+  );
+});
+dlDeleteSelected.addEventListener('click', () => {
+  const ids = selected('saved');
+  if (!ids.length || !confirm(`Delete ${plural(ids.length, 'movie', 'movies')} from this device? You would have to download them again.`)) return;
+  void deleteSaved(ids);
+});
+dlDeleteAll.addEventListener('click', () => {
+  if (!savedMovies.length || !confirm(`Delete all ${plural(savedMovies.length, 'movie', 'movies')} saved on this device? You would have to download them again.`)) return;
+  void deleteSaved(savedMovies.map((m) => m.id));
+});
+folderPickBtn.addEventListener('click', async () => {
+  try {
+    const dir = await pickFolder();
+    if (!dir) return;
+    downloadsFolder = dir;
+    toast(`Finished movies are copied into "${dir.name}" now.`, 'ok');
+  } catch (err) {
+    toast(`Couldn't use that folder: ${errorText(err)}`, 'error');
+  }
+  await renderDownloads();
+});
+folderAllowBtn.addEventListener('click', async () => {
+  await folderAccess(true);
+  await renderDownloads();
+});
+folderDeleteSelected.addEventListener('click', async () => {
+  const names = selected('folder');
+  if (!downloadsFolder || !names.length) return;
+  if (!confirm(`Delete ${plural(names.length, 'video', 'videos')} from "${downloadsFolder.name}"? They are deleted from this PC, not moved to the Recycle Bin.`)) return;
+  let failed = 0;
+  for (const name of names) await downloadsFolder.removeEntry(name).catch(() => failed++);
+  toast(failed ? `Deleted ${names.length - failed}, ${failed} couldn't be deleted (open in another app?).` : `Deleted ${plural(names.length, 'video', 'videos')} from the folder.`, failed ? 'error' : 'ok');
+  await renderDownloads();
+});
+
 // ---------- Removed by the captain ----------
 async function kickedOut(): Promise<void> {
   if (kicked) return;
@@ -3059,7 +3349,7 @@ async function kickedOut(): Promise<void> {
   localStream?.getTracks().forEach((t) => t.stop());
   await party?.leave().catch(() => undefined);
   await stopDownload().catch(() => undefined);
-  await deleteSavedMovies().catch(() => undefined);
+  if (!keepMovies()) await deleteSavedMovies().catch(() => undefined);
   useVideo();
   clearPlayer();
   app.hidden = true;
@@ -4308,7 +4598,7 @@ async function turnedAway(): Promise<void> {
   localStream?.getTracks().forEach((t) => t.stop());
   await party?.leave().catch(() => undefined);
   await stopDownload().catch(() => undefined);
-  await deleteSavedMovies().catch(() => undefined);
+  if (!keepMovies()) await deleteSavedMovies().catch(() => undefined);
   useVideo();
   clearPlayer();
   try {
