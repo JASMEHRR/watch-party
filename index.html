@@ -390,6 +390,15 @@
                 <p class="fx-hint">Move fast and coloured copies of you trail behind. Stays on until you switch it off.</p>
               </div>
               <div class="fx-hand">
+                <label class="fx-label" for="fx-quality">Effect quality</label>
+                <select class="btn select" id="fx-quality">
+                  <option value="auto">Auto: fits this computer</option>
+                  <option value="best">Best</option>
+                  <option value="light">Light: older computers and cameras</option>
+                </select>
+                <p class="fx-hint" id="fx-quality-note"></p>
+              </div>
+              <div class="fx-hand">
                 <label class="switch-line"><span>Vanish with a hand sign</span><input type="checkbox" role="switch" id="fx-hand-check" /></label>
                 <select class="btn select" id="fx-hand-sign" aria-label="Which hand sign"></select>
                 <p class="fx-hint" id="fx-hand-how"></p>

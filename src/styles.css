@@ -6271,3 +6271,8 @@ body.calm .fx-pop {
   background: rgba(255, 200, 80, 0.16);
   color: #ffd27a;
 }
+
+.fx-label {
+  font-size: 0.86rem;
+  font-weight: 600;
+}

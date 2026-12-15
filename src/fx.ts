@@ -29,11 +29,8 @@ const MODEL_URL =
 const ANIM_MS = 1400;
 /** Effects that need longer to play out. */
 const DURATION: Partial<Record<FxId, number>> = { crows: 1900, logswap: 1450, teleport: 600, dust: 1700 };
-const FRAME_MS = 33;
 /** Before an effect runs, the background picture is kept fresh a few times a second. */
 const WARM_MS = 300;
-/** While an effect plays, finding you in the picture is the slow part: do it every other frame and reuse it. */
-const SEG_MS = 60;
 /** The plain picture runs this long before the effect starts. */
 const LEAD_MS = 250;
 /** Afterimage trail: a copy every 70 ms, kept for 560 ms, in a run of neon colours. */
@@ -41,9 +38,132 @@ const TRAIL_EVERY_MS = 70;
 const TRAIL_LIFE_MS = 560;
 const TRAIL_COPIES = 8;
 const TRAIL_COLOURS = ['rgba(0,255,200,0.75)', 'rgba(0,170,255,0.75)', 'rgba(130,90,255,0.75)', 'rgba(255,60,240,0.75)', 'rgba(255,80,80,0.75)', 'rgba(255,210,60,0.75)', 'rgba(150,255,60,0.75)'];
-const MAX_W = 960;
 /** The width the model looks at. */
 const MW = 256;
+
+// ---------- Slower computers and weaker cameras ----------
+/** What the person picked: Auto (fits the computer), Best, or Light (for slower computers and older cameras). */
+export type FxQuality = 'auto' | 'best' | 'light';
+export const isFxQuality = (v: unknown): v is FxQuality => v === 'auto' || v === 'best' || v === 'light';
+const TIERS = {
+  best: { maxW: 960, segMs: 60, frameMs: 33, crows: 110, feathers: 44, dust: 128, lookMs: 120 },
+  medium: { maxW: 640, segMs: 90, frameMs: 33, crows: 75, feathers: 30, dust: 96, lookMs: 160 },
+  light: { maxW: 480, segMs: 140, frameMs: 50, crows: 45, feathers: 18, dust: 64, lookMs: 240 },
+} as const;
+export type FxTier = keyof typeof TIERS;
+const TIER_ORDER: readonly FxTier[] = ['best', 'medium', 'light'];
+const LEARNED_KEY = 'wp-fx-tier-learned';
+let quality: FxQuality = 'auto';
+let tier: FxTier = startTier();
+
+/** A first guess from the computer, before anything is measured; then what an earlier session learned. */
+function startTier(): FxTier {
+  try {
+    const learned = localStorage.getItem(LEARNED_KEY);
+    if (learned === 'best' || learned === 'medium' || learned === 'light') return learned;
+  } catch {
+    // Storage can be off (private windows); the guess below still works.
+  }
+  const cores = navigator.hardwareConcurrency || 4;
+  const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
+  if (cores <= 2 || memory <= 2) return 'light';
+  if (cores <= 4 || memory <= 4) return 'medium';
+  return 'best';
+}
+
+export function setFxQuality(q: FxQuality): void {
+  quality = q;
+  tier = q === 'best' ? 'best' : q === 'light' ? 'light' : startTier();
+}
+
+/** The level in use now. */
+export const fxTier = (): FxTier => tier;
+
+/** Auto only: one step lighter when frames take too long, remembered for next time. */
+function stepDown(): boolean {
+  if (quality !== 'auto') return false;
+  const next = TIER_ORDER[TIER_ORDER.indexOf(tier) + 1];
+  if (!next) return false;
+  tier = next;
+  try {
+    localStorage.setItem(LEARNED_KEY, next);
+  } catch {
+    // Not remembered, but still used for this session.
+  }
+  return true;
+}
+
+/** Safari draws canvas blur only in newer versions: check once and use a stand-in where it is missing. */
+const canBlur = typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
+
+/**
+ * A steady timer. Browsers slow page timers down to once a second in a background tab, which would freeze the
+ * camera the others see; a timer inside a worker keeps its pace. Falls back to a page timer where workers are blocked.
+ */
+class Ticker {
+  private worker: Worker | null = null;
+  private timer = 0;
+
+  constructor(private ms: number, private readonly fn: () => void) {
+    try {
+      const src = 'let t=0;onmessage=(e)=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data)}';
+      const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      this.worker = new Worker(url);
+      URL.revokeObjectURL(url);
+      this.worker.onmessage = () => this.fn();
+      this.worker.onerror = () => this.fallback();
+    } catch {
+      this.worker = null;
+    }
+    this.start();
+  }
+
+  set pace(ms: number) {
+    if (ms === this.ms) return;
+    this.ms = ms;
+    this.start();
+  }
+
+  stop(): void {
+    this.ms = 0;
+    clearInterval(this.timer);
+    this.worker?.terminate();
+    this.worker = null;
+  }
+
+  private start(): void {
+    clearInterval(this.timer);
+    if (this.worker) this.worker.postMessage(this.ms);
+    else if (this.ms > 0) this.timer = window.setInterval(this.fn, this.ms);
+  }
+
+  private fallback(): void {
+    this.worker?.terminate();
+    this.worker = null;
+    this.start();
+  }
+}
+
+/**
+ * A hidden video for reading the camera. Safari only keeps decoding a video that is on the page, so it is
+ * placed out of sight rather than left off the page.
+ */
+async function hiddenVideo(source: MediaStreamTrack): Promise<HTMLVideoElement> {
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.setAttribute('aria-hidden', 'true');
+  video.style.cssText = 'position:fixed;left:-10px;top:-10px;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.append(video);
+  video.srcObject = new MediaStream([source]);
+  await video.play();
+  return video;
+}
+
+function dropVideo(video: HTMLVideoElement): void {
+  video.srcObject = null;
+  video.remove();
+}
 
 let modelLoad: Promise<ImageSegmenter> | null = null;
 
@@ -235,7 +355,7 @@ function crows(f: Frame): void {
   ctx.fillStyle = '#0a0a10';
 
   // Feathers shake loose as the flock breaks out and drift down, swaying.
-  for (let i = 0; i < 44; i++) {
+  for (let i = 0; i < TIERS[tier].feathers; i++) {
     const k = clamp((p - 0.06 - rnd(seed, 900 + i) * 0.3) / 0.62);
     if (k <= 0 || k >= 1) continue;
     const [sx, sy] = at(f, i * 2 + 1);
@@ -247,7 +367,7 @@ function crows(f: Frame): void {
   }
 
   // The flock. Bigger crows (nearer the camera) are drawn last so they pass in front.
-  const n = 110;
+  const n = TIERS[tier].crows;
   const flock: Array<[number, number, number, number, number, number, string]> = [];
   for (let i = 0; i < n; i++) {
     const launch = 0.02 + rnd(seed, 500 + i) ** 1.6 * 0.24;
@@ -529,7 +649,8 @@ function drawLog(ctx: CanvasRenderingContext2D, x: number, y: number, len: numbe
   bark.addColorStop(1, '#3e2614');
   ctx.fillStyle = bark;
   ctx.beginPath();
-  ctx.roundRect(-len / 2, -th / 2, len, th, th * 0.18);
+  if (typeof ctx.roundRect === 'function') ctx.roundRect(-len / 2, -th / 2, len, th, th * 0.18);
+  else ctx.rect(-len / 2, -th / 2, len, th);
   ctx.fill();
   ctx.strokeStyle = 'rgba(40,24,12,0.55)';
   ctx.lineWidth = Math.max(1, th * 0.04);
@@ -627,7 +748,6 @@ function teleport(f: Frame): void {
 }
 
 // Dust: a field over the picture decides when each spot of you dissolves; the edge glows and the spots drift off.
-const DUST_CELLS = 128;
 let dustCanvas: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
 let glowCanvas: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
 let sampleCanvas: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
@@ -651,8 +771,8 @@ function softNoise(seed: number, x: number, y: number): number {
 
 function dust(f: Frame): void {
   const { ctx, p, box, W, H, seed, now } = f;
-  const cw = DUST_CELLS;
-  const ch = Math.max(8, Math.round((DUST_CELLS * H) / W));
+  const cw = TIERS[tier].dust;
+  const ch = Math.max(8, Math.round((cw * H) / W));
   dustLayers(cw, ch);
   const [dc, dctx] = dustCanvas!;
   const [gc, gctx] = glowCanvas!;
@@ -705,7 +825,7 @@ function dust(f: Frame): void {
   drawPerson(f, 1);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  ctx.filter = 'blur(3px)';
+  if (canBlur) ctx.filter = 'blur(3px)';
   ctx.globalAlpha = 0.9;
   ctx.drawImage(gc, 0, 0, W, H);
   ctx.restore();
@@ -734,6 +854,9 @@ export class Teleporter {
   private readonly maskImg: ImageData;
   private readonly conf: Float32Array;
   private invert = false;
+  private hasConf = false;
+  private costs: number[] = [];
+  private lastStep = 0;
   private box: Box;
   private plateReady = false;
   private phase: Phase = 'idle';
@@ -749,7 +872,7 @@ export class Teleporter {
   private lastWarm = 0;
   private lastSeg = 0;
   private done: (() => void) | null = null;
-  private readonly timer: number;
+  private readonly timer: Ticker;
   /** Frame timings while an effect plays, for tests and tuning. */
   readonly timing = { frames: 0, mask: 0, plate: 0, draw: 0, last: 0, gaps: [] as number[] };
 
@@ -760,7 +883,7 @@ export class Teleporter {
   ) {
     const vw = video.videoWidth || 640;
     const vh = video.videoHeight || 360;
-    this.W = Math.min(MAX_W, vw);
+    this.W = Math.min(TIERS[tier].maxW, vw);
     this.H = Math.round((this.W * vh) / vw);
     this.mh = Math.max(32, Math.round((MW * this.H) / this.W));
     const [outCanvas, out] = makeCanvas(this.W, this.H);
@@ -779,17 +902,13 @@ export class Teleporter {
     this.output = outCanvas.captureStream(30).getVideoTracks()[0];
     // Tells the call to keep the frame rate up rather than the sharpness while things move fast.
     this.output.contentHint = 'motion';
-    this.timer = window.setInterval(this.tick, FRAME_MS);
+    this.timer = new Ticker(TIERS[tier].frameMs, this.tick);
   }
 
   /** Loads the model (or a stand-in oval for tests) and starts watching the camera. */
   static async create(source: MediaStreamTrack, fake = false): Promise<Teleporter> {
     const seg = fake ? null : await model();
-    const video = document.createElement('video');
-    video.muted = true;
-    video.playsInline = true;
-    video.srcObject = new MediaStream([source]);
-    await video.play();
+    const video = await hiddenVideo(source);
     if (!video.videoWidth) {
       await new Promise<void>((resolve) => {
         const t = window.setTimeout(resolve, 3000);
@@ -840,9 +959,9 @@ export class Teleporter {
   }
 
   stop(): void {
-    clearInterval(this.timer);
+    this.timer.stop();
     this.output.stop();
-    this.video.srcObject = null;
+    dropVideo(this.video);
     this.phase = 'idle';
     this.finish();
   }
@@ -872,7 +991,7 @@ export class Teleporter {
     if (!active && now - this.lastWarm < WARM_MS) return;
     this.lastWarm = now;
     try {
-      const fresh = !active || now - this.lastSeg >= SEG_MS;
+      const fresh = !active || now - this.lastSeg >= TIERS[tier].segMs;
       if (fresh) {
         this.lastSeg = now;
         this.readMask(now);
@@ -886,11 +1005,13 @@ export class Teleporter {
         const t3 = performance.now();
         const m = this.timing;
         if (m.last) m.gaps.push(now - m.last);
+        if (m.gaps.length > 200) m.gaps.shift();
         m.last = now;
         m.frames++;
         m.mask += t1 - now;
         m.plate += t2 - t1;
         m.draw += t3 - t2;
+        this.watchCost(now, t3 - now);
       } else this.timing.last = 0;
     } catch (err) {
       console.warn('Camera effect frame failed:', err);
@@ -905,7 +1026,14 @@ export class Teleporter {
       const res = this.seg.segmentForVideo(small, now);
       const masks = res.confidenceMasks ?? [];
       const m = masks[masks.length > 1 ? 1 : 0];
-      if (m) this.conf.set(m.getAsFloat32Array().subarray(0, n));
+      if (m) {
+        // Weaker cameras give a noisy picture and the outline flickers: blend in a little of the last frame.
+        const next = m.getAsFloat32Array();
+        const conf = this.conf;
+        if (this.hasConf) for (let i = 0; i < n; i++) conf[i] = next[i] * 0.65 + conf[i] * 0.35;
+        else conf.set(next.subarray(0, n));
+        this.hasConf = true;
+      }
       res.close();
       // Some builds of the model answer "background" rather than "person": the person is usually in the
       // middle, so compare the middle with the corners and flip when they disagree strongly.
@@ -944,11 +1072,16 @@ export class Teleporter {
     this.mask[1].putImageData(this.maskImg, 0, 0);
     const [, fctx] = this.fat;
     fctx.clearRect(0, 0, MW, this.mh);
-    fctx.filter = 'blur(2px)';
     fctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 3; i++) fctx.drawImage(this.mask[0], 0, 0);
+    if (canBlur) {
+      fctx.filter = 'blur(2px)';
+      for (let i = 0; i < 3; i++) fctx.drawImage(this.mask[0], 0, 0);
+      fctx.filter = 'none';
+    } else {
+      // No canvas blur (older Safari): widen the outline by drawing it nudged every way instead.
+      for (let dy = -2; dy <= 2; dy += 2) for (let dx = -2; dx <= 2; dx += 2) fctx.drawImage(this.mask[0], dx, dy);
+    }
     fctx.globalCompositeOperation = 'source-over';
-    fctx.filter = 'none';
     if (maxX > minX && maxY > minY) {
       const sx = this.W / MW;
       const sy = this.H / this.mh;
@@ -1078,6 +1211,26 @@ export class Teleporter {
     }
     ctx.restore();
     ctx.drawImage(personCanvas, 0, 0);
+  }
+
+  /**
+   * Auto quality: if frames keep taking most of their time (or arrive late), go one step lighter. Checked over
+   * the last 20 frames, at most every 2 seconds, so one slow moment does not change it.
+   */
+  private watchCost(now: number, cost: number): void {
+    const c = this.costs;
+    c.push(cost);
+    if (c.length > 20) c.shift();
+    const gaps = this.timing.gaps.slice(-20);
+    if (c.length < 20 || now - this.lastStep < 2000) return;
+    const avg = c.reduce((a, b) => a + b, 0) / c.length;
+    const late = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
+    const budget = TIERS[tier].frameMs;
+    if ((avg > budget * 0.7 || late > budget * 1.4) && stepDown()) {
+      this.lastStep = now;
+      this.costs = [];
+      this.timer.pace = TIERS[tier].frameMs;
+    }
   }
 
   private samplePoints(): Array<[number, number]> {
@@ -1232,7 +1385,6 @@ const GESTURE_URL =
 const HOLD_MS = 500;
 /** After it fires, a pause before it can fire again, so one long sign is one action. */
 const COOLDOWN_MS = 2500;
-const LOOK_MS = 120;
 const MIN_SCORE = 0.6;
 
 type GestureModel = import('@mediapipe/tasks-vision').GestureRecognizer;
@@ -1271,7 +1423,7 @@ export class HandWatch {
   private since = 0;
   private quietUntil = 0;
   private readonly join = new JoinTracker();
-  private readonly timer: number;
+  private readonly timer: Ticker;
 
   private constructor(
     readonly source: MediaStreamTrack,
@@ -1280,17 +1432,13 @@ export class HandWatch {
     public sign: HandSign,
     private readonly onSign: (seen: string) => void,
   ) {
-    this.timer = window.setInterval(this.look, LOOK_MS);
+    this.timer = new Ticker(TIERS[tier].lookMs, this.look);
   }
 
   /** `fake` skips the model, for tests: they hand in what the camera "sees" with feed(). */
   static async create(source: MediaStreamTrack, sign: HandSign, onSign: (seen: string) => void, fake = false): Promise<HandWatch> {
     const model = fake ? null : await gestureModel();
-    const video = document.createElement('video');
-    video.muted = true;
-    video.playsInline = true;
-    video.srcObject = new MediaStream([source]);
-    await video.play();
+    const video = await hiddenVideo(source);
     return new HandWatch(source, video, model, sign, onSign);
   }
 
@@ -1324,8 +1472,8 @@ export class HandWatch {
   }
 
   stop(): void {
-    clearInterval(this.timer);
-    this.video.srcObject = null;
+    this.timer.stop();
+    dropVideo(this.video);
   }
 
   private readonly look = (): void => {

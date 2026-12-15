@@ -5,7 +5,7 @@ import { ICONS, installIconStyles } from './icons';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
-import { COMBO, EFFECTS, FREE_FX, HAND_SIGNS, HandWatch, isFxId, isHandSign, Teleporter, type FxId, type HandSign } from './fx';
+import { COMBO, EFFECTS, FREE_FX, fxTier, HAND_SIGNS, HandWatch, isFxId, isFxQuality, isHandSign, setFxQuality, Teleporter, type FxId, type FxTier, type HandSign } from './fx';
 import { canDenoise, denoiseTrack, type Denoised } from './denoise';
 import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
 import { FaceWatcher, type WatchState } from './facewatch';
@@ -4402,10 +4402,39 @@ document.addEventListener('click', (e) => {
   sending: fxPreview ? 'effect' : 'camera',
   hand: !!handWatch,
   effect: teleporter?.playing,
+  tier: fxTier(),
   trail: !!teleporter?.trail,
   timing: teleporter?.timing,
 });
 renderFx();
+
+// Effect quality: Auto picks from the computer and goes lighter by itself when frames run slow.
+const qualitySelect = $<HTMLSelectElement>('fx-quality');
+const TIER_NAMES: Record<FxTier, string> = { best: 'best', medium: 'balanced', light: 'light' };
+function renderQuality(): void {
+  const q = localStorage.getItem('wp-fx-quality');
+  qualitySelect.value = isFxQuality(q) ? q : 'auto';
+  $('fx-quality-note').textContent =
+    qualitySelect.value === 'auto' ? `Now using ${TIER_NAMES[fxTier()]}. It goes lighter by itself if your computer struggles.` : '';
+}
+{
+  const q = localStorage.getItem('wp-fx-quality');
+  if (isFxQuality(q)) setFxQuality(q);
+}
+qualitySelect.addEventListener('change', () => {
+  const q = isFxQuality(qualitySelect.value) ? qualitySelect.value : 'auto';
+  localStorage.setItem('wp-fx-quality', q);
+  if (q === 'auto') localStorage.removeItem('wp-fx-tier-learned');
+  setFxQuality(q);
+  // The picture size is set when the effect starts: rebuild it if nothing is playing.
+  if (teleporter && !fxPreview && !fxBusy) {
+    teleporter.stop();
+    teleporter = null;
+  }
+  renderQuality();
+});
+$('fx-menu').addEventListener('toggle', renderQuality);
+renderQuality();
 
 // Afterimage trail: while on, the call gets the effect picture all the time, and fast moves leave copies.
 const trailCheck = $<HTMLInputElement>('fx-trail-check');

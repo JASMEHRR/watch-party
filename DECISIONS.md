@@ -189,3 +189,11 @@
 - Free or Pro: Log swap, Teleport and Dust are free, so the three-sign mode works for everyone. The trail is Pro.
 - Not done: AppleVisionMask is a Mac-only TouchDesigner plugin, so it does not apply to a website. The Hand Figure reel has no code anywhere, so it needs a description of what it does.
 - Undo: remove logswap, teleport and dust from FxId, EFFECTS, FREE_FX and DRAW in src/fx.ts; drop 'Combo' from HAND_SIGNS; remove #fx-trail-check from index.html and setTrail() from src/main.ts.
+
+## Effects on weaker computers, weaker cameras and Macs (2026-12-16)
+- Three levels: best (960 px wide, the cut-out every 60 ms, 110 crows), balanced (640 px, 90 ms, 75 crows), light (480 px, 140 ms, 45 crows, 20 frames a second). Auto starts from the computer's cores and memory, then goes one step lighter if 20 frames in a row cost over 70% of their time or arrive late, and remembers that (localStorage wp-fx-tier-learned). The panel has Auto, Best and Light.
+- Weaker cameras: the cut-out blends 35% of the previous frame so a noisy picture does not flicker.
+- The effect timer now runs in a small worker, because browsers slow page timers to once a second in a background tab, which froze the camera others saw.
+- Mac: Safari before 18 has no canvas blur and older ones no rounded rectangles; both have stand-ins now. The hidden camera video sits on the page (out of sight) because Safari stops decoding videos that are off the page. Real Safari was not tested: Playwright's WebKit for Windows needs system libraries this laptop lacks, and installing them changes Windows. tests/weak-camera.mjs runs Chrome with those two features removed instead.
+- AppleVisionMask itself (Apple's Vision framework inside TouchDesigner) cannot run in a web page. Its effect, the Sandevistan trail, is the Afterimage trail.
+- Undo: setFxQuality('best') everywhere, or revert the commit.
