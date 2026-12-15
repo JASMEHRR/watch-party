@@ -136,3 +136,4 @@
 - A pop-out opened during a call turns into the movie when one starts; the pop-out page has no margin, so no scrollbar or white strip, and the movie fits the window.
 - Google sign-in sits on the lobby card under "Set sail", and a profile button in the room's top bar shows the account, Pro status, sign in or out, and a way to the Pro sheet. Both hide when sign-in is not set up.
 - "Noise removal for everyone" is a captain switch (Pro) stored as room state, so people who join later get it too. Each person's mic is cleaned on their own device; their own switch shows as locked on with a note while it is on.
+- A film picked from the free films list starts by itself even when it is slow to get ready: auto-start now waits up to two minutes and follows the newly picked movie. Listed films skip the extra "can this link play" check, since the list already holds only videos. Undo: autoStart and addLink(known) in src/main.ts.

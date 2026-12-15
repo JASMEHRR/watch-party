@@ -968,7 +968,8 @@ function nameFromUrl(url: URL): string {
 }
 
 /** YouTube and normal web links play straight from the web for everyone; local links are sent peer to peer. */
-async function addLink(raw: string): Promise<void> {
+/** known: the link came from the free films list, so it is a video; skip the slow check that loads it first. */
+async function addLink(raw: string, known = false): Promise<void> {
   if (!requirePro('Watching from a link (YouTube, the web or a local one) is part of Pro.')) return;
   const text = raw.trim();
   const ytId = youtubeId(text);
@@ -1003,7 +1004,7 @@ async function addLink(raw: string): Promise<void> {
     } else {
       const href = url!.href;
       if (href.length > 2000) throw new SourceError('That link is too long to share.');
-      if (!(await canPlayDirect(href))) {
+      if (!known && !(await canPlayDirect(href))) {
         if (url!.protocol === 'http:') {
           viaHelper = true;
           return;
@@ -3320,7 +3321,8 @@ function openSite(site: Site): void {
   if (!requirePro('Your sites are part of Pro.')) return;
   if (playableLink(site.url)) {
     linkInput.value = site.url;
-    void addLink(site.url).then(autoStart);
+    const before = party?.movie.get()?.id ?? null;
+    void addLink(site.url).then(() => autoStart(before));
     return;
   }
   showSiteOnScreen(site.url, site.name);
@@ -3436,8 +3438,9 @@ async function pickFound(f: Found, el: HTMLElement): Promise<void> {
   try {
     const link = f.link || (await filmLink(f.archiveId ?? ''));
     browseSheet.close();
-    await addLink(link);
-    void autoStart();
+    const before = party?.movie.get()?.id ?? null;
+    await addLink(link, true);
+    void autoStart(before);
   } catch (err) {
     toast(errorText(err), 'error');
   } finally {
@@ -3446,15 +3449,28 @@ async function pickFound(f: Found, el: HTMLElement): Promise<void> {
 }
 
 /** Starts the movie you just picked once it can play, so nobody has to press play. */
-async function autoStart(): Promise<void> {
-  const until = Date.now() + 25000;
-  const startedWith = party?.movie.get()?.id;
+/**
+ * Starts the movie that was just picked, once it can play. A big film from the web can take a while to get
+ * ready, so this waits up to two minutes. It follows the movie that is on when it first sees one, and stops
+ * if someone changes the movie or starts it themselves.
+ */
+async function autoStart(before?: string | null): Promise<void> {
+  const until = Date.now() + 120000;
+  let following: string | null = null;
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, 400));
     const m = party?.movie.get();
-    if (!m || m.id !== startedWith) return;
-    if (Number.isFinite(media.duration) && media.duration > 0) {
-      if (media.paused && canSteer()) media.play().catch(() => undefined);
+    if (!m) continue;
+    if (m.id === before) return; // the new movie never came (adding it failed)
+    if (following === null) following = m.id;
+    if (m.id !== following) return;
+    if (party.playback.get()?.playing) return; // someone already started it
+    if (Number.isFinite(media.duration) && media.duration > 0 && media.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+      if (media.paused && mayControl()) {
+        media.play().catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === 'NotAllowedError') tapOverlay.hidden = false;
+        });
+      }
       return;
     }
   }
@@ -3519,8 +3535,9 @@ window.addEventListener('focus', async () => {
   if (browseSheet.open) browseSheet.close();
   toast('Playing the link you copied.', 'info');
   linkInput.value = text;
+  const before = party?.movie.get()?.id ?? null;
   await addLink(text);
-  void autoStart();
+  void autoStart(before);
 });
 
 function siteIcon(site: Site, opts: { color: string; glyph: string; note?: string; removable: boolean; index?: number }): HTMLElement {
