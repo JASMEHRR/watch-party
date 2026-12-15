@@ -66,6 +66,34 @@ try {
   const back = await waitFor(() => fxState(host).then((s) => !s.gone && !s.busy && s.sending === 'camera'), 6000);
   check('pressing G again brings the host back to the plain camera', !!back, JSON.stringify(await fxState(host)));
 
+  // Hand sign: switch it on, then hold the peace sign for half a second.
+  await host.evaluate(() => (document.getElementById('fx-menu').open = true));
+  await host.click('#fx-hand-check');
+  check('the hand sign switch turns on', await host.$eval('#fx-hand-check', (e) => e.checked));
+  check('peace sign is the default sign', (await host.$eval('#fx-hand-sign', (e) => e.value)) === 'Victory');
+  check('the reader starts', !!(await waitFor(() => fxState(host).then((s) => s.hand), 8000)));
+  await host.evaluate(() => (document.getElementById('fx-menu').open = false));
+  const hold = async (sign, ms) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      await host.evaluate((x) => window.opiFxSign(x), sign);
+      await sleep(100);
+    }
+  };
+  await hold('Open_Palm', 900);
+  await sleep(300);
+  check('a different sign does nothing', !(await fxState(host)).gone && (await fxState(host)).sending === 'camera');
+  await hold('Victory', 250);
+  await hold('', 200);
+  await sleep(300);
+  check('a quick flash of the sign does nothing', (await fxState(host)).sending === 'camera');
+  await hold('Victory', 750);
+  check('holding the peace sign vanishes', !!(await waitFor(() => fxState(host).then((s) => s.gone), 5000)));
+  await hold('', 300);
+  await sleep(2600);
+  await hold('Victory', 750);
+  check('holding it again brings you back', !!(await waitFor(() => fxState(host).then((s) => !s.gone && !s.busy && s.sending === 'camera'), 6000)));
+
   // Turning the camera off while gone drops the effect cleanly.
   await host.keyboard.press('g');
   await waitFor(() => fxState(host).then((s) => s.gone), 6000);

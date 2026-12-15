@@ -5,7 +5,7 @@ import { ICONS, installIconStyles } from './icons';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
-import { EFFECTS, FREE_FX, isFxId, Teleporter, type FxId } from './fx';
+import { EFFECTS, FREE_FX, HAND_SIGNS, HandWatch, isFxId, isHandSign, Teleporter, type FxId, type HandSign } from './fx';
 import { canDenoise, denoiseTrack, type Denoised } from './denoise';
 import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
 import { FaceWatcher, type WatchState } from './facewatch';
@@ -4392,8 +4392,71 @@ document.addEventListener('click', (e) => {
   gone: !!teleporter?.gone,
   busy: fxBusy,
   sending: fxPreview ? 'effect' : 'camera',
+  hand: !!handWatch,
 });
 renderFx();
+
+// Hand signs: hold the chosen sign to the camera for half a second to vanish or come back. The model (8 MB, from
+// Google) loads only when this is switched on, and looks at the camera on this device only.
+let handWatch: HandWatch | null = null;
+let handLoading = false;
+const handCheck = $<HTMLInputElement>('fx-hand-check');
+const handSelect = $<HTMLSelectElement>('fx-hand-sign');
+for (const s of HAND_SIGNS) handSelect.add(new Option(s.name, s.id));
+
+function handSign(): HandSign | null {
+  const v = localStorage.getItem('wp-fx-hand');
+  return isHandSign(v) ? v : null;
+}
+
+function renderHand(note = ''): void {
+  const sign = handSign();
+  handCheck.checked = !!sign;
+  handSelect.value = sign ?? localStorage.getItem('wp-fx-hand-last') ?? 'Victory';
+  handSelect.disabled = !sign;
+  const el = $('fx-hand-note');
+  el.textContent = note;
+  el.hidden = !note;
+}
+
+/** Starts or stops watching for the sign to match the switch and the camera. */
+async function syncHandWatch(): Promise<void> {
+  const sign = handSign();
+  const cam = sign && camOn && party?.selfId ? liveCamTrack() : null;
+  if (handWatch && (handWatch.source !== cam || !sign)) {
+    handWatch.stop();
+    handWatch = null;
+  }
+  if (handWatch && sign) handWatch.sign = sign;
+  if (!cam || !sign || handWatch || handLoading) return;
+  handLoading = true;
+  renderHand('Loading the hand sign reader...');
+  try {
+    const w = await HandWatch.create(cam, sign, () => void toggleFx(), fxFake);
+    if (liveCamTrack() !== cam || handSign() !== sign) w.stop();
+    else handWatch = w;
+    renderHand();
+  } catch (err) {
+    renderHand(`Couldn't load the hand sign reader: ${errorText(err)}`);
+  } finally {
+    handLoading = false;
+  }
+}
+
+handCheck.addEventListener('change', () => {
+  if (handCheck.checked) localStorage.setItem('wp-fx-hand', handSelect.value || 'Victory');
+  else localStorage.removeItem('wp-fx-hand');
+  renderHand();
+  void syncHandWatch();
+});
+handSelect.addEventListener('change', () => {
+  localStorage.setItem('wp-fx-hand-last', handSelect.value);
+  if (handCheck.checked) localStorage.setItem('wp-fx-hand', handSelect.value);
+  void syncHandWatch();
+});
+window.setInterval(() => void syncHandWatch(), 2000);
+renderHand();
+if (fxFake) (window as unknown as { opiFxSign: (s: string) => void }).opiFxSign = (s) => handWatch?.feed(s);
 
 // ---------- Auto leave ----------
 let leaveTimer: number | null = null;

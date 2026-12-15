@@ -6240,3 +6240,19 @@ body.calm .fx-pop {
     margin-left: 0;
   }
 }
+.fx-hand {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.fx-hand .switch-line {
+  font-size: 13px;
+}
+.fx-hand .select {
+  width: 100%;
+  min-height: 38px;
+}
+.fx-hand .select:disabled {
+  opacity: 0.5;
+}

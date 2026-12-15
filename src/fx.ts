@@ -24,6 +24,8 @@ export const isFxId = (v: unknown): v is FxId => EFFECTS.some((e) => e.id === v)
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite';
 const ANIM_MS = 1400;
+/** Effects that need longer to play out. */
+const DURATION: Partial<Record<FxId, number>> = { crows: 1900 };
 const FRAME_MS = 33;
 /** Before an effect runs, the background picture is kept fresh a few times a second. */
 const WARM_MS = 300;
@@ -135,79 +137,135 @@ function glowFill(f: Frame, x: number, y: number, r: number, color: string, alph
   f.ctx.fillRect(x - r, y - r, r * 2, r * 2);
 }
 
-/** A black bird seen from behind, wings at `flap` (-1 to 1), one unit wide. */
-function bird(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, flap: number, tilt: number, alpha: number): void {
-  const tip = -0.32 * flap;
+// ---------- The effects ----------
+
+/**
+ * A crow seen from below as it flies off, one unit from wingtip to wingtip, head up. `flap` runs -1 (wings
+ * down) to 1 (wings up). The splayed feathers at the wingtips and the fanned tail make it read as a crow.
+ * Each part is filled on its own, so overlapping parts never leave light seams.
+ */
+function crowShape(ctx: CanvasRenderingContext2D, flap: number): void {
+  const span = 0.5 * (0.82 + 0.18 * Math.cos(flap * 1.3));
+  const wristY = -0.1 - 0.14 * flap;
+  const tipY = -0.06 - 0.3 * flap;
+  for (const side of [-1, 1]) {
+    const x = (v: number): number => side * v;
+    ctx.beginPath();
+    ctx.moveTo(x(0.03), -0.075);
+    ctx.quadraticCurveTo(x(0.15), wristY - 0.05, x(0.27), wristY);
+    for (let j = 0; j < 5; j++) {
+      const a = j / 4;
+      const tx = span - a * 0.07;
+      const ty = tipY + a * 0.16;
+      ctx.quadraticCurveTo(x(tx + 0.02), ty - 0.02, x(tx), ty + 0.012);
+      ctx.quadraticCurveTo(x(tx - 0.03), ty + 0.03, x(0.29 + a * 0.02), wristY + 0.03 + a * 0.1);
+    }
+    ctx.quadraticCurveTo(x(0.2), 0.1 - 0.08 * flap, x(0.03), 0.07);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 0.065, 0.18, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, -0.165, 0.06, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-0.028, -0.2);
+  ctx.quadraticCurveTo(0, -0.33, 0.028, -0.2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-0.045, 0.1);
+  ctx.lineTo(-0.1, 0.32);
+  ctx.quadraticCurveTo(0, 0.37, 0.1, 0.32);
+  ctx.lineTo(0.045, 0.1);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawCrow(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, flap: number, tilt: number, alpha: number, shade: string): void {
+  if (alpha <= 0.01 || size < 1) return;
   ctx.save();
   ctx.globalAlpha = alpha;
+  ctx.fillStyle = shade;
   ctx.translate(x, y);
   ctx.rotate(tilt);
   ctx.scale(size, size);
-  ctx.fillStyle = '#07070b';
+  crowShape(ctx, flap);
+  ctx.restore();
+}
+
+/** A long black feather with its shaft, `len` pixels. */
+function feather(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, rot: number, alpha: number): void {
+  if (alpha <= 0.01) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  ctx.rotate(rot);
   ctx.beginPath();
-  ctx.moveTo(0, -0.02);
-  ctx.quadraticCurveTo(-0.22, -0.18 - 0.18 * flap, -0.5, tip);
-  ctx.quadraticCurveTo(-0.3, 0, -0.07, 0.07);
-  ctx.lineTo(-0.06, 0.25);
-  ctx.lineTo(0, 0.2);
-  ctx.lineTo(0.06, 0.25);
-  ctx.lineTo(0.07, 0.07);
-  ctx.quadraticCurveTo(0.3, 0, 0.5, tip);
-  ctx.quadraticCurveTo(0.22, -0.18 - 0.18 * flap, 0, -0.02);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(0, -0.07, 0.07, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(-0.025, -0.11);
-  ctx.lineTo(0, -0.2);
-  ctx.lineTo(0.025, -0.11);
+  ctx.moveTo(0, -len / 2);
+  ctx.quadraticCurveTo(len * 0.2, -len * 0.1, len * 0.06, len * 0.45);
+  ctx.lineTo(0, len / 2);
+  ctx.lineTo(-len * 0.06, len * 0.45);
+  ctx.quadraticCurveTo(-len * 0.16, -len * 0.1, 0, -len / 2);
   ctx.fill();
   ctx.restore();
 }
 
-// ---------- The effects ----------
-
-/** You darken and burst into a flock of crows that fly off; coming back, they gather into you. */
+/**
+ * You burst into a flock of crows. They cover your body as they take off, so you seem to turn into them,
+ * then scatter outward and toward the camera, leaving feathers drifting down. Coming back plays it in reverse.
+ */
 function crows(f: Frame): void {
   const { ctx, p, box, W, H, now, seed } = f;
-  const dark = smooth(p / 0.3);
-  f.pctx.save();
-  f.pctx.globalCompositeOperation = 'source-atop';
-  f.pctx.fillStyle = `rgba(6,6,12,${0.88 * dark})`;
-  f.pctx.fillRect(0, 0, W, H);
-  f.pctx.restore();
-  drawPerson(f, 1 - smooth((p - 0.12) / 0.4));
-  glowFill(f, box.cx, box.cy, box.h * 0.9, 'rgba(0,0,0,A)', 0.4 * Math.sin(Math.PI * p));
-  const n = Math.min(70, Math.max(30, f.pts.length));
-  for (let i = 0; i < n; i++) {
-    const k = clamp((p - rnd(seed, 500 + i) * 0.35) / 0.62);
-    if (k <= 0 || k >= 1) continue;
-    const [sx, sy] = at(f, i);
-    const ang = -Math.PI / 2 + (rnd(seed, 600 + i) - 0.5) * 2.8;
-    const dist = (0.6 + rnd(seed, 700 + i) * 0.8) * Math.max(W, H);
-    const e = 1 - (1 - k) * (1 - k);
-    const x = sx + Math.cos(ang) * dist * e + Math.sin(now / 170 + i) * 10 * k;
-    const y = sy + Math.sin(ang) * dist * e;
-    const size = box.w * (0.12 + rnd(seed, 800 + i) * 0.12) * (0.45 + k * 1.5);
-    bird(ctx, x, y, size, Math.sin(now / 55 + i * 1.7), Math.cos(ang) * 0.5, k < 0.06 ? k / 0.06 : 1);
-  }
+  // Your picture holds until the first crows cover it, then goes quickly: no dark tint or shadow over you.
+  drawPerson(f, 1 - smooth((p - 0.1) / 0.16));
   ctx.fillStyle = '#0a0a10';
-  for (let i = 0; i < 26; i++) {
-    const k = clamp((p - rnd(seed, 900 + i) * 0.45) / 0.7);
+
+  // Feathers shake loose as the flock breaks out and drift down, swaying.
+  for (let i = 0; i < 44; i++) {
+    const k = clamp((p - 0.06 - rnd(seed, 900 + i) * 0.3) / 0.62);
     if (k <= 0 || k >= 1) continue;
-    const [sx, sy] = at(f, i * 3 + 1);
-    const x = sx + (rnd(seed, 950 + i) - 0.5) * box.w * 1.2 * k + Math.sin(now / 260 + i) * 16 * k;
-    const y = sy + k * box.h * 0.35;
-    ctx.save();
-    ctx.globalAlpha = (1 - k) * 0.9;
-    ctx.translate(x, y);
-    ctx.rotate(now / 380 + i);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, box.w * 0.035, box.w * 0.009, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    const [sx, sy] = at(f, i * 2 + 1);
+    const drift = (rnd(seed, 950 + i) - 0.5) * box.w * 1.4;
+    const x = sx + drift * (1 - (1 - k) ** 2) + Math.sin(now / 240 + i) * box.w * 0.04 * k;
+    const y = sy - box.h * 0.12 * Math.sin(k * Math.PI * 0.6) + k * k * box.h * 0.45;
+    const len = box.w * (0.05 + rnd(seed, 980 + i) * 0.05);
+    feather(ctx, x, y, len, Math.sin(now / 300 + i * 2) * 0.9 + i, (k < 0.1 ? k / 0.1 : 1) * (1 - k * k));
   }
+
+  // The flock. Bigger crows (nearer the camera) are drawn last so they pass in front.
+  const n = 110;
+  const flock: Array<[number, number, number, number, number, number, string]> = [];
+  for (let i = 0; i < n; i++) {
+    const launch = 0.02 + rnd(seed, 500 + i) ** 1.6 * 0.24;
+    const k = clamp((p - launch) / 0.74);
+    if (k <= 0 || k >= 1) continue;
+    const [ox, oy] = at(f, i);
+    // Outward from the middle of you, mostly upward, each on its own gentle curve.
+    let dx = (ox - box.cx) / Math.max(1, box.w) + (rnd(seed, 600 + i) - 0.5) * 1.2;
+    let dy = (oy - box.cy) / Math.max(1, box.h) * 0.5 - 0.75 + (rnd(seed, 650 + i) - 0.5) * 0.7;
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len;
+    dy /= len;
+    const dist = (0.75 + rnd(seed, 700 + i) * 0.7) * Math.max(W, H);
+    const e = 0.3 * k + 0.7 * k * k;
+    const bend = (rnd(seed, 720 + i) - 0.5) * 0.35 * dist * Math.sin(k * Math.PI);
+    const x = ox + dx * dist * e - dy * bend;
+    const y = oy + dy * dist * e + dx * bend;
+    // Some fly at the camera and grow fast, some fly away and shrink a little.
+    const toward = rnd(seed, 800 + i);
+    const grow = toward > 0.8 ? 1 + k * 4 : toward > 0.3 ? 1 + k * 1.2 : 1 - k * 0.35;
+    const size = box.w * (0.14 + rnd(seed, 820 + i) * 0.1) * grow;
+    const tilt = Math.max(-0.9, Math.min(0.9, Math.atan2(dx, -dy) * 0.6));
+    const flap = Math.sin((now / 1000) * (17 + rnd(seed, 840 + i) * 8) + i * 2.1);
+    const alpha = (k < 0.05 ? k / 0.05 : 1) * (k > 0.92 ? (1 - k) / 0.08 : 1);
+    // Slightly different blacks, with a hint of blue, so crows in front stand out from those behind.
+    const v = Math.floor(rnd(seed, 860 + i) * 22);
+    flock.push([size, x, y, flap, tilt, alpha, `rgb(${8 + v},${8 + v},${14 + v})`]);
+  }
+  flock.sort((a, b) => a[0] - b[0]);
+  for (const [size, x, y, flap, tilt, alpha, shade] of flock) drawCrow(ctx, x, y, size, flap, tilt, alpha, shade);
 }
 
 function smoke(f: Frame): void {
@@ -710,7 +768,7 @@ export class Teleporter {
     ctx.drawImage(this.video, 0, 0, W, H);
     ctx.drawImage(fillCanvas, 0, 0);
     if (this.phase !== 'out' && this.phase !== 'in') return;
-    const t = clamp((now - this.started) / ANIM_MS);
+    const t = clamp((now - this.started) / (DURATION[this.effect] ?? ANIM_MS));
     const p = this.phase === 'out' ? t : 1 - t;
     ctx.save();
     DRAW[this.effect]({ ctx, person: personCanvas, pctx: pc, W, H, box: this.box, p, seed: this.seed, now, pts: this.pts });
@@ -733,4 +791,115 @@ export class Teleporter {
     }
     return pts;
   }
+}
+
+// ---------- Hand signs: vanish or come back without touching anything ----------
+
+export type HandSign = 'Victory' | 'Open_Palm' | 'Thumb_Up';
+export const HAND_SIGNS: ReadonlyArray<{ id: HandSign; name: string }> = [
+  { id: 'Victory', name: 'Peace sign ✌️' },
+  { id: 'Open_Palm', name: 'Open hand 🖐️' },
+  { id: 'Thumb_Up', name: 'Thumbs up 👍' },
+];
+export const isHandSign = (v: unknown): v is HandSign => HAND_SIGNS.some((s) => s.id === v);
+
+const GESTURE_URL =
+  'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
+/** How long the sign has to be held, so a passing hand does not set it off. */
+const HOLD_MS = 500;
+/** After it fires, a pause before it can fire again, so one long sign is one action. */
+const COOLDOWN_MS = 2500;
+const LOOK_MS = 120;
+const MIN_SCORE = 0.6;
+
+type GestureModel = import('@mediapipe/tasks-vision').GestureRecognizer;
+let gestureLoad: Promise<GestureModel> | null = null;
+
+async function createGestureModel(): Promise<GestureModel> {
+  const [{ GestureRecognizer }, loader, binary] = await Promise.all([
+    import('@mediapipe/tasks-vision'),
+    import('@mediapipe/tasks-vision/vision_wasm_internal.js?url'),
+    import('@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'),
+  ]);
+  const fileset = { wasmLoaderPath: loader.default, wasmBinaryPath: binary.default };
+  const options = (delegate: 'GPU' | 'CPU') => ({
+    baseOptions: { modelAssetPath: GESTURE_URL, delegate },
+    runningMode: 'VIDEO' as const,
+    numHands: 2,
+  });
+  try {
+    return await GestureRecognizer.createFromOptions(fileset, options('GPU'));
+  } catch {
+    return await GestureRecognizer.createFromOptions(fileset, options('CPU'));
+  }
+}
+
+function gestureModel(): Promise<GestureModel> {
+  gestureLoad ??= createGestureModel().catch((err) => {
+    gestureLoad = null;
+    throw err;
+  });
+  return gestureLoad;
+}
+
+/** Watches the camera for one hand sign held for half a second, on this device only. */
+export class HandWatch {
+  private since = 0;
+  private quietUntil = 0;
+  private readonly timer: number;
+
+  private constructor(
+    readonly source: MediaStreamTrack,
+    private readonly video: HTMLVideoElement,
+    private readonly model: GestureModel | null,
+    public sign: HandSign,
+    private readonly onSign: () => void,
+  ) {
+    this.timer = window.setInterval(this.look, LOOK_MS);
+  }
+
+  /** `fake` skips the model, for tests: they hand in what the camera "sees" with feed(). */
+  static async create(source: MediaStreamTrack, sign: HandSign, onSign: () => void, fake = false): Promise<HandWatch> {
+    const model = fake ? null : await gestureModel();
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.srcObject = new MediaStream([source]);
+    await video.play();
+    return new HandWatch(source, video, model, sign, onSign);
+  }
+
+  /** One look at the camera: the sign seen now, or '' for none. */
+  feed(seen: string, now = performance.now()): void {
+    if (seen !== this.sign) {
+      this.since = 0;
+      return;
+    }
+    if (!this.since) this.since = now;
+    if (now - this.since >= HOLD_MS && now >= this.quietUntil) {
+      this.since = 0;
+      this.quietUntil = now + COOLDOWN_MS;
+      this.onSign();
+    }
+  }
+
+  stop(): void {
+    clearInterval(this.timer);
+    this.video.srcObject = null;
+  }
+
+  private readonly look = (): void => {
+    if (!this.model || this.video.readyState < 2 || this.source.readyState !== 'live') return;
+    try {
+      const now = performance.now();
+      const res = this.model.recognizeForVideo(this.video, now);
+      const best = res.gestures
+        .map((g) => g[0])
+        .filter((g) => g && g.score >= MIN_SCORE)
+        .sort((a, b) => b.score - a.score)[0];
+      this.feed(best?.categoryName ?? '', now);
+    } catch (err) {
+      console.warn('Hand sign look failed:', err);
+    }
+  };
 }
