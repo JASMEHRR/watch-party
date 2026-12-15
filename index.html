@@ -41,6 +41,11 @@
               <span class="field-label">Your name</span>
               <input id="name-input" name="name" maxlength="24" autocomplete="nickname" required placeholder="e.g. JasMehr" />
             </label>
+            <label class="field" id="room-name-field">
+              <span class="field-label">Room name <span class="field-optional">optional</span></span>
+              <input id="room-name-input" name="room" maxlength="30" autocomplete="off" placeholder="e.g. movie night" />
+              <span class="field-note" id="room-name-note" aria-live="polite"></span>
+            </label>
             <div class="switches">
               <label class="switch-line"><span class="switch-text" data-icon="cam">Camera</span><input type="checkbox" role="switch" id="cam-check" checked /></label>
               <label class="switch-line"><span class="switch-text" data-icon="mic">Mic</span><input type="checkbox" role="switch" id="mic-check" checked /></label>
@@ -86,6 +91,7 @@
       <header class="topbar glass">
         <div class="brand"><span class="logo" aria-hidden="true"></span><span class="brand-text wordmark">One<b>Piece</b>It</span></div>
         <div class="status" id="status">Connecting…</div>
+        <span class="rec-badge" id="rec-badge" role="status" hidden>Recording</span>
         <div class="top-actions">
           <select class="btn select" id="layout-select" aria-label="Layout" title="Layout">
             <option value="big">Big screen</option>
@@ -347,6 +353,7 @@
           <button class="btn icon" id="share-btn" type="button" data-pro aria-label="Share your screen" title="Share your screen"></button>
           <button class="btn icon" id="popout-btn" type="button" data-pro data-icon="popout" aria-label="Pop out" title="Pop out: keep the movie or the call in a small window on top"></button>
           <button class="btn icon" id="hand-btn" type="button" data-icon="hand" aria-label="Raise your hand" title="Raise your hand"></button>
+          <button class="btn icon" id="rec-btn" type="button" data-icon="rec" aria-label="Record the room" title="Record the room to a file on this device" aria-pressed="false"></button>
           <details class="react-menu" id="react-menu">
             <summary class="btn icon" data-icon="smile" aria-label="Send a reaction" title="Send a reaction"></summary>
             <div class="react-pop" id="react-pop"></div>

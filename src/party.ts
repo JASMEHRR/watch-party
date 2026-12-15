@@ -24,6 +24,7 @@ export interface Profile {
   ready?: string; // the ready check they said they are ready for
   marks?: number[]; // moments they marked, in seconds into the movie
   marksFor?: string; // the movie those moments belong to
+  rec?: boolean; // recording the room on their device
 }
 
 export interface Playback {

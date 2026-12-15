@@ -5398,3 +5398,61 @@ body.pip-body .pip-call video {
   width: 100%;
   margin-top: 10px;
 }
+
+/* ---------- Optional room name on the lobby card ---------- */
+.field[hidden] {
+  display: none;
+}
+.field-optional {
+  margin-left: 6px;
+  color: rgba(255, 255, 255, 0.42);
+  font-weight: 500;
+}
+.field-note {
+  min-height: 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.field-note:empty {
+  display: none;
+}
+
+/* ---------- Recording ---------- */
+#rec-btn.on {
+  border-color: rgba(248, 113, 113, 0.6);
+  background: rgba(239, 68, 68, 0.22);
+  color: #fecaca;
+}
+.rec-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  border-radius: 999px;
+  background: rgba(127, 29, 29, 0.55);
+  color: #fee2e2;
+  font-size: 12px;
+  font-weight: 700;
+}
+.rec-badge::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: rec-pulse 1.6s ease-in-out infinite;
+}
+.rec-badge[hidden] {
+  display: none;
+}
+@keyframes rec-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+body.calm .rec-badge::before {
+  animation: none;
+}

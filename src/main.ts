@@ -194,9 +194,39 @@ function newRoomId(): string {
   return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
 }
 
+/** Room ids: the old random ones, or a name plus 3 random characters ("movie-night-k4x"). */
+function isRoomId(id: string): boolean {
+  return id.length <= 48 && (/^[a-z0-9]{8,40}$/.test(id) || /^[a-z0-9]+(?:-[a-z0-9]+)*-[a-z0-9]{3}$/.test(id));
+}
+
+/** "Movie Night!" becomes "movie-night"; empty when nothing usable is left. */
+function roomSlug(name: string): string {
+  return name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 30)
+    .replace(/-+$/, '');
+}
+
+/** A named room's id: the name plus 3 random characters, so strangers can't guess the link. */
+function namedRoomId(name: string): string | null {
+  const slug = roomSlug(name);
+  if (!slug) return null;
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(3));
+  return `${slug}-${Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('')}`;
+}
+
+/** The name part of a named room ("movie night"), or null for a random id. */
+function roomTitle(id: string): string | null {
+  return /-[a-z0-9]{3}$/.test(id) ? id.slice(0, -4).replace(/-/g, ' ') : null;
+}
+
 function roomFromHash(): string | null {
   const id = new URLSearchParams(location.hash.slice(1)).get('room');
-  return id && /^[a-z0-9]{8,40}$/.test(id) ? id : null;
+  return id && isRoomId(id) ? id : null;
 }
 
 function formatDuration(sec: number): string {
@@ -314,13 +344,25 @@ function servedRate(): number {
 // ---------- Lobby ----------
 let cleanupDone: Promise<void> = Promise.resolve();
 
+const roomNameInput = $<HTMLInputElement>('room-name-input');
+const roomNameNote = $('room-name-note');
+roomNameInput.addEventListener('input', () => {
+  const slug = roomSlug(roomNameInput.value);
+  roomNameNote.textContent = roomNameInput.value.trim()
+    ? slug
+      ? `Link: #room=${slug}-xxx (3 random characters keep strangers out)`
+      : 'Use letters or numbers.'
+    : '';
+});
+
 function initLobby(): void {
   const room = roomFromHash();
   // Delete movies left from earlier parties (the latest is kept 6 hours for rejoining).
   cleanupDone = cleanupSavedMovies().catch(() => undefined);
   nameInput.value = localStorage.getItem('wp-name') ?? '';
   if (room) {
-    $('lobby-title').textContent = "You're invited aboard";
+    $('lobby-title').textContent = roomTitle(room) ? `You're invited to ${roomTitle(room)}` : "You're invited aboard";
+    $('room-name-field').hidden = true;
     $('lobby-lead').textContent = 'Enter your name to join. Use headphones so the movie sound does not echo into your mic.';
     lobbyBtn.textContent = 'Join the crew';
   }
@@ -335,7 +377,8 @@ function initLobby(): void {
     localStorage.setItem('wp-name', name);
     let roomId = roomFromHash();
     if (!roomId) {
-      roomId = newRoomId();
+      const wanted = roomNameInput.value.trim();
+      roomId = (wanted && namedRoomId(wanted)) || newRoomId();
       history.replaceState(null, '', `#room=${roomId}`);
       sessionStorage.setItem(`wp-created-${roomId}`, '1');
     }
@@ -627,6 +670,7 @@ function wireRoom(): void {
       announced.add(ctx.userId);
       systemMessage(`${value.name} joined`);
     }
+    if (!ctx.self && ctx.online) noticeRecording(ctx.userId, !!value?.rec, value?.name ?? nameOf(ctx.userId));
     updateRoomPro();
     renderTiles();
     renderStatus();
@@ -712,6 +756,7 @@ function myProfile(): Profile {
     ready: readyFor ?? undefined,
     marks: m && myMarksFor === m.id && myMarks.length ? myMarks : undefined,
     marksFor: m && myMarksFor === m.id && myMarks.length ? m.id : undefined,
+    rec: recorder ? true : undefined,
   };
 }
 
@@ -1350,6 +1395,7 @@ function renderAll(): void {
 
 function renderStatus(): void {
   rememberRoom();
+  renderRecBadge();
   const online = party.online();
   const hostId = party.host.get();
   const hostText = !hostId
@@ -1367,7 +1413,8 @@ function renderStatus(): void {
         ? ' · you can control playback'
         : '';
   const aboard = roomProOn ? `${online.size} aboard` : `${online.size} of ${FREE_SEATS} aboard`;
-  statusEl.textContent = `${aboard} · ${hostText}${controlText}`;
+  const title = roomTitle(party.roomId);
+  statusEl.textContent = `${title ? `${title} · ` : ''}${aboard} · ${hostText}${controlText}`;
   const hands = [...online].filter((id) => (id === party.selfId ? handUp : party.profiles.get(id)?.hand)).length;
   peopleCount.textContent = hands ? `${online.size} · ✋${hands}` : String(online.size);
   hostBanner.hidden = party.isHost() || party.hostOnline();
@@ -2857,6 +2904,7 @@ async function leaveRoom(): Promise<void> {
   stopShare();
   store?.saveNow();
   localStream?.getTracks().forEach((t) => t.stop());
+  await stopRecording().catch(() => undefined);
   await party?.leave().catch(() => undefined);
   await stopDownload().catch(() => undefined);
   if (!keepMovies()) await deleteSavedMovies().catch(() => undefined);
@@ -3074,6 +3122,210 @@ $('watch-again-btn').addEventListener('click', () => {
   deletedFor = null;
   queueMovie(party.movie.get());
 });
+
+// ---------- Recording the room ----------
+// Records this tab (the movie, the cameras and everyone's voices) plus this person's mic, into a file on this
+// device: straight into the folder from the Downloads page when there is one, otherwise saved when it stops.
+// Everyone in the room sees a Recording badge and is told when it starts and stops.
+const recBtn = $<HTMLButtonElement>('rec-btn');
+const recBadge = $('rec-badge');
+let recorder: MediaRecorder | null = null;
+let recCapture: MediaStream | null = null;
+let recMix: AudioNode[] = [];
+let recSink: { write(b: Blob): Promise<void>; close(): Promise<void>; abort(): Promise<void>; done(): Promise<void> } | null = null;
+let recWrites: Promise<void> = Promise.resolve();
+const recSeen = new Map<string, boolean>();
+
+function recMime(): string {
+  const options = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+  return options.find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
+}
+
+function recFileName(mime: string): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  const title = roomTitle(party.roomId);
+  const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}-${p(d.getMinutes())}`;
+  return `OnePieceIt${title ? ` ${title}` : ''} ${stamp}.${mime.startsWith('video/mp4') ? 'mp4' : 'webm'}`;
+}
+
+/** Where the recording goes: the picked folder, else the browser's own storage (saved as a download at the end). */
+async function openRecSink(fileName: string): Promise<NonNullable<typeof recSink>> {
+  if (canPickFolder()) downloadsFolder ??= await recallFolder();
+  if (downloadsFolder && (await folderAccess(false))) {
+    const folder = downloadsFolder;
+    const out = await (await folder.getFileHandle(fileName, { create: true })).createWritable();
+    return {
+      write: (b) => out.write(b),
+      close: () => out.close(),
+      abort: () => out.abort().catch(() => undefined),
+      done: async () => toast(`Recording saved in your folder "${folder.name}".`, 'ok', 8000),
+    };
+  }
+  // The browser's own storage keeps a long recording out of memory. Only the latest recording is kept there.
+  let file: FileSystemFileHandle | null = null;
+  let out: FileSystemWritableFileStream | null = null;
+  const parts: Blob[] = [];
+  try {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('recordings', { create: true });
+    for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) await dir.removeEntry(name).catch(() => undefined);
+    file = await dir.getFileHandle(fileName, { create: true });
+    out = await file.createWritable();
+  } catch {
+    file = null;
+    out = null; // no writable files here (Safari): keep the pieces in memory instead
+  }
+  return {
+    write: async (b) => {
+      if (out) await out.write(b);
+      else parts.push(b);
+    },
+    close: async () => {
+      await out?.close();
+    },
+    abort: async () => {
+      await out?.abort().catch(() => undefined);
+    },
+    done: async () => {
+      const blob = file ? await file.getFile() : new Blob(parts, { type: recorder?.mimeType || 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      toast(`Recording saved: ${fileName} (${formatBytes(blob.size)}).`, 'ok', 8000);
+    },
+  };
+}
+
+async function startRecording(): Promise<void> {
+  if (recorder) return;
+  const md = navigator.mediaDevices as MediaDevices | undefined;
+  if (!md?.getDisplayMedia || typeof MediaRecorder === 'undefined') {
+    toast('Recording needs Chrome, Edge or Firefox on a computer.', 'error');
+    return;
+  }
+  let capture: MediaStream;
+  try {
+    capture = await md.getDisplayMedia({
+      video: { frameRate: 30 },
+      audio: true,
+      preferCurrentTab: true,
+      selfBrowserSurface: 'include',
+      surfaceSwitching: 'exclude',
+    } as DisplayMediaStreamOptions);
+  } catch (err) {
+    if (!(err instanceof DOMException && err.name === 'NotAllowedError')) toast(`Couldn't start recording: ${errorText(err)}`, 'error');
+    return;
+  }
+  // One sound track: the tab's sound (movie and voices) plus this person's mic.
+  const tracks: MediaStreamTrack[] = [...capture.getVideoTracks()];
+  ensureAudio();
+  const mic = localStream?.getAudioTracks()[0];
+  if (audioCtx && (capture.getAudioTracks().length || mic)) {
+    const dest = audioCtx.createMediaStreamDestination();
+    const nodes: AudioNode[] = [dest];
+    for (const t of [...capture.getAudioTracks(), ...(mic ? [mic] : [])]) {
+      const src = audioCtx.createMediaStreamSource(new MediaStream([t]));
+      src.connect(dest);
+      nodes.push(src);
+    }
+    recMix = nodes;
+    tracks.push(...dest.stream.getAudioTracks());
+  } else tracks.push(...capture.getAudioTracks());
+  const mime = recMime();
+  const fileName = recFileName(mime);
+  let sink: NonNullable<typeof recSink>;
+  try {
+    sink = await openRecSink(fileName);
+  } catch (err) {
+    capture.getTracks().forEach((t) => t.stop());
+    toast(`Couldn't start recording: ${errorText(err)}`, 'error');
+    return;
+  }
+  const rec = new MediaRecorder(new MediaStream(tracks), mime ? { mimeType: mime, videoBitsPerSecond: 2_500_000 } : undefined);
+  recorder = rec;
+  recCapture = capture;
+  recSink = sink;
+  recWrites = Promise.resolve();
+  rec.ondataavailable = (e) => {
+    if (!e.data.size) return;
+    recWrites = recWrites.then(() => sink.write(e.data)).catch((err) => {
+      toast(`Recording stopped: couldn't save it (${errorText(err)}).`, 'error');
+      void stopRecording();
+    });
+  };
+  capture.getVideoTracks()[0]?.addEventListener('ended', () => void stopRecording()); // stopped from the browser's bar
+  rec.start(2000);
+  renderRecButton();
+  publishProfileNow();
+  systemMessage('You started recording this room');
+  toast('Recording. Everyone in the room can see that you are.', 'info');
+}
+
+async function stopRecording(): Promise<void> {
+  const rec = recorder;
+  const sink = recSink;
+  if (!rec || !sink) return;
+  recorder = null;
+  recSink = null;
+  const stopped = new Promise<void>((resolve) => rec.addEventListener('stop', () => resolve(), { once: true }));
+  if (rec.state !== 'inactive') rec.stop();
+  await stopped;
+  recCapture?.getTracks().forEach((t) => t.stop());
+  recCapture = null;
+  for (const n of recMix) n.disconnect();
+  recMix = [];
+  renderRecButton();
+  publishProfileNow();
+  systemMessage('You stopped recording');
+  try {
+    await recWrites;
+    await sink.close();
+    await sink.done();
+  } catch (err) {
+    await sink.abort();
+    toast(`Couldn't save the recording: ${errorText(err)}`, 'error');
+  }
+}
+
+function renderRecButton(): void {
+  const on = !!recorder;
+  recBtn.classList.toggle('on', on);
+  recBtn.setAttribute('aria-pressed', String(on));
+  recBtn.setAttribute('aria-label', on ? 'Stop recording' : 'Record the room');
+  recBtn.title = on ? 'Stop recording and save the file' : 'Record the room to a file on this device';
+  renderRecBadge();
+}
+
+/** The badge in the top bar: who is recording right now, this person included. */
+function renderRecBadge(): void {
+  if (!party?.selfId) return;
+  const who: string[] = [];
+  if (recorder) who.push('You');
+  for (const id of party.online()) {
+    if (id !== party.selfId && party.profiles.get(id)?.rec) who.push(nameOf(id));
+  }
+  recBadge.hidden = !who.length;
+  recBadge.title = who.length ? `${listNames(who)} ${who.length === 1 && who[0] !== 'You' ? 'is' : 'are'} recording this room` : '';
+}
+
+/** Tells everyone when someone starts or stops recording (and about a recording already going when they join). */
+function noticeRecording(userId: string, on: boolean, name: string): void {
+  const was = recSeen.get(userId) ?? false;
+  if (was === on) return;
+  recSeen.set(userId, on);
+  const text = on ? `${name} started recording this room` : `${name} stopped recording`;
+  systemMessage(text);
+  toast(on ? `${name} is recording this room.` : `${name} stopped recording.`, 'info');
+}
+
+// Phones and tablets can't capture a tab, so the button only shows where recording works.
+recBtn.hidden = !navigator.mediaDevices?.getDisplayMedia || typeof MediaRecorder === 'undefined';
+recBtn.addEventListener('click', () => void (recorder ? stopRecording() : startRecording()));
 
 // ---------- Downloads on this device ----------
 const downloadsSheet = $<HTMLDialogElement>('downloads-sheet');
@@ -3349,6 +3601,7 @@ async function kickedOut(): Promise<void> {
   faceWatch?.stop();
   faceWatch = null;
   localStream?.getTracks().forEach((t) => t.stop());
+  await stopRecording().catch(() => undefined);
   await party?.leave().catch(() => undefined);
   await stopDownload().catch(() => undefined);
   if (!keepMovies()) await deleteSavedMovies().catch(() => undefined);
@@ -4598,6 +4851,7 @@ async function turnedAway(): Promise<void> {
   await new Promise((resolve) => window.setTimeout(resolve, 700));
   stopShare();
   localStream?.getTracks().forEach((t) => t.stop());
+  await stopRecording().catch(() => undefined);
   await party?.leave().catch(() => undefined);
   await stopDownload().catch(() => undefined);
   if (!keepMovies()) await deleteSavedMovies().catch(() => undefined);
@@ -4951,7 +5205,7 @@ function loadRecent(): RecentRoom[] {
     return list
       .filter(
         (r): r is RecentRoom =>
-          !!r && typeof r.id === 'string' && /^[a-z0-9]{8,40}$/.test(r.id) && typeof r.at === 'number' && r.at > since,
+          !!r && typeof r.id === 'string' && isRoomId(r.id) && typeof r.at === 'number' && r.at > since,
       )
       .slice(0, RECENT_KEEP);
   } catch {
@@ -5016,7 +5270,8 @@ function renderRecent(): void {
       a.href = `#room=${r.id}`;
       const title = document.createElement('span');
       title.className = 'recent-title';
-      title.textContent = people.length ? `With ${listNames(people)}` : 'Your room';
+      const named = roomTitle(r.id);
+      title.textContent = people.length ? `${named ? `${named} · ` : ''}With ${listNames(people)}` : (named ?? 'Your room');
       const sub = document.createElement('span');
       sub.className = 'recent-sub';
       sub.textContent = [typeof r.movie === 'string' ? r.movie : '', timeAgo(r.at)].filter(Boolean).join(' · ');
