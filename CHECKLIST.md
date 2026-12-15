@@ -8,7 +8,7 @@ when it is live and checked on onepieceit.vercel.app (commit id next to it).
 - [ ] **People button** next to the chat button in the bottom corner, holding every per-person option.
 - [ ] **Hover a camera: Pin, Mute, Kick only.** Pin is new. Mute and Kick are for the captain.
 - [~] **Noise reduction visible and working**, plus a switch that turns it on for everyone's mic.
-- [~] **Pop out (picture in picture) has the call controls**: mic, camera, leave, and the main options inside the pop out window.
+- [x] **Pop out (picture in picture) has the call controls**: play or pause, mic, camera, back to the tab, leave (e8f839a)
 - [ ] **Sign in with Google on the lobby card** next to "Set sail: create a room".
 - [ ] **Profile button**: Google account, sign in or out, Pro status.
 

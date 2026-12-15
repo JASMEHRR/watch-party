@@ -102,10 +102,14 @@ export async function steadyControls(ctx) {
  */
 export async function noGoogleSignIn(ctx) {
   await ctx.route('**/assets/index.esm-*.js', async (route) => {
-    const res = await route.fetch();
-    const body = await res.text();
-    if (/firebase/i.test(body)) return route.abort();
-    return route.fulfill({ response: res, body });
+    try {
+      const res = await route.fetch();
+      const body = await res.text();
+      if (/firebase/i.test(body)) return await route.abort();
+      return await route.fulfill({ response: res, body });
+    } catch {
+      // The browser closed while this was loading; nothing to answer.
+    }
   });
 }
 
