@@ -3267,6 +3267,8 @@ async function renderDownloads(): Promise<void> {
   }
   if (canPickFolder()) downloadsFolder ??= await recallFolder(); // the rows offer Copy when there is a folder
   const open = store?.meta.id ?? null;
+  // the open movie's progress is saved every few seconds, so read it live
+  for (const m of savedMovies) if (store && m.id === open) m.have = store.fraction;
   downloadsList.replaceChildren(...savedMovies.map((m) => savedRow(m, m.id === open)));
   if (!savedMovies.length) {
     const li = document.createElement('li');

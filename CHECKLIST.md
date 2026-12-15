@@ -29,15 +29,15 @@ when it is live and checked on onepieceit.vercel.app (commit id next to it).
 - [x] **Stream a local app window.** Share an app window (not just a tab) with sound where the browser allows it, as a clear "Present an app" choice. (4a5e729: Present an app under Any site)
 
 ## 4. Preloading (the core idea)
-- [~] **Preload bar with a percentage** for every movie, visible to each person: how much of the movie is already on this device, and each crew member's progress in the People list.
-- [~] **YouTube: show how far it has buffered** using the YouTube player's own loaded fraction. Be honest in the UI: YouTube cannot be fully downloaded ahead (YouTube does not allow it and the browser cannot reach the video file). Files and direct links can be.
-- [~] **Direct web video links are sent ahead like files**, where the link allows it.
+- [x] **Preload bar with a percentage** for every movie, visible to each person: how much of the movie is already on this device, and each crew member's progress in the People list. (d1156cb)
+- [x] **YouTube: show how far it has buffered** using the YouTube player's own loaded fraction. Be honest in the UI: YouTube cannot be fully downloaded ahead (YouTube does not allow it and the browser cannot reach the video file). Files and direct links can be. (d1156cb)
+- [x] **Direct web video links are sent ahead like files**, where the link allows it. (d1156cb)
 
 ## 5. Storage
-- [ ] **Downloads page**: every saved movie, its size, and the total space used.
-- [ ] **Free up storage**: delete one, several, or all at once.
-- [ ] **"Keep downloaded movies" setting**, plus a clear list of what is kept.
-- [ ] **Choose a folder** where movies are saved (File System Access, Chrome and Edge desktop). Show what is in it, and allow bulk removal from it. On other browsers, fall back to the built-in storage and say so.
+- [x] **Downloads page**: every saved movie, its size, and the total space used. (f26717f)
+- [x] **Free up storage**: delete one, several, or all at once. (f26717f)
+- [x] **"Keep downloaded movies" setting**, plus a clear list of what is kept. (f26717f)
+- [x] **Choose a folder** where movies are saved (File System Access, Chrome and Edge desktop). Show what is in it, and allow bulk removal from it. On other browsers, fall back to the built-in storage and say so. (f26717f)
 
 ## 6. Rooms and recording
 - [ ] **Custom room names**: an optional name on the lobby card; links look like `#room=movie-night-k4x` (3 random characters keep strangers out). Old links keep working.
