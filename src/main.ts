@@ -107,6 +107,7 @@ const calmCheck = $<HTMLInputElement>('calm-check');
 const hdCheck = $<HTMLInputElement>('hd-check');
 const denoiseCheck = $<HTMLInputElement>('denoise-check');
 const denoiseAllCheck = $<HTMLInputElement>('denoise-all-check');
+const everyoneAddsCheck = $<HTMLInputElement>('everyone-adds-check');
 const proBtn = $<HTMLButtonElement>('pro-btn');
 const proSheet = $<HTMLDialogElement>('pro-sheet');
 const proForm = $<HTMLFormElement>('pro-form');
@@ -503,6 +504,14 @@ function wireRoom(): void {
     queueMovie(m);
   });
 
+  let addsSeen = party.everyoneAdds.get() !== false;
+  party.everyoneAdds.onChange((on) => {
+    const now = on !== false;
+    if (addsSeen !== now && !party.isHost()) toast(now ? 'The captain lets everyone add movies now.' : 'Only the captain can add movies now.');
+    addsSeen = now;
+    renderAll();
+  });
+
   party.playback.onChange((pb) => {
     // The room started playing: move to the movie even if this browser blocks it from playing by itself.
     if (pb?.playing) switchOnPlay();
@@ -877,13 +886,8 @@ async function addSource(
       queueMovie(current);
       return;
     }
-    if (!party.isHost()) {
-      toast(
-        current
-          ? "That file doesn't match the movie that is playing. Only the captain can change the movie."
-          : 'Only the captain can add the movie.',
-        'error',
-      );
+    if (!party.mayAddMovie()) {
+      toast(current ? "That file doesn't match the movie that is playing, and only the captain can change the movie in this room." : 'Only the captain can add movies in this room. Ask them, or ask them to turn on Everyone can add movies.', 'error');
       return;
     }
     useLocalSource(src, id);
@@ -910,8 +914,9 @@ async function startMovie(meta: MovieMeta): Promise<void> {
   });
   if (party.captions.get()) await party.captions.set(null);
   deletedFor = null;
-  await party.movie.set(meta);
-  queueMovie(meta);
+  const mine: MovieMeta = { ...meta, by: party.selfId };
+  await party.movie.set(mine);
+  queueMovie(mine);
 }
 
 // ---------- Web and YouTube links ----------
@@ -994,8 +999,8 @@ async function addLink(raw: string, known = false): Promise<void> {
   let viaHelper = false;
   try {
     await roomReady;
-    if (!party.isHost()) {
-      toast('Only the captain can choose the movie.', 'error');
+    if (!party.mayAddMovie()) {
+      toast('Only the captain can add movies in this room. Ask them, or ask them to turn on Everyone can add movies.', 'error');
       return;
     }
     let meta: MovieMeta;
@@ -1322,7 +1327,7 @@ function renderControls(): void {
   const fileMovie = !!m && (!m.kind || m.kind === 'file');
   player.controls = false; // the bar on the movie (#movie-controls) replaces the browser's own
   viewerControls.hidden = control;
-  changeMovieBtn.hidden = !host || !m;
+  changeMovieBtn.hidden = !party.mayAddMovie() || !m;
   everyoneRow.hidden = !host;
   renderCaptainTools(host);
   $('pip-btn').textContent = pipWindow ? 'Bring back' : 'Pop out';
@@ -1371,17 +1376,17 @@ function renderControls(): void {
 
 function renderStage(): void {
   const m = party.movie.get();
-  const host = party.isHost();
   empty.hidden = !!m;
   placeScreens();
   moviebar.hidden = !m;
   $('dock-movie').hidden = !m;
   if (!m) closeMovieMenu();
-  addOptions.hidden = !host;
-  sitesBlock.hidden = !host;
-  addLead.hidden = !host;
-  waitingNote.hidden = host;
-  addTitle.textContent = host ? 'Add a movie' : 'No movie yet';
+  const adder = party.mayAddMovie();
+  addOptions.hidden = !adder;
+  sitesBlock.hidden = !adder;
+  addLead.hidden = !adder;
+  waitingNote.hidden = adder;
+  addTitle.textContent = adder ? 'Add a movie' : 'No movie yet';
   if (!m) tapOverlay.hidden = true;
   deletedNote.hidden = !(m && deletedFor === m.id && !localSource);
   renderBuffering();
@@ -3071,6 +3076,10 @@ duckCheck.addEventListener('change', () => {
   if (!lockedSwitch(duckCheck, 'Lowering the movie when someone talks is part of Pro.')) return;
   localStorage.setItem('wp-duck', duckCheck.checked ? 'on' : 'off');
 });
+everyoneAddsCheck.addEventListener('change', () => {
+  if (!party?.selfId || !party.isHost()) return;
+  party.everyoneAdds.set(everyoneAddsCheck.checked).catch((e) => toast(errorText(e), 'error'));
+});
 denoiseAllCheck.addEventListener('change', () => {
   if (!lockedSwitch(denoiseAllCheck, 'Noise removal for everyone is part of Pro.')) return;
   if (!party?.selfId || !party.isHost()) return;
@@ -3533,8 +3542,8 @@ function browseItem(f: Found): HTMLElement {
 
 async function pickFound(f: Found, el: HTMLElement): Promise<void> {
   if (!requirePro('Finding and playing movies inside the room is part of Pro.')) return;
-  if (party && !party.isHost()) {
-    toast('Only the captain can choose the movie.', 'error');
+  if (party && !party.mayAddMovie()) {
+    toast('Only the captain can add movies in this room. Ask them, or ask them to turn on Everyone can add movies.', 'error');
     return;
   }
   el.classList.add('loading');
@@ -4431,6 +4440,7 @@ function switchOnPlay(): void {
 
 function renderCaptainTools(host: boolean): void {
   captainSettings.hidden = !host;
+  everyoneAddsCheck.checked = party.everyoneAdds.get() !== false;
   renderMuteAll();
   if (lockSeen !== lockedLayout()) onLayoutLock();
   else applyLayout();

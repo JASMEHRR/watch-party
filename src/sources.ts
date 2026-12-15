@@ -13,6 +13,8 @@ export interface MovieMeta {
   kind?: 'file' | 'web' | 'youtube';
   url?: string;
   ytId?: string;
+  /** Who presented it. They can always play, pause and seek it. */
+  by?: string;
 }
 
 export interface ByteSource {

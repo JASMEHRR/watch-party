@@ -116,6 +116,8 @@ export class Party {
   readonly layoutLock: SharedState<string | null>;
   /** The captain turned AI noise removal on for everyone's mic. */
   readonly denoiseAll: SharedState<boolean>;
+  /** Captain switch: anyone in the room can add a movie (on), or only the captain (off). */
+  readonly everyoneAdds: SharedState<boolean>;
   /** The captain's ready check, or null when there is none. */
   readonly readyCheck: SharedState<ReadyCheck | null>;
   /** Links that play one after another when the movie ends. */
@@ -147,6 +149,7 @@ export class Party {
     this.control = this.room.makeState<Control>('control', { everyone: true, users: [] });
     this.layoutLock = this.room.makeState<string | null>('layout-lock', null);
     this.denoiseAll = this.room.makeState<boolean>('denoise-all', false);
+    this.everyoneAdds = this.room.makeState<boolean>('everyone-adds', true);
     this.readyCheck = this.room.makeState<ReadyCheck | null>('ready-check', null);
     this.upNext = this.room.makeState<UpNextItem[]>('up-next', []);
     this.captions = this.room.makeState<CaptionsRef | null>('captions', null);
@@ -187,15 +190,21 @@ export class Party {
     return !!this.selfId && this.host.get() === this.selfId;
   }
 
+  /** The captain, or anyone while the captain lets everyone add movies. */
+  mayAddMovie(): boolean {
+    return !!this.selfId && (this.isHost() || this.everyoneAdds.get() !== false);
+  }
+
   hostOnline(): boolean {
     const h = this.host.get();
     return !!h && this.online().has(h);
   }
 
-  /** Host, everyone when shared, or people the host picked can play, pause and seek. */
+  /** Host, the person who presented the movie, everyone when shared, or people the host picked can play, pause and seek. */
   canControl(userId = this.selfId): boolean {
     if (!userId) return false;
     if (this.host.get() === userId) return true;
+    if (this.movie.get()?.by === userId) return true;
     const c = this.control.get();
     return c.everyone || c.users.includes(userId);
   }

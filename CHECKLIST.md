@@ -21,10 +21,10 @@ when it is live and checked on onepieceit.vercel.app (commit id next to it).
 
 ## 2. Layout
 - [x] **Screen share takes the middle.** When anyone shares, their screen becomes the main stage and the layout rearranges around it (cameras move to the side or a strip). It goes back when sharing stops. (d9b22a5)
-- [~] **Scroll a shared tab from inside the meeting** (Chrome 136+ Captured Surface Control, for the person sharing). Viewers cannot control someone else's tab; tell him so in the UI.
+- [x] **Scroll a shared tab from inside the meeting** (Chrome 136+ Captured Surface Control, for the person sharing). Viewers cannot control someone else's tab; tell him so in the UI. (f086226)
 
 ## 3. Who can play what
-- [ ] **Anyone can present a movie**, not only the captain: local files, local links and web links. Add a captain switch ("Everyone can add movies"), on by default, so the captain can still lock it.
+- [~] **Anyone can present a movie**, not only the captain: local files, local links and web links. Add a captain switch ("Everyone can add movies"), on by default, so the captain can still lock it.
 - [ ] **Local apps play again, sent ahead like before.** Example: his own local video app on this PC (a localhost or 192.168 address). Find why it no longer pre-streams to the others (link helper or LinkSource path) and fix it, so local links are sent ahead in pieces like files.
 - [ ] **Stream a local app window.** Share an app window (not just a tab) with sound where the browser allows it, as a clear "Present an app" choice.
 
