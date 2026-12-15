@@ -47,7 +47,7 @@ when it is live and checked on onepieceit.vercel.app (commit id next to it).
 - [x] **Phone pass**: every screen above works on a phone (390 px wide): lobby, room, chat, People, Find a movie, Pro sheet, Downloads. Fix anything cramped, hidden or unclickable. (c66d437)
 
 ## 8. Fun
-- [ ] **One Piece nods and easter eggs**, original only (public site: no characters, logos, art or quoted lines). Pirate voyage wording, a hidden straw hat moment, a secret key combo, captain lines.
+- [x] **One Piece nods and easter eggs**, original only (public site: no characters, logos, art or quoted lines). Pirate voyage wording, a hidden straw hat moment, a secret key combo, captain lines. (88fb73a)
 
 ## Waiting on JasMehr
 - [ ] **YouTube search key**: free key in the Vercel env var `YT_API_KEY` (steps in README "Turn on YouTube search"). Until then the YouTube tab of Find a movie falls back to copy a link.
