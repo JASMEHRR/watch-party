@@ -148,10 +148,10 @@ try {
   check('captain can mute someone', !!muted);
   await host.click('#crew-btn');
 
-  // Screen share: shows in the friend's camera box on the movie and big in the Cameras only layout
+  // Screen share: with the movie paused it takes the middle for others, and stays big in Cameras only
   await host.click('#share-btn');
-  const inBox = await waitFor(() => friend.$eval('#cam-float .mini.screen video', (v) => v.readyState >= 2), 20000);
-  check('screen share shows on the movie for others', !!inBox, await host.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | ')));
+  const inBox = await waitFor(() => friend.$eval('.stage > .screens .screen-tile video', (v) => v.readyState >= 2), 20000);
+  check('screen share takes the middle for others while the movie is paused', !!inBox, await host.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | ')));
   await friend.selectOption('#layout-select', 'meet');
   const meetOk = await friend.evaluate(() => getComputedStyle(document.querySelector('.stage-col')).display === 'none' && document.querySelectorAll('#tiles .tile').length === 2);
   check('Cameras only layout hides the movie and shows the crew', meetOk);

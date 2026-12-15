@@ -20,7 +20,7 @@ when it is live and checked on onepieceit.vercel.app (commit id next to it).
 - [x] **Profile button**: Google account, sign in or out, Pro status. (76d0a4a)
 
 ## 2. Layout
-- [ ] **Screen share takes the middle.** When anyone shares, their screen becomes the main stage and the layout rearranges around it (cameras move to the side or a strip). It goes back when sharing stops.
+- [~] **Screen share takes the middle.** When anyone shares, their screen becomes the main stage and the layout rearranges around it (cameras move to the side or a strip). It goes back when sharing stops.
 - [ ] **Scroll a shared tab from inside the meeting** (Chrome 136+ Captured Surface Control, for the person sharing). Viewers cannot control someone else's tab; tell him so in the UI.
 
 ## 3. Who can play what

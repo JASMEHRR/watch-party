@@ -506,6 +506,7 @@ function wireRoom(): void {
   party.playback.onChange((pb) => {
     // The room started playing: move to the movie even if this browser blocks it from playing by itself.
     if (pb?.playing) switchOnPlay();
+    applyLayout(); // a shared screen gives the middle back to a playing movie, and takes it again after
     if (pb && pb.by !== offsetFor) refreshClock();
     else syncViewer();
   });
@@ -1834,7 +1835,7 @@ function renderScreens(): void {
     if (screensEl.children[i] !== t.el) screensEl.insertBefore(t.el, screensEl.children[i] ?? null);
   });
   screensEl.hidden = list.length === 0;
-  placeScreens();
+  applyLayout(); // a new share takes the middle; when it ends, your own layout comes back
 }
 
 /** On the Big screen with no movie, a shared tab or window fills the screen itself; otherwise it sits with the crew. */
@@ -1844,7 +1845,8 @@ function placeScreens(): void {
     screensHome.parent = screensEl.parentElement;
     screensHome.next = screensEl.nextSibling;
   }
-  const onStage = app.dataset.layout === 'big' && !party?.movie.get() && !screensEl.hidden;
+  const onStage = app.dataset.layout === 'big' && !party?.playback.get()?.playing && !screensEl.hidden;
+  stage.classList.toggle('share-on-stage', onStage);
   if (onStage && screensEl.parentElement !== stage) stage.append(screensEl);
   else if (!onStage && screensEl.parentElement === stage && screensHome.parent) screensHome.parent.insertBefore(screensEl, screensHome.next);
 }
@@ -1899,7 +1901,8 @@ function saveHiddenCams(): void {
 const minis = new Map<string, { el: HTMLElement; video: HTMLVideoElement; name: HTMLElement; initial: HTMLElement; stream: MediaStream | null }>();
 
 function renderFloat(): void {
-  const show = floatOn && !!party.movie.get();
+  // The camera box shows over a movie, and over a shared screen in the middle so cameras stay in view.
+  const show = floatOn && (!!party.movie.get() || stage.classList.contains('share-on-stage'));
   camFloat.hidden = !show;
   if (!show) return;
   const online = party.online();
@@ -1966,7 +1969,8 @@ function renderFloat(): void {
 /** Other people's shared screens also show in the camera box on the movie (wider than a camera). */
 const screenMinis = new Map<string, { el: HTMLElement; stream: MediaStream }>();
 function renderFloatScreens(): void {
-  const list = sharers().filter(([id]) => id !== party.selfId && !boxHidden.has(`screen:${id}`));
+  // A screen already filling the middle doesn't need a second copy in the camera box.
+  const list = stage.classList.contains('share-on-stage') ? [] : sharers().filter(([id]) => id !== party.selfId && !boxHidden.has(`screen:${id}`));
   for (const [id, t] of screenMinis) {
     if (!list.some(([i, s]) => i === id && s === t.stream)) {
       t.el.remove();
@@ -2938,11 +2942,38 @@ function setLayout(layout: Layout, remember = true): void {
 const FREE_LAYOUTS: readonly Layout[] = ['big', 'meet'];
 const savedLayout = localStorage.getItem('wp-layout') as Layout | null;
 let wantedLayout: Layout = savedLayout && LAYOUTS.includes(savedLayout) ? savedLayout : 'big';
-/** The captain's locked layout, else the layout you picked (Big screen while it's a Pro layout and nobody in the room has Pro). */
+/** Who shares first, as a key that changes each time a new share starts. Empty when nobody shares. */
+function shareKey(): string {
+  const first = party?.selfId ? sharers()[0] : undefined;
+  return first ? `${first[0]}:${first[1].id}` : '';
+}
+/** The share you moved away from by picking a layout yourself; it doesn't pull you back. */
+let shareDismissed = '';
+let shareToldFor = '';
+/** A shared screen takes the middle for everyone while no movie is playing. */
+function shareTakesStage(): boolean {
+  const key = shareKey();
+  return !!key && key !== shareDismissed && !party.playback.get()?.playing;
+}
+/**
+ * A shared screen first (Big screen, screen in the middle), then the captain's locked layout,
+ * else the layout you picked (Big screen while it's a Pro layout and nobody in the room has Pro).
+ */
 function applyLayout(): void {
   const lock = lockedLayout();
-  const layout = lock ?? (roomProOn || FREE_LAYOUTS.includes(wantedLayout) ? wantedLayout : 'big');
-  if (app.dataset.layout !== layout) setLayout(layout, false);
+  const sharing = shareTakesStage();
+  const layout = sharing ? 'big' : lock ?? (roomProOn || FREE_LAYOUTS.includes(wantedLayout) ? wantedLayout : 'big');
+  if (app.dataset.layout !== layout) {
+    setLayout(layout, false);
+    const key = shareKey();
+    if (sharing && shareToldFor !== key) {
+      shareToldFor = key;
+      const who = sharers()[0]?.[0];
+      if (who && who !== party.selfId) toast(`${nameOf(who)} is sharing their screen, so it's in the middle. Pick another layout to move it aside.`);
+    }
+  }
+  placeScreens();
+  if (party?.selfId) renderFloat();
   layoutSelect.disabled = !!lock;
   layoutSelect.title = lock ? 'The captain picked the layout for everyone' : 'Layout';
 }
@@ -2955,6 +2986,7 @@ layoutSelect.addEventListener('change', () => {
     return;
   }
   wantedLayout = layout;
+  if (shareTakesStage()) shareDismissed = shareKey();
   setLayout(layout);
   syncLockToMe();
 });

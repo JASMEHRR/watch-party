@@ -4736,11 +4736,12 @@ body.pip-body:hover .pip-bar,
   }
 }
 .stage > .screens .screen-label {
-  /* below the top bar (58px tall, 10px down) */
+  /* below the top bar, centred: notices sit top left and the camera box top right */
   top: 80px;
   bottom: auto;
-  left: 12px;
+  left: 50%;
   right: auto;
+  transform: translateX(-50%);
   max-width: calc(100% - 24px);
 }
 
@@ -5234,4 +5235,14 @@ body.pip-body .pip-call video {
     right: 10px;
     width: calc(100vw - 20px);
   }
+}
+
+/* A shared screen in the middle covers a paused movie, so the movie's own bar steps aside. */
+.stage.share-on-stage #movie-controls,
+.stage.share-on-stage #tap-overlay {
+  display: none;
+}
+/* the camera box stays above a shared screen in the middle */
+.stage.share-on-stage > .cam-float {
+  z-index: 4;
 }
