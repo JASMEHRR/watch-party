@@ -1010,12 +1010,15 @@ async function addLink(raw: string, known = false): Promise<void> {
   busy = true;
   setBusy(true);
   let viaHelper = false;
+  let sendAhead: LinkSource | null = null;
   try {
     await roomReady;
     if (!party.mayAddMovie()) {
       toast('Only the captain can add movies in this room. Ask them, or ask them to turn on Everyone can add movies.', 'error');
       return;
     }
+    // `break decide` hands the link to addSource below, after busy is released (a `return` here would skip it).
+    decide: {
     let meta: MovieMeta;
     if (ytId) {
       const title = await youtubeTitle(ytId);
@@ -1026,14 +1029,22 @@ async function addLink(raw: string, known = false): Promise<void> {
       if (!known && !(await canPlayDirect(href))) {
         if (url!.protocol === 'http:') {
           viaHelper = true;
-          return;
+          break decide;
         }
         throw new SourceError(NOT_A_VIDEO);
+      }
+      // A pasted video link the browser may read in pieces is sent ahead like a file. Free films from the list
+      // (known) keep streaming from the web: the archive is big and slow to read through one person.
+      const piece = known ? null : await LinkSource.tryDirect(href);
+      if (piece) {
+        sendAhead = piece;
+        break decide;
       }
       meta = { id: `web-${await shortHash(href)}`, kind: 'web', url: href, name: nameFromUrl(url!), size: 0, mime: '', chunkSize: 0 };
     }
     await startMovie(meta);
     linkInput.value = '';
+    }
   } catch (err) {
     toast(errorText(err), 'error');
   } finally {
@@ -1041,6 +1052,11 @@ async function addLink(raw: string, known = false): Promise<void> {
     setBusy(false);
   }
   if (viaHelper) await addSource(() => LinkSource.open(text), (id) => rememberLink(id, text));
+  else if (sendAhead) {
+    const src = sendAhead;
+    await addSource(() => Promise.resolve(src), (id) => rememberLink(id, text));
+    linkInput.value = '';
+  }
 }
 
 function useVideo(): void {
@@ -1428,7 +1444,9 @@ function renderMovieBar(): void {
       // keep the general wording
     }
     movieSub.textContent =
-      m.kind === 'youtube' ? 'YouTube · everyone streams it from YouTube, in sync' : `Web link · everyone streams it from ${site}, in sync`;
+      m.kind === 'youtube'
+        ? "YouTube · everyone streams it from YouTube, in sync. It loads as you watch and can't be saved ahead (YouTube doesn't allow it)."
+        : `Web link · everyone streams it from ${site}, in sync. It loads as you watch.`;
     return;
   }
   progressWrap.hidden = false;
@@ -1623,6 +1641,36 @@ document.addEventListener('pointerdown', (e) => {
   setPeopleOpen(false);
 });
 
+/**
+ * How much of the current movie someone holds on their device, 0 to 1. Null when the movie isn't sent
+ * ahead in pieces (YouTube and web links play straight from the web).
+ */
+function haveFraction(userId: string, profile: Profile | null): number | null {
+  const m = party.movie.get();
+  if (!m || (m.kind && m.kind !== 'file') || !m.size || !m.chunkSize) return null;
+  if (m.by === userId || profile?.full) return 1;
+  if (!profile || profile.movieId !== m.id) return 0;
+  const total = Math.ceil(m.size / m.chunkSize);
+  const have = profile.ranges.reduce((n, [a, b]) => n + (b - a + 1), 0); // ranges are inclusive
+  return Math.min(1, have / total);
+}
+
+/** "Has 45% of the movie" with a thin bar, for the People list. */
+function haveLine(userId: string, have: number): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'person-have';
+  const bar = document.createElement('span');
+  bar.className = 'have-bar';
+  const fill = document.createElement('i');
+  fill.style.width = `${Math.round(have * 100)}%`;
+  bar.append(fill);
+  const label = document.createElement('span');
+  const presenter = party.movie.get()?.by === userId;
+  label.textContent = presenter ? 'Sending the movie' : have >= 1 ? 'Has the whole movie' : `Has ${Math.floor(have * 100)}% of the movie`;
+  line.append(bar, label);
+  return line;
+}
+
 function renderPeople(): void {
   if (!party?.selfId) return;
   const online = party.online();
@@ -1658,7 +1706,10 @@ function renderPeople(): void {
         tagEl.textContent = tags.join(' · ');
         head.append(tagEl);
       }
-      row.append(head, personActions(userId, self, host, profile));
+      row.append(head);
+      const have = haveFraction(userId, profile);
+      if (have !== null) row.append(haveLine(userId, have));
+      row.append(personActions(userId, self, host, profile));
       return row;
     }),
   );
@@ -4767,6 +4818,7 @@ const mcPlay = $<HTMLButtonElement>('mc-play');
 const mcSeek = $<HTMLInputElement>('mc-seek');
 const mcTime = $('mc-time');
 const mcDur = $('mc-dur');
+const mcPre = $('mc-pre');
 const mcMute = $<HTMLButtonElement>('mc-mute');
 const mcVol = $<HTMLInputElement>('mc-vol');
 let mcSeeking = false;
@@ -4778,6 +4830,35 @@ function clockText(s: number): string {
   const m = Math.floor((s % 3600) / 60);
   const sec = String(Math.floor(s % 60)).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+
+/**
+ * The chip on the movie bar: how much of the movie is on this device ("45% here") for movies sent ahead,
+ * or how much the web has loaded ("30% loaded") for YouTube and web links, which play straight from the web.
+ * Hidden once it's all there.
+ */
+function renderPreload(dur: number): void {
+  const m = party.movie.get();
+  let text = '';
+  let title = '';
+  if (m && (!m.kind || m.kind === 'file')) {
+    const sending = !!localSource && localSourceId === m.id;
+    if (!sending && store && store.meta.id === m.id && !store.complete) {
+      text = `${Math.floor(store.fraction * 100)}% here`;
+      title = 'How much of the movie is saved on this device. It keeps filling while you watch.';
+    }
+  } else if (m && Number.isFinite(dur) && dur > 0) {
+    let loaded = 0;
+    if (yt && media === yt) loaded = yt.loadedFraction;
+    else if (player.buffered.length) loaded = player.buffered.end(player.buffered.length - 1) / dur;
+    if (loaded < 0.995) {
+      text = `${Math.floor(loaded * 100)}% loaded`;
+      title = m.kind === 'youtube' ? "YouTube loads as you watch. It can't be saved ahead: YouTube doesn't allow it." : 'Loaded from the web so far. Web links load as you watch.';
+    }
+  }
+  mcPre.textContent = text;
+  mcPre.title = title;
+  mcPre.hidden = !text;
 }
 
 function renderMovieControls(): void {
@@ -4796,7 +4877,8 @@ function renderMovieControls(): void {
     if (!mcSeeking) mcSeek.value = String(media.currentTime);
     // How much of the movie is ready on this device, drawn behind the seek bar.
     let ready = 0;
-    if (media === player && player.buffered.length) {
+    if (yt && media === yt) ready = yt.loadedFraction * dur;
+    else if (media === player && player.buffered.length) {
       for (let i = 0; i < player.buffered.length; i++) {
         if (player.buffered.start(i) <= media.currentTime + 1) ready = Math.max(ready, player.buffered.end(i));
       }
@@ -4804,6 +4886,7 @@ function renderMovieControls(): void {
     mc.style.setProperty('--mc-played', `${(Number(mcSeek.value) / dur) * 100}%`);
     mc.style.setProperty('--mc-ready', `${(ready / dur) * 100}%`);
   }
+  renderPreload(dur);
   mcTime.textContent = clockText(mcSeeking ? Number(mcSeek.value) : media.currentTime);
   mcDur.textContent = clockText(dur);
   const silent = media.muted || userVolume === 0;

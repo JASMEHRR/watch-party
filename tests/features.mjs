@@ -1,6 +1,7 @@
 // Checks the OnePieceIt features: layouts, small chat, voice ducking, captain mute and remove,
 // web and YouTube links, and deleting the movie when it ends.
 // Usage: node tests/features.mjs <siteUrl> <videoPath>
+import fs from 'node:fs';
 import { chromium } from 'playwright-core';
 import { givePro, steadyControls, openPeople } from './helpers.mjs';
 
@@ -34,10 +35,19 @@ function check(name, ok, note = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${note ? `  (${note})` : ''}`);
 }
 
+const SPEECH = process.env.OPI_SPEECH || 'E:/imp/scratch/watch-party/speech.wav';
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: true,
-  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--auto-select-desktop-capture-source=Entire screen'],
+  args: [
+    '--use-fake-ui-for-media-stream',
+    '--use-fake-device-for-media-stream',
+    '--autoplay-policy=no-user-gesture-required',
+    '--auto-select-desktop-capture-source=Entire screen',
+    // Real speech for the fake mic (when the clip is there): Chrome's own noise suppression fades a steady
+    // test beep over time, which made the ducking check miss now and then. Speech isn't faded.
+    ...(fs.existsSync(SPEECH) ? [`--use-file-for-fake-audio-capture=${SPEECH}`] : []),
+  ],
 });
 async function person(label) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
@@ -112,10 +122,11 @@ try {
   check('saved site is remembered', (await host.evaluate(() => localStorage.getItem('wp-sites'))).includes('Flower'));
   await host.screenshot({ path: 'E:/imp/scratch/watch-party/sites.png' });
 
-  // Web link: everyone streams it straight from the web (started from the saved icon)
+  // Web link, started from the saved icon
   await host.evaluate(() => [...document.querySelectorAll('.site-btn')].find((b) => b.textContent.includes('Flower')).click());
-  const webOk = await waitFor(() => friend.$eval('#player', (v) => v.src === 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4' && v.readyState >= 2), 30000);
-  check('web link plays for the friend straight from the web', !!webOk, (await host.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | '))) + ' friend:' + JSON.stringify(await friend.evaluate(() => ({ src: document.getElementById('player').src, rs: document.getElementById('player').readyState, m: window.opiMedia() }))) + ' host:' + JSON.stringify(await host.evaluate(() => ({ src: document.getElementById('player').src, m: window.opiMedia() }))));
+  // This site lets the browser read the video in pieces, so it is sent ahead from the captain like a file
+  const webOk = await waitFor(() => friend.evaluate(() => document.getElementById('player').readyState >= 2 && /Downloaded|Saved on this device/.test(document.getElementById('movie-sub').textContent)), 30000);
+  check('a pasted web video is sent ahead to the friend', !!webOk, (await host.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | '))) + ' friend:' + JSON.stringify(await friend.evaluate(() => ({ src: document.getElementById('player').src, rs: document.getElementById('player').readyState, m: window.opiMedia() }))) + ' host:' + JSON.stringify(await host.evaluate(() => ({ src: document.getElementById('player').src, m: window.opiMedia() }))));
   if (webOk) {
     await host.$eval('#player', (v) => v.play());
     const synced = await waitFor(() => friend.$eval('#player', (v) => !v.paused), 10000);

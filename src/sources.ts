@@ -157,6 +157,20 @@ export class LinkSource implements ByteSource {
     }
   }
 
+  /**
+   * A web video link this browser may read in pieces (the site allows it and supports jumping to any point),
+   * so it can be sent ahead like a file. Null when it can't: then everyone streams it from the web instead.
+   */
+  static async tryDirect(raw: string): Promise<LinkSource | null> {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol !== 'https:') return null;
+      return await LinkSource.probe(parsed.href, parsed);
+    } catch {
+      return null;
+    }
+  }
+
   private static async probe(readUrl: string, parsed: URL): Promise<LinkSource> {
     const viaHelper = readUrl.startsWith(HELPER);
     let res: Response;

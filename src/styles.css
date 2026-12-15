@@ -5266,3 +5266,40 @@ body.pip-body .pip-call video {
   width: fit-content;
   margin-top: 10px;
 }
+
+/* each person's share of the movie in the People list */
+.person-have {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 2px;
+  font-size: 12px;
+  color: var(--muted, rgba(255, 255, 255, 0.72));
+}
+.person-have .have-bar {
+  flex: 0 0 96px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.person-have .have-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent, #f5c542);
+  transition: width 0.6s var(--m-out, ease-out);
+}
+
+/* "45% here" on the movie bar while the movie is still arriving */
+.mc-pre {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

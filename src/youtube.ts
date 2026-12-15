@@ -22,6 +22,7 @@ interface YTPlayer {
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   getCurrentTime(): number;
   getDuration(): number;
+  getVideoLoadedFraction(): number;
   getPlayerState(): number;
   mute(): void;
   unMute(): void;
@@ -321,6 +322,11 @@ export class YTMedia extends EventTarget implements MediaLike {
   get duration(): number {
     const d = this.player && this.ready ? this.player.getDuration() : 0;
     return d > 0 ? d : NaN;
+  }
+
+  /** How much of the video YouTube has loaded so far, 0 to 1. YouTube decides this; it can't be saved ahead. */
+  get loadedFraction(): number {
+    return this.player && this.ready ? this.player.getVideoLoadedFraction() || 0 : 0;
   }
 
   /** YouTube only supports a few speeds, so the small catch-up speeds are skipped; sync seeks instead. */
