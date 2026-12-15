@@ -5,7 +5,7 @@ import { ICONS, installIconStyles } from './icons';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
-import { EFFECTS, FREE_FX, HAND_SIGNS, HandWatch, isFxId, isHandSign, readSeal, Teleporter, type FxId, type HandSign } from './fx';
+import { COMBO, EFFECTS, FREE_FX, HAND_SIGNS, HandWatch, isFxId, isHandSign, Teleporter, type FxId, type HandSign } from './fx';
 import { canDenoise, denoiseTrack, type Denoised } from './denoise';
 import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
 import { FaceWatcher, type WatchState } from './facewatch';
@@ -4238,7 +4238,7 @@ let fxLoading = false;
 let fxPreview: MediaStream | null = null;
 const fxMenu = $<HTMLDetailsElement>('fx-menu');
 const fxGo = $<HTMLButtonElement>('fx-go');
-const FX_PRO_TEXT = 'All the camera effects are part of Pro. Crows, Smoke puff and Flash are free.';
+const FX_PRO_TEXT = 'The rest of the camera effects and the afterimage trail are part of Pro. Crows, Log swap, Teleport, Dust, Smoke puff and Flash are free.';
 
 function fxChoice(): FxId {
   const v = localStorage.getItem('wp-fx');
@@ -4274,6 +4274,7 @@ function renderFx(): void {
   go.disabled = fxBusy;
   go.textContent = fxLoading ? 'Getting the effect ready...' : gone ? 'Come back' : 'Vanish';
   $('fx-menu').classList.toggle('gone', gone);
+  $<HTMLInputElement>('fx-trail-check').checked = !!teleporter?.trail;
 }
 
 function setFxPreview(stream: MediaStream | null): void {
@@ -4305,10 +4306,11 @@ async function ensureTeleporter(cam: MediaStreamTrack): Promise<Teleporter> {
   return t;
 }
 
-async function toggleFx(): Promise<void> {
+/** Vanish with the chosen effect (or the one a hand sign asks for), or come back if gone. */
+async function toggleFx(pick?: FxId): Promise<void> {
   if (fxBusy || !party?.selfId) return;
   if (teleporter?.gone) return comeBack();
-  const effect = fxChoice();
+  const effect = pick ?? fxChoice();
   if (!roomProOn && !FREE_FX.includes(effect)) {
     openProSheet(FX_PRO_TEXT);
     return;
@@ -4327,8 +4329,10 @@ async function toggleFx(): Promise<void> {
     renderFx();
     // Start drawing first (the plain picture for a moment), then switch the call over to it.
     const played = t.vanish(effect);
-    await party.room.replaceTrack(cam, t.output);
-    setFxPreview(new MediaStream([t.output]));
+    if (!fxPreview) {
+      await party.room.replaceTrack(cam, t.output);
+      setFxPreview(new MediaStream([t.output]));
+    }
     await played;
   } catch (err) {
     toast(`Couldn't play the effect: ${errorText(err)}`, 'error');
@@ -4348,7 +4352,8 @@ async function comeBack(): Promise<void> {
   try {
     await t.appear();
   } finally {
-    await restoreCam();
+    // With the afterimage trail on, the call keeps getting the effect picture.
+    if (!t.trail) await restoreCam();
     fxBusy = false;
     renderFx();
   }
@@ -4367,6 +4372,7 @@ async function endFx(): Promise<void> {
   await restoreCam();
   teleporter?.stop();
   teleporter = null;
+  trailCheck.checked = false;
   renderFx();
 }
 
@@ -4395,9 +4401,53 @@ document.addEventListener('click', (e) => {
   busy: fxBusy,
   sending: fxPreview ? 'effect' : 'camera',
   hand: !!handWatch,
+  effect: teleporter?.playing,
+  trail: !!teleporter?.trail,
   timing: teleporter?.timing,
 });
 renderFx();
+
+// Afterimage trail: while on, the call gets the effect picture all the time, and fast moves leave copies.
+const trailCheck = $<HTMLInputElement>('fx-trail-check');
+let trailBusy = false;
+async function setTrail(on: boolean): Promise<void> {
+  if (trailBusy || !party?.selfId) return;
+  if (on && !roomProOn) {
+    openProSheet(FX_PRO_TEXT);
+    renderFx();
+    return;
+  }
+  const cam = liveCamTrack();
+  if (on && (!cam || !camOn)) {
+    toast('Turn your camera on first, then switch on the trail.');
+    renderFx();
+    return;
+  }
+  trailBusy = true;
+  try {
+    if (on && cam) {
+      fxLoading = teleporter?.source !== cam;
+      renderFx();
+      const t = await ensureTeleporter(cam);
+      t.trail = true;
+      if (!fxPreview) {
+        await party.room.replaceTrack(cam, t.output);
+        setFxPreview(new MediaStream([t.output]));
+      }
+    } else if (teleporter) {
+      teleporter.trail = false;
+      if (!teleporter.gone && !fxBusy) await restoreCam();
+    }
+  } catch (err) {
+    toast(`Couldn't start the trail: ${errorText(err)}`, 'error');
+    await endFx();
+  } finally {
+    trailBusy = false;
+    fxLoading = false;
+    renderFx();
+  }
+}
+trailCheck.addEventListener('change', () => void setTrail(trailCheck.checked));
 
 // Hand signs: hold the chosen sign to the camera for half a second to vanish or come back. The model (8 MB, from
 // Google) loads only when this is switched on, and looks at the camera on this device only.
@@ -4415,13 +4465,23 @@ function handSign(): HandSign | null {
 function renderHand(note = ''): void {
   const sign = handSign();
   handCheck.checked = !!sign;
-  handSelect.value = sign ?? localStorage.getItem('wp-fx-hand-last') ?? 'Seal_Tiger';
-  if (!handSelect.value) handSelect.value = 'Seal_Tiger';
+  handSelect.value = sign ?? localStorage.getItem('wp-fx-hand-last') ?? 'Combo';
+  if (!handSelect.value) handSelect.value = 'Combo';
   handSelect.disabled = !sign;
   $('fx-hand-how').textContent = HAND_SIGNS.find((s) => s.id === handSelect.value)?.how ?? '';
   const el = $('fx-hand-note');
   el.textContent = note;
   el.hidden = !note;
+}
+
+/** A sign was held: in Combo each sign plays its own effect; any sign brings you back. */
+function onHandSign(seen: string): void {
+  if (teleporter?.gone) {
+    void comeBack();
+    return;
+  }
+  const pick = handSign() === 'Combo' ? COMBO[seen as keyof typeof COMBO] : undefined;
+  void toggleFx(pick);
 }
 
 /** Starts or stops watching for the sign to match the switch and the camera. */
@@ -4437,7 +4497,7 @@ async function syncHandWatch(): Promise<void> {
   handLoading = true;
   renderHand('Loading the hand sign reader...');
   try {
-    const w = await HandWatch.create(cam, sign, () => void toggleFx(), fxFake);
+    const w = await HandWatch.create(cam, sign, onHandSign, fxFake);
     if (liveCamTrack() !== cam || handSign() !== sign) w.stop();
     else handWatch = w;
     renderHand();
@@ -4449,7 +4509,7 @@ async function syncHandWatch(): Promise<void> {
 }
 
 handCheck.addEventListener('change', () => {
-  if (handCheck.checked) localStorage.setItem('wp-fx-hand', handSelect.value || 'Seal_Tiger');
+  if (handCheck.checked) localStorage.setItem('wp-fx-hand', handSelect.value || 'Combo');
   else localStorage.removeItem('wp-fx-hand');
   renderHand();
   void syncHandWatch();
@@ -4463,14 +4523,10 @@ handSelect.addEventListener('change', () => {
 window.setInterval(() => void syncHandWatch(), 2000);
 renderHand();
 if (fxFake) {
-  const w = window as unknown as { opiFxSign: (s: string) => void; opiFxHands: (h: Array<Array<{ x: number; y: number }>>) => string };
+  const w = window as unknown as { opiFxSign: (s: string) => void; opiFxHands: (h: Array<Array<{ x: number; y: number }>>) => string[] };
   w.opiFxSign = (s) => handWatch?.feed(s);
   // Tests hand in the points a hand model would find; returns the seal read from them.
-  w.opiFxHands = (hands) => {
-    const seal = readSeal(hands, 16 / 9) ?? '';
-    handWatch?.feed(seal);
-    return seal;
-  };
+  w.opiFxHands = (hands) => handWatch?.feedHands(hands) ?? [];
 }
 
 // ---------- Auto leave ----------

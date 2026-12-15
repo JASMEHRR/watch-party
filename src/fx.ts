@@ -4,10 +4,13 @@
 // gone the call sees your room: a picture of what is behind you, built up from the frames where you were not.
 import type { ImageSegmenter } from '@mediapipe/tasks-vision';
 
-export type FxId = 'crows' | 'smoke' | 'flash' | 'beam' | 'swirl' | 'ring' | 'glitch' | 'zap' | 'scatter' | 'poof';
+export type FxId = 'crows' | 'logswap' | 'teleport' | 'dust' | 'smoke' | 'flash' | 'beam' | 'swirl' | 'ring' | 'glitch' | 'zap' | 'scatter' | 'poof';
 
 export const EFFECTS: ReadonlyArray<{ id: FxId; name: string }> = [
   { id: 'crows', name: 'Crows' },
+  { id: 'logswap', name: 'Log swap' },
+  { id: 'teleport', name: 'Teleport' },
+  { id: 'dust', name: 'Dust' },
   { id: 'smoke', name: 'Smoke puff' },
   { id: 'flash', name: 'Flash' },
   { id: 'beam', name: 'Light beam' },
@@ -18,14 +21,14 @@ export const EFFECTS: ReadonlyArray<{ id: FxId; name: string }> = [
   { id: 'scatter', name: 'Pixel scatter' },
   { id: 'poof', name: 'Comic poof' },
 ];
-export const FREE_FX: readonly FxId[] = ['crows', 'smoke', 'flash'];
+export const FREE_FX: readonly FxId[] = ['crows', 'logswap', 'teleport', 'dust', 'smoke', 'flash'];
 export const isFxId = (v: unknown): v is FxId => EFFECTS.some((e) => e.id === v);
 
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite';
 const ANIM_MS = 1400;
 /** Effects that need longer to play out. */
-const DURATION: Partial<Record<FxId, number>> = { crows: 1900 };
+const DURATION: Partial<Record<FxId, number>> = { crows: 1900, logswap: 1450, teleport: 600, dust: 1700 };
 const FRAME_MS = 33;
 /** Before an effect runs, the background picture is kept fresh a few times a second. */
 const WARM_MS = 300;
@@ -33,6 +36,11 @@ const WARM_MS = 300;
 const SEG_MS = 60;
 /** The plain picture runs this long before the effect starts. */
 const LEAD_MS = 250;
+/** Afterimage trail: a copy every 70 ms, kept for 560 ms, in a run of neon colours. */
+const TRAIL_EVERY_MS = 70;
+const TRAIL_LIFE_MS = 560;
+const TRAIL_COPIES = 8;
+const TRAIL_COLOURS = ['rgba(0,255,200,0.75)', 'rgba(0,170,255,0.75)', 'rgba(130,90,255,0.75)', 'rgba(255,60,240,0.75)', 'rgba(255,80,80,0.75)', 'rgba(255,210,60,0.75)', 'rgba(150,255,60,0.75)'];
 const MAX_W = 960;
 /** The width the model looks at. */
 const MW = 256;
@@ -506,7 +514,207 @@ function poof(f: Frame): void {
   ctx.restore();
 }
 
-const DRAW: Record<FxId, (f: Frame) => void> = { crows, smoke, flash, beam, swirl, ring, glitch, zap, scatter, poof };
+// The next three follow the gestures of VanishCam (github.com/tanmayybuilds/VanishCam, MIT): its timings and
+// shapes, redrawn here for the browser. The log is drawn here, not taken from that project.
+
+/** A cut wooden log lying across, centred on x, y. */
+function drawLog(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, rot: number): void {
+  const th = len * 0.3;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  const bark = ctx.createLinearGradient(0, -th / 2, 0, th / 2);
+  bark.addColorStop(0, '#8a5a32');
+  bark.addColorStop(0.45, '#6b4226');
+  bark.addColorStop(1, '#3e2614');
+  ctx.fillStyle = bark;
+  ctx.beginPath();
+  ctx.roundRect(-len / 2, -th / 2, len, th, th * 0.18);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(40,24,12,0.55)';
+  ctx.lineWidth = Math.max(1, th * 0.04);
+  for (let i = 0; i < 4; i++) {
+    const yy = -th / 2 + (th * (i + 1)) / 5;
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.4, yy);
+    ctx.bezierCurveTo(-len * 0.1, yy - th * 0.06, len * 0.15, yy + th * 0.06, len * 0.42, yy);
+    ctx.stroke();
+  }
+  // The cut end, with its rings
+  ctx.fillStyle = '#d8a86a';
+  ctx.beginPath();
+  ctx.ellipse(len / 2, 0, th * 0.22, th / 2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120,72,34,0.7)';
+  for (let r = 0.2; r < 0.95; r += 0.25) {
+    ctx.beginPath();
+    ctx.ellipse(len / 2, 0, th * 0.22 * r, (th / 2) * r, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Where the log lands: on the floor of the picture, under where you stood. */
+function logFloor(f: Frame): number {
+  const len = f.box.w * 0.95;
+  return Math.min(f.H - len * 0.3 * 0.55, Math.max(f.box.cy, f.box.y + f.box.h - len * 0.15));
+}
+
+function smokeBurst(f: Frame, p: number): void {
+  const { box } = f;
+  const size = Math.min(box.h * 0.75, box.w * 1.6);
+  const expansion = Math.sin(Math.min(1, p * 1.6) * Math.PI * 0.5);
+  const fade = Math.max(0, 1 - p) ** 1.3;
+  if (fade <= 0.01) return;
+  const base = size * 0.38 * (0.55 + 0.95 * expansion);
+  const puffs: ReadonlyArray<[number, number, number]> = [
+    [0, 0.05, 1.05], [-0.35, -0.15, 0.78], [0.35, -0.15, 0.78], [-0.55, 0.15, 0.65],
+    [0.55, 0.15, 0.65], [-0.25, 0.35, 0.85], [0.25, 0.35, 0.85], [0, -0.35, 0.6],
+  ];
+  for (const [ox, oy, s] of puffs) {
+    const px = box.cx + ox * size * (0.8 + 0.4 * expansion);
+    const py = box.cy + oy * size * (0.8 + 0.4 * expansion);
+    glowFill(f, px, py, base * s * 1.5, 'rgba(238,242,246,A)', Math.min(0.95, fade * 1.15));
+  }
+}
+
+/** Smoke puffs up, you are gone in a blink, and a log drops where you stood. */
+function logswap(f: Frame): void {
+  const { p, box } = f;
+  drawPerson(f, 1 - clamp(p / 0.18));
+  if (p > 0.07) {
+    const t = clamp((p - 0.07) / 0.55);
+    const y = box.cy + (logFloor(f) - box.cy) * t * t * 0.95 + (logFloor(f) - box.cy) * 0.05 * smooth(t);
+    drawLog(f.ctx, box.cx, y, box.w * 0.95, -0.12 + 0.12 * t);
+  }
+  smokeBurst(f, p);
+}
+
+/** While you are gone, the log lies where it landed. */
+function logswapHold(f: Frame): void {
+  drawLog(f.ctx, f.box.cx, logFloor(f), f.box.w * 0.95, 0);
+}
+
+/** A glow around your outline and vertical speed lines, then you blink out. */
+function teleport(f: Frame): void {
+  const { ctx, p, box, now, H } = f;
+  const alpha = clamp(1 - p / 0.42);
+  const aura = Math.sin(p * Math.PI) * 0.9;
+  if (alpha > 0.01) {
+    ctx.save();
+    ctx.shadowColor = `rgba(80,230,255,${aura})`;
+    ctx.shadowBlur = Math.max(8, box.w * 0.08);
+    drawPerson(f, alpha);
+    ctx.restore();
+  }
+  const lines = Math.sin(p * Math.PI) ** 0.7;
+  if (lines > 0.05) {
+    const tick = Math.floor(now / 8);
+    ctx.save();
+    for (let i = 0; i < Math.floor(35 * lines); i++) {
+      const lx = box.x - 20 + rnd(tick, i) * (box.w + 40);
+      const len = box.h * (0.4 + rnd(tick, i + 100) * 0.9);
+      const ly = Math.max(0, box.y - 60) + rnd(tick, i + 200) * (box.h + 100);
+      ctx.strokeStyle = rnd(tick, i + 300) < 0.65 ? `rgba(255,255,255,${lines})` : `rgba(80,230,255,${lines})`;
+      ctx.lineWidth = 1 + Math.floor(rnd(tick, i + 400) * 3);
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(lx, Math.min(H, ly + len));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+// Dust: a field over the picture decides when each spot of you dissolves; the edge glows and the spots drift off.
+const DUST_CELLS = 128;
+let dustCanvas: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
+let glowCanvas: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
+let sampleCanvas: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
+
+function dustLayers(cw: number, ch: number): void {
+  if (dustCanvas?.[0].width === cw && dustCanvas[0].height === ch) return;
+  dustCanvas = makeCanvas(cw, ch);
+  glowCanvas = makeCanvas(cw, ch);
+  sampleCanvas = makeCanvas(cw, ch);
+}
+
+/** Soft noise in 0..1, the same for the same seed. */
+function softNoise(seed: number, x: number, y: number): number {
+  const gx = Math.floor(x);
+  const gy = Math.floor(y);
+  const fx = smooth(x - gx);
+  const fy = smooth(y - gy);
+  const v = (i: number, j: number): number => rnd(seed, (gx + i) * 7919 + (gy + j) * 104729);
+  return (v(0, 0) * (1 - fx) + v(1, 0) * fx) * (1 - fy) + (v(0, 1) * (1 - fx) + v(1, 1) * fx) * fy;
+}
+
+function dust(f: Frame): void {
+  const { ctx, p, box, W, H, seed, now } = f;
+  const cw = DUST_CELLS;
+  const ch = Math.max(8, Math.round((DUST_CELLS * H) / W));
+  dustLayers(cw, ch);
+  const [dc, dctx] = dustCanvas!;
+  const [gc, gctx] = glowCanvas!;
+  const sctx = sampleCanvas![1];
+  sctx.clearRect(0, 0, cw, ch);
+  sctx.drawImage(f.person, 0, 0, cw, ch);
+  const colour = sctx.getImageData(0, 0, cw, ch).data;
+  const keep = dctx.createImageData(cw, ch);
+  const glow = gctx.createImageData(cw, ch);
+  // Starts at once and sweeps steadily, so the first moment already shows you breaking up.
+  const eased = 1.22 * p ** 0.85 - 0.1;
+  const cell = W / cw;
+  ctx.save();
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const i = y * cw + x;
+      const px = (x + 0.5) * cell;
+      const py = (y + 0.5) * cell;
+      const across = clamp((px - box.x) / Math.max(1, box.w));
+      const field = 0.55 * softNoise(seed, x / 9, y / 9) + 0.12 * rnd(seed, i) + 0.33 * across;
+      const live = smooth((field - eased + 0.055) / 0.11);
+      keep.data[i * 4 + 3] = Math.round(live * 255);
+      const here = colour[i * 4 + 3] > 128;
+      if (!here) continue;
+      if (Math.abs(field - eased) < 0.022) {
+        glow.data[i * 4] = 80;
+        glow.data[i * 4 + 1] = 230;
+        glow.data[i * 4 + 2] = 255;
+        glow.data[i * 4 + 3] = 255;
+      }
+      const age = eased - field;
+      if (age > 0 && age < 0.3 && rnd(seed, i + 5000) < 0.45) {
+        const k = age / 0.3;
+        const dx = (0.5 + rnd(seed, i + 6000)) * W * 0.35 * k + Math.sin(now / 200 + i) * 4 * k;
+        const dy = -(0.2 + rnd(seed, i + 7000) * 0.6) * H * 0.3 * k;
+        ctx.globalAlpha = 1 - k;
+        ctx.fillStyle = k < 0.25 ? 'rgb(140,240,255)' : `rgb(${colour[i * 4]},${colour[i * 4 + 1]},${colour[i * 4 + 2]})`;
+        const s = cell * (0.7 - 0.4 * k);
+        ctx.fillRect(px + dx, py + dy, s, s);
+      }
+    }
+  }
+  ctx.restore();
+  dctx.putImageData(keep, 0, 0);
+  gctx.putImageData(glow, 0, 0);
+  f.pctx.save();
+  f.pctx.globalCompositeOperation = 'destination-in';
+  f.pctx.drawImage(dc, 0, 0, W, H);
+  f.pctx.restore();
+  drawPerson(f, 1);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.filter = 'blur(3px)';
+  ctx.globalAlpha = 0.9;
+  ctx.drawImage(gc, 0, 0, W, H);
+  ctx.restore();
+}
+
+/** What stays on screen while you are gone. */
+const HOLD: Partial<Record<FxId, (f: Frame) => void>> = { logswap: logswapHold };
+
+const DRAW: Record<FxId, (f: Frame) => void> = { crows, logswap, teleport, dust, smoke, flash, beam, swirl, ring, glitch, zap, scatter, poof };
 
 // ---------- The picture pipeline ----------
 
@@ -529,6 +737,11 @@ export class Teleporter {
   private box: Box;
   private plateReady = false;
   private phase: Phase = 'idle';
+  private trailOn = false;
+  private ghosts: Array<[HTMLCanvasElement, CanvasRenderingContext2D, number]> = [];
+  private spare: Array<[HTMLCanvasElement, CanvasRenderingContext2D, number]> = [];
+  private lastGhost = 0;
+  private ghostCount = 0;
   private effect: FxId = 'crows';
   private started = 0;
   private seed = 1;
@@ -593,11 +806,27 @@ export class Teleporter {
     return this.phase === 'gone';
   }
 
+  /** Afterimage trail: while on, the picture always goes through here and fast moves leave coloured copies. */
+  get trail(): boolean {
+    return this.trailOn;
+  }
+
+  set trail(on: boolean) {
+    this.trailOn = on;
+    this.spare.push(...this.ghosts);
+    this.ghosts = [];
+  }
+
   get busy(): boolean {
     return this.phase === 'out' || this.phase === 'in';
   }
 
   /** Plays the effect and leaves you gone. Resolves when the animation ends. */
+  /** The effect playing now, or played last. */
+  get playing(): FxId {
+    return this.effect;
+  }
+
   vanish(effect: FxId): Promise<void> {
     if (this.phase !== 'idle') return Promise.resolve();
     this.effect = effect;
@@ -639,7 +868,7 @@ export class Teleporter {
   private readonly tick = (): void => {
     if (this.video.readyState < 2 || this.source.readyState !== 'live') return;
     const now = performance.now();
-    const active = this.phase !== 'idle';
+    const active = this.phase !== 'idle' || this.trailOn;
     if (!active && now - this.lastWarm < WARM_MS) return;
     this.lastWarm = now;
     try {
@@ -651,7 +880,8 @@ export class Teleporter {
       const t1 = performance.now();
       if (fresh) this.updatePlate(active);
       const t2 = performance.now();
-      if (active) this.compose(now);
+      if (active && this.phase === 'idle') this.composeTrail(now, fresh);
+      else if (active) this.compose(now);
       if (active) {
         const t3 = performance.now();
         const m = this.timing;
@@ -793,16 +1023,61 @@ export class Teleporter {
     const ctx = this.out;
     ctx.drawImage(this.video, 0, 0, W, H);
     ctx.drawImage(fillCanvas, 0, 0);
+    const frame = (p: number): Frame => ({ ctx, person: personCanvas, pctx: pc, W, H, box: this.box, p, seed: this.seed, now, pts: this.pts });
+    if (this.phase === 'gone') {
+      const hold = HOLD[this.effect];
+      if (hold) hold(frame(1));
+      return;
+    }
     if (this.phase !== 'out' && this.phase !== 'in') return;
     const t = clamp((now - this.started) / (DURATION[this.effect] ?? ANIM_MS));
     const p = this.phase === 'out' ? t : 1 - t;
     ctx.save();
-    DRAW[this.effect]({ ctx, person: personCanvas, pctx: pc, W, H, box: this.box, p, seed: this.seed, now, pts: this.pts });
+    DRAW[this.effect](frame(p));
     ctx.restore();
     if (t >= 1) {
       this.phase = this.phase === 'out' ? 'gone' : 'idle';
       this.finish();
     }
+  }
+
+  /** You, plus fading coloured copies of where you were a moment ago. */
+  private composeTrail(now: number, fresh: boolean): void {
+    const { W, H } = this;
+    const [personCanvas, pc] = this.person;
+    pc.globalCompositeOperation = 'source-over';
+    pc.clearRect(0, 0, W, H);
+    pc.drawImage(this.video, 0, 0, W, H);
+    pc.globalCompositeOperation = 'destination-in';
+    pc.drawImage(this.mask[0], 0, 0, W, H);
+    pc.globalCompositeOperation = 'source-over';
+    // A new copy every TRAIL_EVERY_MS, taken when the cut-out is fresh so it lines up with the picture.
+    if (fresh && now - this.lastGhost >= TRAIL_EVERY_MS) {
+      this.lastGhost = now;
+      const g = this.spare.pop() ?? [...makeCanvas(Math.round(W / 2), Math.round(H / 2)), 0];
+      const [gc, gx] = g;
+      gx.globalCompositeOperation = 'source-over';
+      gx.clearRect(0, 0, gc.width, gc.height);
+      gx.drawImage(personCanvas, 0, 0, gc.width, gc.height);
+      gx.globalCompositeOperation = 'source-atop';
+      gx.fillStyle = TRAIL_COLOURS[this.ghostCount++ % TRAIL_COLOURS.length];
+      gx.fillRect(0, 0, gc.width, gc.height);
+      g[2] = now;
+      this.ghosts.push(g);
+    }
+    while (this.ghosts.length && (this.ghosts.length > TRAIL_COPIES || now - this.ghosts[0][2] > TRAIL_LIFE_MS)) {
+      this.spare.push(this.ghosts.shift()!);
+    }
+    const ctx = this.out;
+    ctx.drawImage(this.video, 0, 0, W, H);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (const [gc, , at] of this.ghosts) {
+      ctx.globalAlpha = 0.75 * (1 - (now - at) / TRAIL_LIFE_MS);
+      ctx.drawImage(gc, 0, 0, W, H);
+    }
+    ctx.restore();
+    ctx.drawImage(personCanvas, 0, 0);
   }
 
   private samplePoints(): Array<[number, number]> {
@@ -821,8 +1096,15 @@ export class Teleporter {
 
 // ---------- Hand signs: vanish or come back without touching anything ----------
 
-export type HandSign = 'Seal_Tiger' | 'Seal_Cross' | 'Seal_One' | 'Victory' | 'Open_Palm' | 'Thumb_Up';
+export type HandSign = 'Combo' | 'Seal_Tiger' | 'Seal_Cross' | 'Seal_One' | 'Victory' | 'Open_Palm' | 'Thumb_Up';
+/** Signs only read inside Combo. */
+type ComboSign = 'Seal_Palms' | 'Seal_Forehead' | 'Victory';
 export const HAND_SIGNS: ReadonlyArray<{ id: HandSign; name: string; how: string }> = [
+  {
+    id: 'Combo',
+    name: 'Three signs, three effects',
+    how: 'Palms pressed together: Log swap. Two fingers held together at your forehead: Teleport. Peace sign: Dust. Any of them brings you back.',
+  },
   { id: 'Seal_Tiger', name: 'Tiger seal 🐯 (two hands)', how: 'Hands together, index and middle fingers of both pointing straight up, side by side.' },
   { id: 'Seal_Cross', name: 'Cross seal ✚ (two hands)', how: 'Index and middle fingers of both hands out, crossed in a plus: one hand up, one sideways.' },
   { id: 'Seal_One', name: 'One-hand seal ☝️', how: 'One hand, index and middle fingers up and pressed together, the others folded.' },
@@ -830,10 +1112,14 @@ export const HAND_SIGNS: ReadonlyArray<{ id: HandSign; name: string; how: string
   { id: 'Open_Palm', name: 'Open hand 🖐️', how: 'Your open hand, facing the camera.' },
   { id: 'Thumb_Up', name: 'Thumbs up 👍', how: 'A thumbs up.' },
 ];
+export const isHandSign = (v: unknown): v is HandSign => HAND_SIGNS.some((s) => s.id === v);
+/** In Combo, the effect each sign plays (the same gestures as VanishCam). */
+export const COMBO: Readonly<Record<ComboSign, FxId>> = { Seal_Palms: 'logswap', Seal_Forehead: 'teleport', Victory: 'dust' };
 
 type Pt = { x: number; y: number };
 const dist = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
 const lerpPt = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+const mean = (pts: Pt[]): Pt => ({ x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length });
 /** How far a fingertip reaches from the wrist, against its knuckle: about 2 straight out, about 1 folded. */
 const reach = (h: Pt[], knuckle: number, tip: number): number => dist(h[0], h[tip]) / Math.max(1e-6, dist(h[0], h[knuckle]));
 /** Index and middle fingers out, ring and little fingers folded. */
@@ -847,27 +1133,98 @@ function pointing(h: Pt[]): Pt {
   const len = dist(base, tip) || 1;
   return { x: (tip.x - base.x) / len, y: (tip.y - base.y) / len };
 }
+const palmCentre = (h: Pt[]): Pt => mean([h[0], h[5], h[9], h[13], h[17]]);
+const palmSize = (h: Pt[]): number => Math.max(dist(h[5], h[17]), dist(h[0], h[9]));
+/** Wrist to middle knuckle, as a unit vector: up is negative y. */
+function palmUp(h: Pt[]): Pt {
+  const len = dist(h[0], h[9]) || 1;
+  return { x: (h[9].x - h[0].x) / len, y: (h[9].y - h[0].y) / len };
+}
+
+/** Two palms pressed together (VanishCam's joined_hands_from_landmarks). */
+function palmsJoined(a: Pt[], b: Pt[]): boolean {
+  const sa = palmSize(a);
+  const sb = palmSize(b);
+  if (Math.max(sa, sb) > Math.min(sa, sb) * 3) return false;
+  const size = (sa + sb) / 2;
+  const ua = palmUp(a);
+  const ub = palmUp(b);
+  const alignment = ua.x * ub.x + ua.y * ub.y;
+  const tips = (h: Pt[]): Pt => mean([h[8], h[12], h[16], h[20]]);
+  return alignment > 0.35 && dist(palmCentre(a), palmCentre(b)) < size * 1.15 && dist(tips(a), tips(b)) < size * 1.25;
+}
 
 /**
- * Reads the ninja hand seals from the 21 points the model finds on each hand (wrist 0, then four points per
- * finger from the thumb). `aspect` is the picture's width over its height, so distances are true.
+ * Reads the hand seals from the 21 points the model finds on each hand (wrist 0, then four points per finger
+ * from the thumb), with x and y from 0 to 1 across the picture. `aspect` is its width over its height, so
+ * distances are true. Every seal that fits is returned.
  */
-export function readSeal(hands: ReadonlyArray<ReadonlyArray<Pt>>, aspect: number): HandSign | null {
-  const hs = hands.filter((h) => h.length >= 21).map((h) => h.map((p) => ({ x: p.x * aspect, y: p.y })));
+export function readSeal(hands: ReadonlyArray<ReadonlyArray<Pt>>, aspect: number): string[] {
+  const raw = hands.filter((h) => h.length >= 21);
+  const hs = raw.map((h) => h.map((p) => ({ x: p.x * aspect, y: p.y })));
+  const found: string[] = [];
   const two = hs.filter(twoFingers);
   if (two.length >= 2) {
     const [a, b] = two;
     const s = (handSize(a) + handSize(b)) / 2;
     const da = pointing(a);
     const db = pointing(b);
-    if (da.y < -0.6 && db.y < -0.6 && dist(a[8], b[8]) < 0.7 * s && dist(a[12], b[12]) < 0.8 * s) return 'Seal_Tiger';
+    if (da.y < -0.6 && db.y < -0.6 && dist(a[8], b[8]) < 0.7 * s && dist(a[12], b[12]) < 0.8 * s) found.push('Seal_Tiger');
     const across = Math.abs(da.x * db.x + da.y * db.y) < 0.45;
-    if (across && dist(lerpPt(a[5], a[8], 0.6), lerpPt(b[5], b[8], 0.6)) < 0.8 * s) return 'Seal_Cross';
+    if (across && dist(lerpPt(a[5], a[8], 0.6), lerpPt(b[5], b[8], 0.6)) < 0.8 * s) found.push('Seal_Cross');
   }
-  for (const h of two) if (pointing(h).y < -0.7 && dist(h[8], h[12]) < 0.35 * handSize(h)) return 'Seal_One';
-  return null;
+  if (hs.length >= 2 && !found.length && palmsJoined(hs[0], hs[1])) found.push('Seal_Palms');
+  // A two-hand seal is made of two one-hand shapes: report only the two-hand seal then.
+  if (found.length) return found;
+  hs.forEach((h, i) => {
+    if (!twoFingers(h) || dist(h[8], h[12]) >= 0.35 * handSize(h)) return;
+    // Two fingers held together high in the picture: at the forehead (VanishCam's fallback with no face found).
+    const tipY = (raw[i][8].y + raw[i][12].y) / 2;
+    if (tipY < 0.4 && pointing(h).y < 0.3) found.push('Seal_Forehead');
+    else if (pointing(h).y < -0.7) found.push('Seal_One');
+  });
+  return found;
 }
-export const isHandSign = (v: unknown): v is HandSign => HAND_SIGNS.some((s) => s.id === v);
+
+/**
+ * Palms pressed hard together often read as one hand. Like VanishCam's JoinTracker: remember two upright hands
+ * coming close, then accept the one hand left between them.
+ */
+class JoinTracker {
+  private pair: { at: number; middle: Pt; size: number } | null = null;
+  private mergedSince = 0;
+
+  update(hands: Pt[][], now: number): boolean {
+    const measured = hands.map((h) => ({ centre: palmCentre(h), size: palmSize(h), up: palmUp(h) })).filter((m) => m.size > 0.01);
+    if (measured.length >= 2) {
+      const [a, b] = measured;
+      const size = (a.size + b.size) / 2;
+      const close = dist(a.centre, b.centre) < size * 2.4;
+      const similar = Math.max(a.size, b.size) < Math.min(a.size, b.size) * 2;
+      const upright = a.up.y < -0.35 && b.up.y < -0.35;
+      this.pair = close && similar && upright ? { at: now, middle: lerpPt(a.centre, b.centre, 0.5), size } : null;
+      this.mergedSince = 0;
+      return false;
+    }
+    if (!this.pair || now - this.pair.at > 700 || measured.length !== 1) {
+      if (!this.pair || now - this.pair.at > 700) this.pair = null;
+      this.mergedSince = 0;
+      return false;
+    }
+    const one = measured[0];
+    if (dist(one.centre, this.pair.middle) > this.pair.size * 0.75 || one.up.y > -0.35) {
+      this.mergedSince = 0;
+      return false;
+    }
+    if (!this.mergedSince) this.mergedSince = now;
+    if (now - this.mergedSince >= 120) {
+      this.pair = null;
+      this.mergedSince = 0;
+      return true;
+    }
+    return false;
+  }
+}
 
 const GESTURE_URL =
   'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
@@ -908,10 +1265,12 @@ function gestureModel(): Promise<GestureModel> {
   return gestureLoad;
 }
 
-/** Watches the camera for one hand sign held for half a second, on this device only. */
+/** Watches the camera for hand signs held for half a second, on this device only. */
 export class HandWatch {
+  private holding = '';
   private since = 0;
   private quietUntil = 0;
+  private readonly join = new JoinTracker();
   private readonly timer: number;
 
   private constructor(
@@ -919,13 +1278,13 @@ export class HandWatch {
     private readonly video: HTMLVideoElement,
     private readonly model: GestureModel | null,
     public sign: HandSign,
-    private readonly onSign: () => void,
+    private readonly onSign: (seen: string) => void,
   ) {
     this.timer = window.setInterval(this.look, LOOK_MS);
   }
 
   /** `fake` skips the model, for tests: they hand in what the camera "sees" with feed(). */
-  static async create(source: MediaStreamTrack, sign: HandSign, onSign: () => void, fake = false): Promise<HandWatch> {
+  static async create(source: MediaStreamTrack, sign: HandSign, onSign: (seen: string) => void, fake = false): Promise<HandWatch> {
     const model = fake ? null : await gestureModel();
     const video = document.createElement('video');
     video.muted = true;
@@ -935,18 +1294,33 @@ export class HandWatch {
     return new HandWatch(source, video, model, sign, onSign);
   }
 
-  /** One look at the camera: the sign seen now, or '' for none. */
-  feed(seen: string, now = performance.now()): void {
-    if (seen !== this.sign) {
+  /** One look at the camera: every sign seen now (none is an empty list). */
+  feed(seen: string | readonly string[], now = performance.now()): void {
+    const list = typeof seen === 'string' ? (seen ? [seen] : []) : seen;
+    const wanted = this.sign === 'Combo' ? list.find((s) => s in COMBO) : list.find((s) => s === this.sign);
+    if (!wanted) {
+      this.holding = '';
       this.since = 0;
       return;
     }
-    if (!this.since) this.since = now;
+    if (wanted !== this.holding) {
+      this.holding = wanted;
+      this.since = now;
+    }
     if (now - this.since >= HOLD_MS && now >= this.quietUntil) {
+      this.holding = '';
       this.since = 0;
       this.quietUntil = now + COOLDOWN_MS;
-      this.onSign();
+      this.onSign(wanted);
     }
+  }
+
+  /** For tests: what a set of hands reads as, run through the same steps as the camera. */
+  feedHands(hands: Pt[][], now = performance.now()): string[] {
+    const seen = readSeal(hands, 16 / 9);
+    if (this.join.update(hands.map((h) => h.map((p) => ({ x: p.x * (16 / 9), y: p.y }))), now) && !seen.length) seen.push('Seal_Palms');
+    this.feed(seen, now);
+    return seen;
   }
 
   stop(): void {
@@ -959,12 +1333,12 @@ export class HandWatch {
     try {
       const now = performance.now();
       const res = this.model.recognizeForVideo(this.video, now);
-      const best = res.gestures
-        .map((g) => g[0])
-        .filter((g) => g && g.score >= MIN_SCORE)
-        .sort((a, b) => b.score - a.score)[0];
       const aspect = (this.video.videoWidth || 16) / (this.video.videoHeight || 9);
-      this.feed(readSeal(res.landmarks, aspect) ?? best?.categoryName ?? '', now);
+      const seen = readSeal(res.landmarks, aspect);
+      const scaled = res.landmarks.filter((h) => h.length >= 21).map((h) => h.map((p) => ({ x: p.x * aspect, y: p.y })));
+      if (this.join.update(scaled, now) && !seen.length) seen.push('Seal_Palms');
+      for (const g of res.gestures) if (g[0] && g[0].score >= MIN_SCORE) seen.push(g[0].categoryName);
+      this.feed(seen, now);
     } catch (err) {
       console.warn('Hand sign look failed:', err);
     }

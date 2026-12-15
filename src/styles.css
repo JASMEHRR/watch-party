@@ -6161,6 +6161,10 @@ body.calm .knock-card {
   width: 300px;
   margin-left: -150px;
   padding: 14px;
+  max-height: calc(100vh - 130px);
+  max-height: calc(100dvh - 130px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 24px;
   background: linear-gradient(180deg, #11141c, #0b0d13);
@@ -6255,4 +6259,15 @@ body.calm .fx-pop {
 }
 .fx-hand .select:disabled {
   opacity: 0.5;
+}
+
+.fx-pro-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: rgba(255, 200, 80, 0.16);
+  color: #ffd27a;
 }

@@ -9,6 +9,13 @@ const browser = await launch();
 const shots = 'E:/imp/scratch/watch-party';
 const fxInit = () => localStorage.setItem('opi-test', 'fx');
 const fxState = (p) => p.evaluate(() => window.opiFx());
+let host;
+const pickSign = (v) =>
+  host.evaluate((x) => {
+    const s = document.getElementById('fx-hand-sign');
+    s.value = x;
+    s.dispatchEvent(new Event('change'));
+  }, v);
 const status = (p) => p.$eval('#status', (e) => e.textContent).catch(() => '');
 // Average brightness of the picture someone receives on a tile, to tell the effect from the plain camera.
 const tilePixels = (p, who) =>
@@ -28,7 +35,7 @@ const tilePixels = (p, who) =>
   }, who);
 
 try {
-  const host = await person(browser, 'host', { init: fxInit });
+  host = await person(browser, "host", { init: fxInit });
   await host.goto(siteUrl);
   await host.fill('#name-input', 'Host');
   await host.click('#lobby-btn');
@@ -44,7 +51,8 @@ try {
   check('the effects panel opens from the call bar', await host.$eval('#fx-pop', (e) => e.getBoundingClientRect().height > 100));
   const names = await host.$$eval('.fx-btn', (els) => els.map((e) => e.textContent));
   check('Crows is the first effect', names[0] === 'Crows', names.join(', '));
-  check('there are 10 effects', names.length === 10);
+  check('there are 13 effects', names.length === 13, names.join(', '));
+  check('Log swap, Teleport and Dust come right after Crows', names.slice(1, 4).join() === 'Log swap,Teleport,Dust', names.join(', '));
   check('Crows is picked by default', await host.$eval('.fx-btn.on', (e) => e.textContent) === 'Crows');
   await waitFor(() => fxState(host).then((s) => s.ready), 20000);
   await sleep(800);
@@ -66,12 +74,12 @@ try {
   const back = await waitFor(() => fxState(host).then((s) => !s.gone && !s.busy && s.sending === 'camera'), 6000);
   check('pressing G again brings the host back to the plain camera', !!back, JSON.stringify(await fxState(host)));
 
-  // Hand signs: switch them on; the ninja Tiger seal is the default.
+  // Hand signs: switch them on; three signs, three effects, is the default.
   await host.evaluate(() => (document.getElementById('fx-menu').open = true));
   await host.click('#fx-hand-check');
   check('the hand sign switch turns on', await host.$eval('#fx-hand-check', (e) => e.checked));
-  check('the Tiger seal is the default sign', (await host.$eval('#fx-hand-sign', (e) => e.value)) === 'Seal_Tiger');
-  check('it says how to make the seal', (await host.$eval('#fx-hand-how', (e) => e.textContent)).includes('both pointing straight up'));
+  check('three signs, three effects, is the default', (await host.$eval('#fx-hand-sign', (e) => e.value)) === 'Combo');
+  check('it says which sign plays which effect', (await host.$eval('#fx-hand-how', (e) => e.textContent)).includes('Palms pressed together: Log swap'));
   check('the reader starts', !!(await waitFor(() => fxState(host).then((s) => s.hand), 8000)));
   await host.screenshot({ path: `${shots}/fx-hand-panel.png` });
   await host.evaluate(() => (document.getElementById('fx-menu').open = false));
@@ -97,12 +105,29 @@ try {
   const one = [makeHand({ wx: 0.89, wy: 0.75, ...up })];
   const peace = [makeHand({ wx: 0.89, wy: 0.75, ...up, tips: [-0.6, 0.25, 0.1, 0.27] })];
   const palm = [makeHand({ wx: 0.89, wy: 0.75, ...up, fingers: [1, 1, 1, 1] })];
-  const read = (h) => host.evaluate((x) => window.opiFxHands(x), h);
+  const palms = [makeHand({ wx: 0.86, wy: 0.75, ...up, fingers: [1, 1, 1, 1] }), makeHand({ wx: 0.92, wy: 0.75, ...up, side: -1, fingers: [1, 1, 1, 1] })];
+  const merged = [makeHand({ wx: 0.89, wy: 0.75, ...up, fingers: [1, 1, 1, 1] })];
+  const forehead = [makeHand({ wx: 0.89, wy: 0.45, ...up })];
+  const read = async (h) => (await host.evaluate((x) => window.opiFxHands(x), h)).join();
   check('two hands, two fingers up together, read as the Tiger seal', (await read(tiger)) === 'Seal_Tiger', await read(tiger));
   check('fingers crossed in a plus read as the Cross seal', (await read(cross)) === 'Seal_Cross', await read(cross));
   check('one hand, two fingers together, reads as the one-hand seal', (await read(one)) === 'Seal_One', await read(one));
   check('a peace sign V is not a seal', (await read(peace)) === '', await read(peace));
   check('an open hand is not a seal', (await read(palm)) === '', await read(palm));
+  check('two open hands pressed together read as palms together', (await read(palms)) === 'Seal_Palms', await read(palms));
+  check('two fingers together high up read as fingers at the forehead', (await read(forehead)) === 'Seal_Forehead', await read(forehead));
+  await read([]);
+  await sleep(800);
+  await read(palms);
+  await sleep(50);
+  await read(merged);
+  await sleep(160);
+  check('pressed palms that merge into one hand still read as palms together', (await read(merged)).includes('Seal_Palms'), await read(merged));
+  await read([]);
+  await sleep(2700);
+
+  // The single seals, one at a time.
+  await pickSign('Seal_Tiger');
 
   const hold = async (hands, ms) => {
     const end = Date.now() + ms;
@@ -124,6 +149,51 @@ try {
   await sleep(2600);
   await hold(tiger, 750);
   check('holding it again brings you back', !!(await waitFor(() => fxState(host).then((s) => !s.gone && !s.busy && s.sending === 'camera'), 6000)));
+
+  // Three signs, three effects.
+  await pickSign('Combo');
+  await sleep(2700);
+  const sign = async (fn, ms = 750) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      await fn();
+      await sleep(100);
+    }
+    await read([]);
+  };
+  const plays = async (fn, effect, label) => {
+    await sign(fn);
+    const s = await waitFor(() => fxState(host).then((x) => (x.gone ? x : null)), 5000);
+    check(label, s?.effect === effect, JSON.stringify(s));
+    await sleep(2600);
+    await sign(() => host.evaluate(() => window.opiFxSign('Victory')));
+    check('and any sign brings you back', !!(await waitFor(() => fxState(host).then((x) => !x.gone && !x.busy && x.sending === 'camera'), 6000)));
+    await sleep(2600);
+  };
+  await plays(() => read(palms), 'logswap', 'palms together plays Log swap');
+  await plays(() => read(forehead), 'teleport', 'two fingers at the forehead plays Teleport');
+  await plays(() => host.evaluate(() => window.opiFxSign('Victory')), 'dust', 'a peace sign plays Dust');
+
+  // Afterimage trail: switched on, the call gets the effect picture until it is switched off.
+  await host.evaluate(() => (document.getElementById('fx-menu').open = true));
+  await host.click('#fx-trail-check');
+  const trail = await waitFor(() => fxState(host).then((s) => (s.trail && s.sending === 'effect' ? s : null)), 8000);
+  check('the afterimage trail switches on and is sent to the call', !!trail, JSON.stringify(await fxState(host)));
+  await host.evaluate(() => {
+    document.getElementById('fx-menu').open = false;
+    document.activeElement?.blur();
+  });
+  await host.keyboard.press('g');
+  await waitFor(() => fxState(host).then((s) => s.gone && !s.busy), 6000);
+  await sleep(300);
+  await host.keyboard.press('g');
+  const kept = await waitFor(() => fxState(host).then((s) => (!s.gone && !s.busy ? s : null)), 6000);
+  check('coming back with the trail on keeps the trail', kept?.trail && kept.sending === 'effect', JSON.stringify(kept));
+  await host.evaluate(() => (document.getElementById('fx-menu').open = true));
+  await host.click('#fx-trail-check');
+  const plain = await waitFor(() => fxState(host).then((s) => (!s.trail && s.sending === 'camera' ? s : null)), 6000);
+  check('switching the trail off goes back to the plain camera', !!plain, JSON.stringify(await fxState(host)));
+  await host.evaluate(() => (document.getElementById('fx-menu').open = false));
 
   // Turning the camera off while gone drops the effect cleanly.
   await host.keyboard.press('g');
