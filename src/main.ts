@@ -4818,7 +4818,7 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- Theme: Grand voyage, Treasure map or Night at sea ----------
 const themeSelect = $<HTMLSelectElement>('theme-select');
-const THEMES = ['voyage', 'map', 'night'];
+const THEMES = ['voyage', 'map', 'night', 'straw'];
 const themePicks = document.querySelectorAll<HTMLButtonElement>('[data-theme-pick]');
 function applyTheme(): void {
   const saved = localStorage.getItem('opi-theme') ?? (localStorage.getItem('opi-backdrop') === 'night' ? 'night' : '');

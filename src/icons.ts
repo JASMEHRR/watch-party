@@ -2,6 +2,7 @@
 import {
   Bookmark,
   Compass,
+  ShipWheel,
   Sun,
   Camera,
   Captions,
@@ -102,6 +103,7 @@ export const ICONS = {
   screen: n(MonitorUp),
   moon: n(Moon),
   sun: n(Sun),
+  shipWheel: n(ShipWheel),
   compass: n(Compass),
   palette: n(Palette),
   leave: n(PhoneOff),

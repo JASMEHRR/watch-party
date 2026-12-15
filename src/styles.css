@@ -4194,3 +4194,131 @@ body:has(#app[data-layout='meet']:not([hidden]) #host-banner:not([hidden])) .toa
   height: 16px;
   flex: none;
 }
+
+/* --- Straw hat: an anime-bright day, cartoon clouds, and a straw hat riding the waves (original art) --- */
+body[data-theme='straw'] .atmos {
+  --wave-1: #22a6e8;
+  --wave-2: #1284d0;
+  --wave-3: #0a5fa6;
+  background: linear-gradient(180deg, #0f7fe0 0%, #3fb0f5 38%, #a9e3fb 62.5%, #2aa2e6 63%, #0f72c4 82%, #084a88 100%);
+}
+body[data-theme='straw'] .waves,
+body[data-theme='straw'] .clouds,
+body[data-theme='straw'] .straw-hat,
+body[data-theme='straw'] .sky-light {
+  display: block;
+}
+body[data-theme='straw'] .waves {
+  height: 37%;
+}
+body[data-theme='straw'] .sky-light {
+  top: 4%;
+  right: 8%;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffef2 0 20%, rgba(255, 248, 205, 0.65) 32%, rgba(255, 240, 190, 0) 68%);
+  animation: light-breathe 9s ease-in-out infinite;
+}
+/* Puffy cartoon clouds drifting across */
+.clouds {
+  inset: 0 0 70% 0;
+  opacity: 0.75;
+}
+.clouds i {
+  position: absolute;
+  width: 260px;
+  height: 80px;
+  border-radius: 80px;
+  background: #fff;
+  box-shadow:
+    50px -34px 0 10px #fff,
+    120px -22px 0 18px #fff,
+    inset 0 -14px 0 rgba(160, 205, 240, 0.55);
+  filter: drop-shadow(0 10px 18px rgba(10, 80, 150, 0.18));
+  animation: cloud-drift 90s linear infinite;
+}
+.clouds i:nth-child(1) {
+  top: 22%;
+  transform: scale(0.6);
+  left: -20%;
+}
+.clouds i:nth-child(2) {
+  top: 8%;
+  left: 30%;
+  transform: scale(0.45);
+  animation-duration: 120s;
+  animation-delay: -40s;
+  opacity: 0.9;
+}
+.clouds i:nth-child(3) {
+  top: 44%;
+  left: 62%;
+  transform: scale(0.35);
+  animation-duration: 150s;
+  animation-delay: -90s;
+  opacity: 0.85;
+}
+@keyframes cloud-drift {
+  from {
+    translate: -30vw 0;
+  }
+  to {
+    translate: 130vw 0;
+  }
+}
+.straw-hat {
+  left: 8%;
+  bottom: 21%;
+  width: clamp(120px, 14vw, 220px);
+  height: auto;
+  filter: drop-shadow(0 12px 14px rgba(0, 40, 90, 0.35));
+  animation: hat-bob 6s ease-in-out infinite;
+}
+@keyframes hat-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-6deg);
+  }
+  50% {
+    transform: translateY(-12px) rotate(4deg);
+  }
+}
+body[data-theme='straw'] .btn.primary {
+  background: linear-gradient(180deg, #ff5a4e, #d62828);
+  border-color: rgba(255, 220, 210, 0.6);
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(90, 0, 0, 0.35);
+}
+body[data-theme='straw'] .hero :is(p, li) {
+  text-shadow: 0 1px 10px rgba(0, 50, 110, 0.5);
+}
+body[data-theme='straw'] .hero h1 {
+  text-shadow:
+    0 3px 0 #d62828,
+    0 8px 24px rgba(0, 40, 100, 0.35);
+}
+body[data-theme='straw'] .dock .btn.icon.on {
+  background: #f6cf5a;
+  border-color: #fff3c4;
+  color: #3b2300;
+}
+body[data-theme='straw'] .chat-fab.open {
+  background: linear-gradient(180deg, #ff5a4e, #d62828);
+}
+@media (max-width: 760px) {
+  /* The phone hero sits at the top, so white clouds would sit behind white text */
+  body[data-theme='straw'] .clouds {
+    display: none;
+  }
+  .straw-hat {
+    left: auto;
+    right: 4%;
+    bottom: 2%;
+    width: 96px;
+  }
+}
+/* Inside a room the clouds would drift behind the top bar */
+body:has(#app:not([hidden])) .clouds {
+  display: none !important;
+}
