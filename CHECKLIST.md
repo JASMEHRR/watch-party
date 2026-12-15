@@ -40,8 +40,8 @@ when it is live and checked on onepieceit.vercel.app (commit id next to it).
 - [x] **Choose a folder** where movies are saved (File System Access, Chrome and Edge desktop). Show what is in it, and allow bulk removal from it. On other browsers, fall back to the built-in storage and say so. (f26717f)
 
 ## 6. Rooms and recording
-- [ ] **Custom room names**: an optional name on the lobby card; links look like `#room=movie-night-k4x` (3 random characters keep strangers out). Old links keep working.
-- [ ] **Record button**: records the room to a file on this device. Everyone sees a "Recording" badge and gets a notice when it starts and stops.
+- [x] **Custom room names**: an optional name on the lobby card; links look like `#room=movie-night-k4x` (3 random characters keep strangers out). Old links keep working. (cc9a1b6)
+- [x] **Record button**: records the room to a file on this device. Everyone sees a "Recording" badge and gets a notice when it starts and stops. (cc9a1b6)
 
 ## 7. Phone
 - [ ] **Phone pass**: every screen above works on a phone (390 px wide): lobby, room, chat, People, Find a movie, Pro sheet, Downloads. Fix anything cramped, hidden or unclickable.
