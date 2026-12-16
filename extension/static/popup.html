@@ -27,8 +27,12 @@
     <select id="hand"></select>
     <p class="hint" id="hand-how"></p>
 
-    <label class="row switch-line"><span>Afterimage <b class="tag">Pro</b></span><input type="checkbox" role="switch" id="trail" /></label>
-    <p class="hint">Neon outlines of you trail behind as you move, over a room drawn in green lines. <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>2</kbd> switches it in the call.</p>
+    <label class="row switch-line"><span>Trail <b class="tag">Pro</b></span><input type="checkbox" role="switch" id="trail" /></label>
+    <select id="trail-style" aria-label="Trail look">
+      <option value="ghost">Afterimage: coloured copies of you</option>
+      <option value="neon">Neon echo: glowing outlines, green room</option>
+    </select>
+    <p class="hint">Move and copies of you trail behind. <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>2</kbd> switches it in the call.</p>
     <label class="row switch-line"><span>Hand figure <b class="tag">Pro</b></span><input type="checkbox" role="switch" id="figure" /></label>
     <p class="hint">A glowing wire shape over your hand. Fingers up pick the shape; your other hand grows, shrinks, spins and tilts it. <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>3</kbd> in the call.</p>
 

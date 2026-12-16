@@ -386,8 +386,12 @@
               <div class="fx-grid" id="fx-grid"></div>
               <button class="btn primary fx-go" id="fx-go" type="button">Vanish</button>
               <div class="fx-hand">
-                <label class="switch-line"><span>Afterimage <b class="fx-pro-tag">Pro</b></span><input type="checkbox" role="switch" id="fx-trail-check" /></label>
-                <p class="fx-hint">Neon outlines of you trail behind as you move, changing colour, over a room drawn in green lines. Press 2 to switch it on or off.</p>
+                <label class="switch-line"><span>Trail <b class="fx-pro-tag">Pro</b></span><input type="checkbox" role="switch" id="fx-trail-check" /></label>
+                <select class="btn select" id="fx-trail-style" aria-label="Trail look">
+                  <option value="ghost">Afterimage: coloured copies of you</option>
+                  <option value="neon">Neon echo: glowing outlines, green room</option>
+                </select>
+                <p class="fx-hint">Move and copies of you trail behind. Press 2 to switch it on or off.</p>
               </div>
               <div class="fx-hand">
                 <label class="switch-line"><span>Hand figure <b class="fx-pro-tag">Pro</b></span><input type="checkbox" role="switch" id="fx-figure-check" /></label>

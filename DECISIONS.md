@@ -233,3 +233,8 @@
 - Now both models (cut-out and hands) run in their own thread (src/visionworker.ts); the page sends a frame when the thread is free and uses the newest answer. Result: 0.3 ms per frame on the page, page at full speed, worst stall 16 ms, effect steady at 30 frames a second.
 - The extension keeps the old path (call sites' rules block page threads): extension/src/novisionthread.ts stands in for src/visionthread.ts in its build. Any browser that cannot start the thread falls back the same way.
 - Undo: revert this commit.
+
+## Two trail looks (2026-12-17)
+- JasMehr asked for the old Afterimage back and the new look kept as an option. The Trail switch (key 2, Alt+Shift+2) now has a style list: Afterimage (coloured copies, exactly as before 06dbb2c) and Neon echo (the tutorial look). Default: Afterimage. Remembered per device (wp-fx-trail-style; extension setting trailStyle).
+- Neon echo improved: each stamp now fills your shape faintly in its colour as well as drawing the outline, so it reads as coloured copies of you; the room's green lines need a stronger edge, so a busy room stays calm.
+- Extension 1.2.0 with the style list.

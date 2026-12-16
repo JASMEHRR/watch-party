@@ -1,5 +1,5 @@
 // Settings shared by the popup and the effect runner, kept in chrome.storage.local.
-import { FREE_FX, isFxId, isFxQuality, isHandSign, type FxId, type FxQuality, type HandSign } from '../../src/fx';
+import { FREE_FX, isFxId, isFxQuality, isHandSign, type FxId, type FxQuality, type HandSign, isTrailStyle, type TrailStyle } from '../../src/fx';
 
 export interface ExtSettings {
   /** Effects on for new camera starts. */
@@ -8,6 +8,8 @@ export interface ExtSettings {
   /** The hand sign that vanishes you, or null for none. */
   hand: HandSign | null;
   trail: boolean;
+  /** Which trail look: coloured copies or neon outlines. */
+  trailStyle: TrailStyle;
   /** The wire shape over your hand (Pro). */
   figure: boolean;
   quality: FxQuality;
@@ -15,7 +17,7 @@ export interface ExtSettings {
   pro: { code: string; until: number | null } | null;
 }
 
-export const DEFAULTS: ExtSettings = { on: true, effect: 'crows', hand: 'Combo', trail: false, figure: false, quality: 'auto', pro: null };
+export const DEFAULTS: ExtSettings = { on: true, effect: 'crows', hand: 'Combo', trail: false, trailStyle: 'ghost', figure: false, quality: 'auto', pro: null };
 const KEY = 'opiFx';
 
 export function clean(raw: unknown): ExtSettings {
@@ -26,6 +28,7 @@ export function clean(raw: unknown): ExtSettings {
     effect: isFxId(r.effect) ? r.effect : DEFAULTS.effect,
     hand: r.hand === null ? null : isHandSign(r.hand) ? r.hand : DEFAULTS.hand,
     trail: r.trail === true,
+    trailStyle: isTrailStyle(r.trailStyle) ? r.trailStyle : 'ghost',
     figure: r.figure === true,
     quality: isFxQuality(r.quality) ? r.quality : DEFAULTS.quality,
     pro:

@@ -45,6 +45,10 @@ function apply(s: ExtSettings): void {
   const trail = s.trail && proOn(s);
   const figure = s.figure && proOn(s);
   for (const x of sessions.values()) {
+    if (x.fx.trailStyle !== s.trailStyle) {
+      x.fx.trailStyle = s.trailStyle;
+      x.fx.resetTrail();
+    }
     x.fx.trail = trail;
     if (figure && !x.fx.figure) x.fx.figure = new HandFigure();
     if (!figure) x.fx.figure = null;
@@ -123,6 +127,7 @@ document.addEventListener('opi-fx-camera', (e) => {
     try {
       const fx = await Teleporter.create(cam);
       fx.passthrough = true;
+      fx.trailStyle = settings.trailStyle;
       fx.trail = settings.trail && proOn(settings);
       if (settings.figure && proOn(settings)) fx.figure = new HandFigure();
       const out = document.createElement('video');

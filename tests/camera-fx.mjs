@@ -199,6 +199,10 @@ try {
   await host.keyboard.press('2');
   check('key 2 switches Afterimage on', !!(await waitFor(() => fxState(host).then((s) => s.trail && s.sending === 'effect'), 8000)));
   await host.keyboard.press('2');
+  check('the trail starts as Afterimage', (await fxState(host)).trailStyle === 'ghost');
+  await host.evaluate(() => { const s = document.getElementById('fx-trail-style'); s.value = 'neon'; s.dispatchEvent(new Event('change')); });
+  check('the style list switches it to Neon echo', (await fxState(host)).trailStyle === 'neon');
+  await host.evaluate(() => { const s = document.getElementById('fx-trail-style'); s.value = 'ghost'; s.dispatchEvent(new Event('change')); document.activeElement?.blur(); });
   check('and key 2 again switches it off', !!(await waitFor(() => fxState(host).then((s) => !s.trail && s.sending === 'camera'), 8000)));
   check('switching the trail off goes back to the plain camera', !!plain, JSON.stringify(await fxState(host)));
   await host.evaluate(() => (document.getElementById('fx-menu').open = false));

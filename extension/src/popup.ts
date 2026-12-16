@@ -1,6 +1,6 @@
 // OnePieceIt Camera FX: the toolbar popup. Settings save as they change; the Vanish button and Alt+Shift+V tell
 // the call tab to vanish or come back.
-import { EFFECTS, FREE_FX, HAND_SIGNS, isFxQuality, isHandSign } from '../../src/fx';
+import { EFFECTS, FREE_FX, HAND_SIGNS, isFxQuality, isHandSign, isTrailStyle } from '../../src/fx';
 import { hashCode, normalizeCode } from '../../src/procode';
 import { load, proOn, save, type ExtSettings } from './settings';
 
@@ -52,6 +52,7 @@ function render(): void {
   $('hand-how').textContent = HAND_SIGNS.find((h) => h.id === s.hand)?.how ?? 'Off. Use the button or the shortcut.';
   $<HTMLInputElement>('trail').checked = s.trail && pro;
   $<HTMLInputElement>('figure').checked = s.figure && pro;
+  $<HTMLSelectElement>('trail-style').value = s.trailStyle;
   $<HTMLSelectElement>('quality').value = s.quality;
   if (pro && s.pro) {
     const when = s.pro.until === null ? 'for good' : `until ${new Date(s.pro.until).toLocaleDateString()}`;
@@ -119,6 +120,8 @@ async function main(): Promise<void> {
     }
     void change({ trail: on });
   });
+  const trailStyle = $<HTMLSelectElement>('trail-style');
+  trailStyle.addEventListener('change', () => void change({ trailStyle: isTrailStyle(trailStyle.value) ? trailStyle.value : 'ghost' }));
   $<HTMLInputElement>('figure').addEventListener('change', (e) => {
     const on = (e.target as HTMLInputElement).checked;
     if (on && !proOn(s)) {

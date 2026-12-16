@@ -93,11 +93,30 @@ function stepDown(): boolean {
 
 // ---------- Afterimage: edge stamps in a feedback loop ----------
 /** A copy is stamped every 6 frames and the hue turns 10 degrees each time; the copies fade a little each frame. */
+/** Afterimage: a copy every 70 ms, kept for 560 ms, in a run of neon colours. */
+const TRAIL_EVERY_MS = 70;
+const TRAIL_LIFE_MS = 560;
+const TRAIL_COPIES = 8;
+const TRAIL_COLOURS = ['rgba(0,255,200,0.75)', 'rgba(0,170,255,0.75)', 'rgba(130,90,255,0.75)', 'rgba(255,60,240,0.75)', 'rgba(255,80,80,0.75)', 'rgba(255,210,60,0.75)', 'rgba(150,255,60,0.75)'];
+
+/** The two trail looks: coloured copies of you, or neon outlines in a feedback loop. */
+export type TrailStyle = 'ghost' | 'neon';
+export const TRAIL_STYLES: ReadonlyArray<{ id: TrailStyle; name: string }> = [
+  { id: 'ghost', name: 'Afterimage' },
+  { id: 'neon', name: 'Neon echo' },
+];
+export const isTrailStyle = (v: unknown): v is TrailStyle => v === 'ghost' || v === 'neon';
+
+// Neon echo
 const TRAIL_EVERY = 6;
 const TRAIL_HUE_STEP = 10;
 const TRAIL_FADE = 0.05;
 /** How strong an edge has to be before it shows (the Threshold step), on a 0 to 255 scale. */
 const EDGE_MIN = 28;
+/** The room's lines need a stronger edge, so a busy room does not fill with green noise. */
+const ROOM_EDGE_MIN = 44;
+/** How strongly each stamp fills your shape with its colour (the outline is drawn brighter on top). */
+const NEON_FILL = 0.1;
 
 interface Edges {
   w: number;
@@ -174,8 +193,10 @@ function stampEdges(e: Edges, video: HTMLVideoElement, mask: HTMLCanvasElement, 
     }
     sobel(lum, mag, w, h);
     for (let i = 0; i < w * h; i++) {
-      const v = Math.min(1, Math.max(0, (mag[i] / 4 - EDGE_MIN) / 100));
-      const [r, g, b] = inside ? ramp(hue, v) : [0, 255 * v * 0.8, 70 * v * 0.8];
+      const edge = Math.min(1, Math.max(0, (mag[i] / 4 - (inside ? EDGE_MIN : ROOM_EDGE_MIN)) / 100));
+      // Your whole shape in the stamp's colour, with the outline and features brighter: coloured copies of you.
+      const v = inside ? Math.max(edge, (al[i * 4 + 3] / 255) * NEON_FILL) : edge * 0.7;
+      const [r, g, b] = inside ? ramp(hue, v) : [0, 255 * v, 70 * v];
       d[i * 4] = r;
       d[i * 4 + 1] = g;
       d[i * 4 + 2] = b;
@@ -1095,6 +1116,12 @@ export class Teleporter {
   private phase: Phase = 'idle';
   private trailOn = false;
   private edges: Edges | null = null;
+  /** Which trail look plays while the trail is on. */
+  trailStyle: TrailStyle = 'ghost';
+  private ghosts: Array<[HTMLCanvasElement, CanvasRenderingContext2D, number]> = [];
+  private spare: Array<[HTMLCanvasElement, CanvasRenderingContext2D, number]> = [];
+  private lastGhost = 0;
+  private ghostCount = 0;
   private trailFrame = 0;
   private hue = 0;
   private effect: FxId = 'crows';
@@ -1172,6 +1199,8 @@ export class Teleporter {
 
   /** Clears the loop and starts the colours over (key 2 does this as it switches). */
   resetTrail(): void {
+    this.spare.push(...this.ghosts);
+    this.ghosts = [];
     this.trailFrame = 0;
     this.hue = 0;
     if (this.edges) for (const [c, x] of [this.edges.person, this.edges.room]) x.clearRect(0, 0, c.width, c.height);
@@ -1249,6 +1278,7 @@ export class Teleporter {
       if (fresh) this.updatePlate(active);
       const t2 = performance.now();
       if (this.phase !== 'idle') this.compose(now);
+      else if (this.trailOn && this.trailStyle === 'ghost') this.composeGhosts(now, fresh);
       else if (this.trailOn) this.composeTrail();
       else if (this.figure) this.out.drawImage(this.video, 0, 0, this.W, this.H);
       this.figure?.draw(this.out, this.W, this.H, now);
@@ -1448,8 +1478,47 @@ export class Teleporter {
     }
   }
 
+  /** Afterimage: you, plus fading coloured copies of where you were a moment ago. */
+  private composeGhosts(now: number, fresh: boolean): void {
+    const { W, H } = this;
+    const [personCanvas, pc] = this.person;
+    pc.globalCompositeOperation = 'source-over';
+    pc.clearRect(0, 0, W, H);
+    pc.drawImage(this.video, 0, 0, W, H);
+    pc.globalCompositeOperation = 'destination-in';
+    pc.drawImage(this.mask[0], 0, 0, W, H);
+    pc.globalCompositeOperation = 'source-over';
+    // A new copy every TRAIL_EVERY_MS, taken when the cut-out is fresh so it lines up with the picture.
+    if (fresh && now - this.lastGhost >= TRAIL_EVERY_MS) {
+      this.lastGhost = now;
+      const g = this.spare.pop() ?? [...makeCanvas(Math.round(W / 2), Math.round(H / 2)), 0];
+      const [gc, gx] = g;
+      gx.globalCompositeOperation = 'source-over';
+      gx.clearRect(0, 0, gc.width, gc.height);
+      gx.drawImage(personCanvas, 0, 0, gc.width, gc.height);
+      gx.globalCompositeOperation = 'source-atop';
+      gx.fillStyle = TRAIL_COLOURS[this.ghostCount++ % TRAIL_COLOURS.length];
+      gx.fillRect(0, 0, gc.width, gc.height);
+      g[2] = now;
+      this.ghosts.push(g);
+    }
+    while (this.ghosts.length && (this.ghosts.length > TRAIL_COPIES || now - this.ghosts[0][2] > TRAIL_LIFE_MS)) {
+      this.spare.push(this.ghosts.shift()!);
+    }
+    const ctx = this.out;
+    ctx.drawImage(this.video, 0, 0, W, H);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (const [gc, , at] of this.ghosts) {
+      ctx.globalAlpha = 0.75 * (1 - (now - at) / TRAIL_LIFE_MS);
+      ctx.drawImage(gc, 0, 0, W, H);
+    }
+    ctx.restore();
+    ctx.drawImage(personCanvas, 0, 0);
+  }
+
   /**
-   * Afterimage: the neon trail look. Following the TouchDesigner recipe it is modelled on: cut the person out,
+   * Neon echo: the neon trail look. Following the TouchDesigner recipe it is modelled on: cut the person out,
    * find the edges, colour them through a ramp, stamp a copy every 6 frames turning the hue by 10 degrees each
    * time, and feed the copies back over each other so they linger and fade. The room behind gets the same
    * treatment in green only. The live person goes on top.
@@ -1492,7 +1561,6 @@ export class Teleporter {
       ctx.drawImage(e.person[0], 0, 0, W, H);
       ctx.filter = 'none';
     }
-    ctx.drawImage(e.person[0], 0, 0, W, H);
     ctx.drawImage(e.person[0], 0, 0, W, H);
     ctx.restore();
     ctx.drawImage(personCanvas, 0, 0);

@@ -6,7 +6,7 @@ import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCo
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
 import { HandFigure } from './handfigure';
-import { COMBO, EFFECTS, FREE_FX, fxTier, HAND_SIGNS, HandWatch, isFxId, isFxQuality, isHandSign, setFxQuality, Teleporter, type FxId, type FxTier, type HandSign } from './fx';
+import { COMBO, EFFECTS, FREE_FX, fxTier, HAND_SIGNS, HandWatch, isFxId, isFxQuality, isHandSign, isTrailStyle, setFxQuality, Teleporter, type FxId, type FxTier, type HandSign, type TrailStyle } from './fx';
 import { canDenoise, denoiseTrack, type Denoised } from './denoise';
 import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
 import { FaceWatcher, type WatchState } from './facewatch';
@@ -4305,6 +4305,7 @@ async function ensureTeleporter(cam: MediaStreamTrack): Promise<Teleporter> {
     throw new Error('the camera changed, try again');
   }
   teleporter = t;
+  t.trailStyle = trailStyle;
   return t;
 }
 
@@ -4407,6 +4408,7 @@ document.addEventListener('click', (e) => {
   effect: teleporter?.playing,
   tier: fxTier(),
   trail: !!teleporter?.trail,
+  trailStyle: teleporter?.trailStyle ?? trailStyle,
   figure: teleporter?.figure?.state ?? null,
   timing: teleporter?.timing,
 });
@@ -4524,6 +4526,21 @@ async function setFigure(on: boolean): Promise<void> {
     renderFx();
   }
 }
+// Trail look: Afterimage (coloured copies) or Neon echo (outlines in a feedback loop). Remembered on this device.
+let trailStyle: TrailStyle = (() => {
+  const v = localStorage.getItem('wp-fx-trail-style');
+  return isTrailStyle(v) ? v : 'ghost';
+})();
+const trailStyleSelect = $<HTMLSelectElement>('fx-trail-style');
+trailStyleSelect.value = trailStyle;
+trailStyleSelect.addEventListener('change', () => {
+  trailStyle = isTrailStyle(trailStyleSelect.value) ? trailStyleSelect.value : 'ghost';
+  localStorage.setItem('wp-fx-trail-style', trailStyle);
+  if (teleporter) {
+    teleporter.trailStyle = trailStyle;
+    teleporter.resetTrail();
+  }
+});
 $('fx-figure-check').addEventListener('change', (e) => void setFigure((e.target as HTMLInputElement).checked));
 
 // Hand signs: hold the chosen sign to the camera for half a second to vanish or come back. The model (8 MB, from
