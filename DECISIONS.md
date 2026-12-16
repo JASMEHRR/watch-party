@@ -212,3 +212,9 @@
 - Name: "Afterimage", not "Sandevistan" (a Cyberpunk 2077 term), to keep franchise names off the public site.
 - Edge detail by level: 384 px wide on best, 288 balanced, 192 light. Edges are only worked out on stamp frames, so it costs little.
 - Undo: revert this commit; the old version was coloured copies of the cut-out.
+
+## Hand figure (2026-12-16)
+- What: a glowing wire shape over the first hand. Fingers up pick it (0 cylinder, 1 line, 2 flat frame, 3 triangle prism, 4 cube, 5 pentagon prism). The second hand grows it when open, shrinks it when closed or pinched, spins it with a fast index flick (the spin keeps going and slows down), and tilts it with a twist. Springy follow. Key 3 or the panel switch; Pro.
+- Built from the description of github.com/Ramazanm1nd3R/hands-detect-figer-motion only. That repo has no licence, so no code was copied, and it is not named on the site.
+- Drawn with plain canvas lines (no Three.js), so nothing new to download. The hand reader looks every 40 ms while the figure is on (120 to 240 ms otherwise).
+- Undo: revert this commit, or tune CFG at the top of src/handfigure.ts.

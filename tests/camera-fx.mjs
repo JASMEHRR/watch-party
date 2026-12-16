@@ -203,6 +203,40 @@ try {
   check('switching the trail off goes back to the plain camera', !!plain, JSON.stringify(await fxState(host)));
   await host.evaluate(() => (document.getElementById('fx-menu').open = false));
 
+  // Hand figure: key 3 switches it; fingers up pick the shape, the other hand sizes and spins it.
+  await host.evaluate(() => document.activeElement?.blur());
+  await host.keyboard.press('3');
+  check('key 3 switches the hand figure on', !!(await waitFor(() => fxState(host).then((s) => s.figure && s.sending === 'effect'), 8000)), JSON.stringify((await fxState(host)).figure));
+  const lead = (fingers, wx = 0.5) => makeHand({ wx, wy: 0.85, ...up, fingers });
+  const fig = () => fxState(host).then((s) => s.figure);
+  const feedFor = async (fn, ms) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      await host.evaluate((x) => window.opiFxHands(x), fn());
+      await sleep(40);
+    }
+  };
+  await feedFor(() => [lead([1, 1, 1, 1])], 500);
+  check('four fingers up make a cube', (await fig()).shape === 4, JSON.stringify(await fig()));
+  await feedFor(() => [lead([1, 0, 0, 0])], 500);
+  check('one finger makes a line', (await fig()).shape === 1, JSON.stringify(await fig()));
+  await feedFor(() => [lead([0, 0, 0, 0])], 500);
+  check('a fist makes a cylinder', (await fig()).shape === 0);
+  const f0 = await fig();
+  check('it floats above the hand', f0.seen && f0.y < 0.85 && Math.abs(f0.x - 0.5 / A) < 0.15, JSON.stringify(f0));
+  const s0 = f0.scale;
+  await feedFor(() => [lead([1, 1, 1, 1]), makeHand({ wx: 1.3, wy: 0.8, ...up, side: -1, fingers: [1, 1, 1, 1] })], 900);
+  const s1 = (await fig()).scale;
+  check('an open second hand grows it', s1 > s0 * 1.3, `${s0.toFixed(2)} -> ${s1.toFixed(2)}`);
+  await feedFor(() => [lead([1, 1, 1, 1]), makeHand({ wx: 1.3, wy: 0.8, ...up, side: -1, fingers: [0, 0, 0, 0] })], 900);
+  const s2 = (await fig()).scale;
+  check('a closed second hand shrinks it', s2 < s1 * 0.8, `${s1.toFixed(2)} -> ${s2.toFixed(2)}`);
+  let fx = 1.0;
+  await feedFor(() => [lead([1, 1, 1, 1]), makeHand({ wx: (fx += 0.12), wy: 0.8, ...up, side: -1 })], 300);
+  check('a fast flick of the other hand spins it', Math.abs((await fig()).spin) > 2, JSON.stringify(await fig()));
+  await host.keyboard.press('3');
+  check('key 3 again switches it off and sends the plain camera', !!(await waitFor(() => fxState(host).then((s) => !s.figure && s.sending === 'camera'), 8000)));
+
   // Turning the camera off while gone drops the effect cleanly.
   await host.keyboard.press('g');
   await waitFor(() => fxState(host).then((s) => s.gone), 6000);

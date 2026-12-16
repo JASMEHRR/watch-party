@@ -5,6 +5,7 @@ import { ICONS, installIconStyles } from './icons';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
+import { HandFigure } from './handfigure';
 import { COMBO, EFFECTS, FREE_FX, fxTier, HAND_SIGNS, HandWatch, isFxId, isFxQuality, isHandSign, setFxQuality, Teleporter, type FxId, type FxTier, type HandSign } from './fx';
 import { canDenoise, denoiseTrack, type Denoised } from './denoise';
 import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
@@ -4238,7 +4239,7 @@ let fxLoading = false;
 let fxPreview: MediaStream | null = null;
 const fxMenu = $<HTMLDetailsElement>('fx-menu');
 const fxGo = $<HTMLButtonElement>('fx-go');
-const FX_PRO_TEXT = 'The rest of the camera effects and Afterimage are part of Pro. Crows, Log swap, Teleport, Dust, Smoke puff and Flash are free.';
+const FX_PRO_TEXT = 'The rest of the camera effects, Afterimage and the hand figure are part of Pro. Crows, Log swap, Teleport, Dust, Smoke puff and Flash are free.';
 
 function fxChoice(): FxId {
   const v = localStorage.getItem('wp-fx');
@@ -4275,6 +4276,7 @@ function renderFx(): void {
   go.textContent = fxLoading ? 'Getting the effect ready...' : gone ? 'Come back' : 'Vanish';
   $('fx-menu').classList.toggle('gone', gone);
   $<HTMLInputElement>('fx-trail-check').checked = !!teleporter?.trail;
+  $<HTMLInputElement>('fx-figure-check').checked = !!teleporter?.figure;
 }
 
 function setFxPreview(stream: MediaStream | null): void {
@@ -4353,7 +4355,7 @@ async function comeBack(): Promise<void> {
     await t.appear();
   } finally {
     // With the afterimage trail on, the call keeps getting the effect picture.
-    if (!t.trail) await restoreCam();
+    if (!t.trail && !t.figure) await restoreCam();
     fxBusy = false;
     renderFx();
   }
@@ -4373,6 +4375,7 @@ async function endFx(): Promise<void> {
   teleporter?.stop();
   teleporter = null;
   trailCheck.checked = false;
+  $<HTMLInputElement>('fx-figure-check').checked = false;
   renderFx();
 }
 
@@ -4404,6 +4407,7 @@ document.addEventListener('click', (e) => {
   effect: teleporter?.playing,
   tier: fxTier(),
   trail: !!teleporter?.trail,
+  figure: teleporter?.figure?.state ?? null,
   timing: teleporter?.timing,
 });
 renderFx();
@@ -4465,7 +4469,7 @@ async function setTrail(on: boolean): Promise<void> {
       }
     } else if (teleporter) {
       teleporter.trail = false;
-      if (!teleporter.gone && !fxBusy) await restoreCam();
+      if (!teleporter.gone && !fxBusy && !teleporter.figure) await restoreCam();
     }
   } catch (err) {
     toast(`Couldn't start the trail: ${errorText(err)}`, 'error');
@@ -4477,6 +4481,50 @@ async function setTrail(on: boolean): Promise<void> {
   }
 }
 trailCheck.addEventListener('change', () => void setTrail(trailCheck.checked));
+
+// Hand figure: a wire shape over your hand (Pro). While on, the call gets the effect picture all the time.
+const figureHands = (hands: Array<Array<{ x: number; y: number; z?: number }>>, aspect: number): void =>
+  teleporter?.figure?.hands(hands, aspect, performance.now());
+let figureBusy = false;
+async function setFigure(on: boolean): Promise<void> {
+  if (figureBusy || !party?.selfId) return;
+  if (on && !roomProOn) {
+    openProSheet(FX_PRO_TEXT);
+    renderFx();
+    return;
+  }
+  const cam = liveCamTrack();
+  if (on && (!cam || !camOn)) {
+    toast('Turn your camera on first, then switch on the hand figure.');
+    renderFx();
+    return;
+  }
+  figureBusy = true;
+  try {
+    if (on && cam) {
+      fxLoading = teleporter?.source !== cam;
+      renderFx();
+      const t = await ensureTeleporter(cam);
+      t.figure = new HandFigure();
+      if (!fxPreview) {
+        await party.room.replaceTrack(cam, t.output);
+        setFxPreview(new MediaStream([t.output]));
+      }
+    } else if (teleporter) {
+      teleporter.figure = null;
+      if (!teleporter.gone && !fxBusy && !teleporter.trail) await restoreCam();
+    }
+    await syncHandWatch();
+  } catch (err) {
+    toast(`Couldn't start the hand figure: ${errorText(err)}`, 'error');
+    await endFx();
+  } finally {
+    figureBusy = false;
+    fxLoading = false;
+    renderFx();
+  }
+}
+$('fx-figure-check').addEventListener('change', (e) => void setFigure((e.target as HTMLInputElement).checked));
 
 // Hand signs: hold the chosen sign to the camera for half a second to vanish or come back. The model (8 MB, from
 // Google) loads only when this is switched on, and looks at the camera on this device only.
@@ -4516,19 +4564,28 @@ function onHandSign(seen: string): void {
 /** Starts or stops watching for the sign to match the switch and the camera. */
 async function syncHandWatch(): Promise<void> {
   const sign = handSign();
-  const cam = sign && camOn && party?.selfId ? liveCamTrack() : null;
-  if (handWatch && (handWatch.source !== cam || !sign)) {
+  // The hand figure needs the hand points too, even with hand signs off.
+  const figure = !!teleporter?.figure;
+  const want = !!sign || figure;
+  const cam = want && camOn && party?.selfId ? liveCamTrack() : null;
+  if (handWatch && (handWatch.source !== cam || !want)) {
     handWatch.stop();
     handWatch = null;
   }
-  if (handWatch && sign) handWatch.sign = sign;
-  if (!cam || !sign || handWatch || handLoading) return;
+  if (handWatch) {
+    handWatch.sign = sign;
+    handWatch.onHands = figure ? figureHands : null;
+  }
+  if (!cam || !want || handWatch || handLoading) return;
   handLoading = true;
   renderHand('Loading the hand sign reader...');
   try {
     const w = await HandWatch.create(cam, sign, onHandSign, fxFake);
     if (liveCamTrack() !== cam || handSign() !== sign) w.stop();
-    else handWatch = w;
+    else {
+      handWatch = w;
+      w.onHands = teleporter?.figure ? figureHands : null;
+    }
     renderHand();
   } catch (err) {
     renderHand(`Couldn't load the hand sign reader: ${errorText(err)}`);
@@ -6410,6 +6467,9 @@ document.addEventListener('keydown', (e) => {
     case '2':
       // Afterimage on or off; switching starts the loop over.
       if (!e.repeat) void setTrail(!teleporter?.trail);
+      break;
+    case '3':
+      if (!e.repeat) void setFigure(!teleporter?.figure);
       break;
     case '?':
       openKeys();

@@ -2,6 +2,7 @@
 // The idea comes from the Vision app's teleport effects; these are drawn from scratch for the browser.
 // Google's MediaPipe selfie segmenter (Apache-2.0) finds you in the picture, on this device only. While you are
 // gone the call sees your room: a picture of what is behind you, built up from the frames where you were not.
+import { HandFigure } from './handfigure';
 import type { ImageSegmenter } from '@mediapipe/tasks-vision';
 
 export type FxId = 'crows' | 'logswap' | 'teleport' | 'dust' | 'smoke' | 'flash' | 'beam' | 'swirl' | 'ring' | 'glitch' | 'zap' | 'scatter' | 'poof';
@@ -993,6 +994,8 @@ export class Teleporter {
   private readonly conf: Float32Array;
   private invert = false;
   private hasConf = false;
+  /** The wire shape over your hand, when switched on; hand points come from HandWatch. */
+  figure: HandFigure | null = null;
   /** The browser extension sends this picture all the time, so the plain camera has to keep flowing through it. */
   passthrough = false;
   private costs: number[] = [];
@@ -1132,7 +1135,9 @@ export class Teleporter {
   private readonly tick = (): void => {
     if (this.video.readyState < 2 || this.source.readyState !== 'live') return;
     const now = performance.now();
-    const active = this.phase !== 'idle' || this.trailOn;
+    // Effects and the trail need the cut-out every few frames; the hand figure alone only draws over the camera.
+    const masked = this.phase !== 'idle' || this.trailOn;
+    const active = masked || !!this.figure;
     if (!active && !this.passthrough && now - this.lastWarm < WARM_MS) return;
     try {
       if (!active && this.passthrough) {
@@ -1140,8 +1145,8 @@ export class Teleporter {
         this.out.drawImage(this.video, 0, 0, this.W, this.H);
         if (now - this.lastWarm < WARM_MS) return;
       }
-      this.lastWarm = now;
-      const fresh = !active || now - this.lastSeg >= TIERS[tier].segMs;
+      const fresh = masked ? now - this.lastSeg >= TIERS[tier].segMs : now - this.lastWarm >= WARM_MS;
+      if (fresh) this.lastWarm = now;
       if (fresh) {
         this.lastSeg = now;
         this.readMask(now);
@@ -1149,8 +1154,10 @@ export class Teleporter {
       const t1 = performance.now();
       if (fresh) this.updatePlate(active);
       const t2 = performance.now();
-      if (active && this.phase === 'idle') this.composeTrail();
-      else if (active) this.compose(now);
+      if (this.phase !== 'idle') this.compose(now);
+      else if (this.trailOn) this.composeTrail();
+      else if (this.figure) this.out.drawImage(this.video, 0, 0, this.W, this.H);
+      this.figure?.draw(this.out, this.W, this.H, now);
       if (active) {
         const t3 = performance.now();
         const m = this.timing;
@@ -1548,6 +1555,8 @@ const HOLD_MS = 500;
 /** After it fires, a pause before it can fire again, so one long sign is one action. */
 const COOLDOWN_MS = 2500;
 const MIN_SCORE = 0.6;
+/** How often the camera is looked at while the hand figure follows a hand. */
+const FIGURE_LOOK_MS = 40;
 
 type GestureModel = import('@mediapipe/tasks-vision').GestureRecognizer;
 let gestureLoad: Promise<GestureModel> | null = null;
@@ -1585,19 +1594,30 @@ export class HandWatch {
   private quietUntil = 0;
   private readonly join = new JoinTracker();
   private readonly timer: Ticker;
+  private onHandsFn: ((hands: Pt[][], aspect: number) => void) | null = null;
 
   private constructor(
     readonly source: MediaStreamTrack,
     private readonly video: HTMLVideoElement,
     private readonly model: GestureModel | null,
-    public sign: HandSign,
+    /** The sign that vanishes you, or null when only the hand figure is listening. */
+    public sign: HandSign | null,
     private readonly onSign: (seen: string) => void,
   ) {
     this.timer = new Ticker(TIERS[tier].lookMs, this.look);
   }
 
+  /**
+   * Every look's hand points (0 to 1 across the picture) go here too. While something listens the camera is
+   * looked at every 40 ms instead of every 120 to 240, so the hand figure keeps up with the hand.
+   */
+  set onHands(fn: ((hands: Pt[][], aspect: number) => void) | null) {
+    this.onHandsFn = fn;
+    this.timer.pace = fn ? FIGURE_LOOK_MS : TIERS[tier].lookMs;
+  }
+
   /** `fake` skips the model, for tests: they hand in what the camera "sees" with feed(). */
-  static async create(source: MediaStreamTrack, sign: HandSign, onSign: (seen: string) => void, fake = false): Promise<HandWatch> {
+  static async create(source: MediaStreamTrack, sign: HandSign | null, onSign: (seen: string) => void, fake = false): Promise<HandWatch> {
     const model = fake ? null : await gestureModel();
     const video = await hiddenVideo(source);
     return new HandWatch(source, video, model, sign, onSign);
@@ -1606,6 +1626,7 @@ export class HandWatch {
   /** One look at the camera: every sign seen now (none is an empty list). */
   feed(seen: string | readonly string[], now = performance.now()): void {
     const list = typeof seen === 'string' ? (seen ? [seen] : []) : seen;
+    if (!this.sign) return;
     const wanted = this.sign === 'Combo' ? list.find((s) => s in COMBO) : list.find((s) => s === this.sign);
     if (!wanted) {
       this.holding = '';
@@ -1626,6 +1647,7 @@ export class HandWatch {
 
   /** For tests: what a set of hands reads as, run through the same steps as the camera. */
   feedHands(hands: Pt[][], now = performance.now()): string[] {
+    this.onHandsFn?.(hands, 16 / 9);
     const seen = readSeal(hands, 16 / 9);
     if (this.join.update(hands.map((h) => h.map((p) => ({ x: p.x * (16 / 9), y: p.y }))), now) && !seen.length) seen.push('Seal_Palms');
     this.feed(seen, now);
@@ -1643,6 +1665,7 @@ export class HandWatch {
       const now = performance.now();
       const res = this.model.recognizeForVideo(this.video, now);
       const aspect = (this.video.videoWidth || 16) / (this.video.videoHeight || 9);
+      this.onHandsFn?.(res.landmarks, aspect);
       const seen = readSeal(res.landmarks, aspect);
       const scaled = res.landmarks.filter((h) => h.length >= 21).map((h) => h.map((p) => ({ x: p.x * aspect, y: p.y })));
       if (this.join.update(scaled, now) && !seen.length) seen.push('Seal_Palms');
