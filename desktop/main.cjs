@@ -18,6 +18,8 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
 ]);
 
+// Tests keep their settings and workspaces in a folder of their own.
+if (process.env.OPI_USER_DATA) app.setPath('userData', process.env.OPI_USER_DATA);
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let win = null;
@@ -136,6 +138,16 @@ ipcMain.on('pointer:release', () => pointer.release());
 ipcMain.on('pointer:freeze', (_e, ms) => pointer.freeze(num(ms) || 0));
 ipcMain.on('pointer:button', (_e, which, down) => pointer.button(which === 'right' ? 'right' : 'left', down === true));
 ipcMain.on('pointer:scroll', (_e, n) => pointer.scroll(num(n) || 0));
+// ---------- Workspaces ----------
+const workspaces = require('./workspaces.cjs');
+const str = (v) => (typeof v === 'string' ? v : '');
+ipcMain.handle('ws:list', () => ({ available: workspaces.available(), error: workspaces.error(), list: workspaces.list() }));
+ipcMain.handle('ws:windows', () => workspaces.windows());
+ipcMain.handle('ws:save-now', (_e, name, extras) => workspaces.saveNow(str(name), Array.isArray(extras) ? extras : []));
+ipcMain.handle('ws:set-items', (_e, id, items) => workspaces.setItems(str(id), items));
+ipcMain.handle('ws:remove', (_e, id) => workspaces.remove(str(id)));
+ipcMain.handle('ws:open', (_e, id) => workspaces.open(str(id)));
+if (process.env.OPI_WORKSPACE_DRY === '1') ipcMain.handle('ws:test-move', (_e, title, rect) => workspaces.testMove(str(title), rect));
 ipcMain.handle('pointer:state', () => ({ available: pointer.available(), error: pointer.error(), position: pointer.position(), log: pointer.log.slice(-40) }));
 
 function createWindow() {

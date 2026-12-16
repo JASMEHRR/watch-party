@@ -269,3 +269,8 @@
 - Cursor follows the midpoint of the first two knuckles (they stay still when you pinch), mapped from the middle 56% x 50% of the camera so you never reach for the edges, mirrored. Main process glides the cursor at 120 Hz toward each 25 Hz hand reading (slow for small moves, fast for big ones).
 - Quick pinch = click, pinch held 0.32 s = drag, thumb to middle finger = right click (the closer finger decides), first two fingers up = scroll, fist held 0.9 s = pause/resume, Ctrl+Alt+H anywhere. Starts off every time the app opens (safety). Losing the hand always lets go of a held button.
 - Tests run with OPI_POINTER_DRY=1 so clicks and scrolls are recorded, not made; the cursor itself really moves.
+
+## Workspaces (2026-12-17, D3)
+- "Save what is open" records every visible app window (program path, title, exact position, maximised) via user32 EnumWindows through koffi, skipping Windows' own shell windows and this app. Opening starts programs not already running, opens links and folders, then puts each window back (by title first, then any window of that program), scaled if the screen size changed; it re-arranges at 0.8, 1.5 and 3 s for slow apps.
+- Store apps (WindowsApps folder) cannot be started by path, so they are only arranged when already open. Saved in workspaces.json in the app's data folder.
+- Tests use OPI_USER_DATA (own folder), OPI_WORKSPACE_DRY (links recorded, not opened) and a Chrome window with its own profile that the test starts and closes by PID.

@@ -57,6 +57,15 @@
       </select>
       <p class="hint" id="quality-note"></p>
 
+      <h2>Workspaces</h2>
+      <p class="hint">A workspace is the apps you have open and where their windows sit, plus any links and folders. Open it again with one click, or ask Jarvis.</p>
+      <div class="ws-list" id="ws-list"></div>
+      <form class="pro ws-new" id="ws-form">
+        <input id="ws-name" placeholder="Name, for example Study" maxlength="60" autocomplete="off" aria-label="Workspace name" />
+        <button type="submit">Save what is open</button>
+      </form>
+      <p class="hint" id="ws-note" role="status"></p>
+
       <h2>Pro</h2>
       <p class="hint" id="pro-state">Pro unlocks every effect, the trail and the hand figure. Codes come from OnePieceIt.</p>
       <form class="pro" id="pro-form">

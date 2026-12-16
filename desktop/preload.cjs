@@ -10,6 +10,15 @@ contextBridge.exposeInMainWorld('opiApp', {
   openLink: (url) => ipcRenderer.invoke('open:link', url),
   proList: () => ipcRenderer.invoke('pro:list'),
   onShortcut: (fn) => ipcRenderer.on('shortcut', (_e, action) => fn(action)),
+  workspaces: {
+    list: () => ipcRenderer.invoke('ws:list'),
+    windows: () => ipcRenderer.invoke('ws:windows'),
+    saveNow: (name, extras) => ipcRenderer.invoke('ws:save-now', name, extras),
+    setItems: (id, items) => ipcRenderer.invoke('ws:set-items', id, items),
+    remove: (id) => ipcRenderer.invoke('ws:remove', id),
+    open: (id) => ipcRenderer.invoke('ws:open', id),
+    testMove: (title, rect) => ipcRenderer.invoke('ws:test-move', title, rect),
+  },
   pointer: {
     aim: (x, y) => ipcRenderer.send('pointer:aim', x, y),
     release: () => ipcRenderer.send('pointer:release'),

@@ -23,6 +23,7 @@ import {
 import { FIGURE_SOUND_STYLES, FigureSound, isFigureSoundStyle, type FigureSoundStyle } from '../../src/figuresound';
 import { HandFigure } from '../../src/handfigure';
 import { CONTROL_TEXT, HandControl, type PointerDoor } from './handcontrol';
+import { setupWorkspaces, type WorkspaceDoor } from './workspaces-ui';
 import { hashCode, normalizeCode } from '../../src/procode';
 
 interface CameraState {
@@ -39,6 +40,7 @@ interface Bridge {
   sendFrame(frame: Uint8Array): void;
   proList(): Promise<{ codes?: Array<{ h: string; days?: number; until?: string }> }>;
   onShortcut(fn: (action: string) => void): void;
+  workspaces: WorkspaceDoor;
   pointer: PointerDoor & { state(): Promise<{ available: boolean; error: string | null; position: { x: number; y: number } | null; log: string[] }> };
 }
 const bridge = (window as unknown as { opiApp: Bridge }).opiApp;
@@ -228,6 +230,8 @@ const feedHands = (h: Array<Array<{ x: number; y: number }>>, aspect: number): v
 };
 /** Set by tests: made-up hands drive hand control and the camera's own looks are ignored. */
 let testHands = false;
+
+let workspaceUi: ReturnType<typeof setupWorkspaces> | null = null;
 
 // ---------- Hand control: move the computer's mouse with your hand ----------
 const control = new HandControl(bridge.pointer);
@@ -512,6 +516,8 @@ function setup(): void {
     $('control-state').textContent = `Not available on this computer: ${s.error ?? 'unknown reason'}`;
   });
   bridge.onShortcut(act);
+  workspaceUi = setupWorkspaces(bridge.workspaces);
+  if (localStorage.getItem('opi-test')) Object.assign(window, { opiWorkspaces: workspaceUi });
   document.addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target as HTMLElement;
