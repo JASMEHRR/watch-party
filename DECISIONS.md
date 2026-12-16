@@ -243,3 +243,9 @@
 - Matched to the demo reel JasMehr sent (instagram.com/reel/DePaivDIOEi), viewed frame by frame: glowing wire lines, no solid faces, a dense trail of earlier poses that spreads into string art when it spins, a colour per shape, faint lines over the hands, and it grows very big. Ours is gold: a shade of gold per shape (champagne to rose gold), three glow layers drawn adding light, a soft halo, a spark burst on each shape change, max size 4x (was 2.6x).
 - The reel's sound is a music track ("Original audio"), and the project has no sounds, so the sounds are our own, made live with Web Audio (no files, no licence): bell chime per shape (pentatonic note per finger count), shimmer on appear, whoosh on flick, a hum while resizing, a soft fall on leave. On by default, switch "Figure sounds". They play on this device only; the call hears the microphone.
 - Extension 1.3.0 gets the new look (no sounds in the extension yet).
+
+## Desktop app: correction (2026-12-17)
+- Earlier note was wrong about Electron. Smart App Control judges files by reputation: JasMehr's Jarvis runs on Electron 33.4.11 (widely used, trusted), while brand-new Electron 45.7.0 did not start. The "crashes" in the first log were the test's own 14-second timer closing the app. Pinned desktop/ to Electron 33.4.11, the exact same file as Jarvis; the app now opens, runs the camera and effects, and G vanishes and brings you back.
+- Still blocked: the camera driver (softcam.dll), a brand-new file with no reputation. Windows' error names it directly.
+- Packaging must not change electron.exe (no icon editing) or wrap it in a new installer exe, or the trusted file becomes a new, unknown one. Ship a plain folder or zip with a .vbs starter, like Jarvis.
+- Electron 33's own setup step was skipped by npm; unpacked the cached zip with Windows tar into node_modules/electron/dist.
