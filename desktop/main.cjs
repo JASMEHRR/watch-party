@@ -1,0 +1,190 @@
+// OnePieceIt Camera, the desktop app. The window runs the same camera effects as the site; every frame it draws is
+// handed to the "OnePieceIt Camera" driver (Softcam by tshino, MIT), which Zoom, Meet, Teams, Discord and OBS can pick
+// like any webcam. The driver is registered once, with the user's OK in the Windows admin prompt.
+const { app, BrowserWindow, globalShortcut, ipcMain, net, protocol, session, shell } = require('electron');
+const { execFile } = require('node:child_process');
+const { existsSync } = require('node:fs');
+const { join, normalize, sep } = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+/** Must match the class ID the driver is built with (.github/workflows/softcam.yml). */
+const CAMERA_ID = '{9F48FE74-D31D-4B68-ABE9-FF1B1F0B24D3}';
+const DIST = join(__dirname, 'dist');
+const DRIVER = app.isPackaged ? join(process.resourcesPath, 'driver') : join(__dirname, 'driver');
+const DLL = join(DRIVER, 'softcam.dll');
+const INSTALLER = join(DRIVER, 'softcam_installer.exe');
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
+]);
+
+if (!app.requestSingleInstanceLock()) app.quit();
+
+let win = null;
+let cam = null;
+let camSize = null;
+let lib = null;
+
+// ---------- The driver ----------
+function loadDriver() {
+  if (lib) return lib;
+  if (!existsSync(DLL)) throw new Error(`the camera driver is missing (${DLL}). Reinstall the app.`);
+  const koffi = require('koffi');
+  const dll = koffi.load(DLL);
+  lib = {
+    create: dll.func('void *__cdecl scCreateCamera(int width, int height, float framerate)'),
+    remove: dll.func('void __cdecl scDeleteCamera(void *camera)'),
+    send: dll.func('void __cdecl scSendFrame(void *camera, const uint8_t *image)'),
+    connected: dll.func('bool __cdecl scIsConnected(void *camera)'),
+  };
+  return lib;
+}
+
+function openCamera(width, height) {
+  const d = loadDriver();
+  if (cam && camSize && camSize[0] === width && camSize[1] === height) return;
+  closeCamera();
+  // Frame rate 0: frames go out the moment they are sent, the window already sets the pace.
+  cam = d.create(width, height, 0);
+  if (!cam) throw new Error('the camera is already in use by another copy of this app');
+  camSize = [width, height];
+}
+
+function closeCamera() {
+  if (cam && lib) lib.remove(cam);
+  cam = null;
+  camSize = null;
+}
+
+/** Where Windows thinks the camera driver lives, or null when it is not installed. */
+function registeredPath() {
+  return new Promise((resolve) => {
+    execFile('reg', ['query', `HKLM\\SOFTWARE\\Classes\\CLSID\\${CAMERA_ID}\\InprocServer32`, '/ve'], { windowsHide: true }, (err, out) => {
+      if (err) return resolve(null);
+      const m = /REG_(?:EXPAND_)?SZ\s+(.+)\s*$/m.exec(String(out));
+      resolve(m ? m[1].trim() : null);
+    });
+  });
+}
+
+async function cameraState() {
+  const path = await registeredPath();
+  const here = path && normalize(path).toLowerCase() === normalize(DLL).toLowerCase();
+  return {
+    installed: !!path,
+    here: !!here,
+    driverFound: existsSync(DLL) && existsSync(INSTALLER),
+    inUse: !!(cam && lib && lib.connected(cam)),
+  };
+}
+
+/** Runs the driver's own installer with admin rights. Windows shows its prompt; the user says yes or no. */
+function runInstaller(cmd) {
+  if (!existsSync(INSTALLER)) return Promise.reject(new Error('the camera installer is missing. Reinstall the app.'));
+  const q = (s) => `'${s.replace(/'/g, "''")}'`;
+  const ps = `try { $p = Start-Process -FilePath ${q(INSTALLER)} -ArgumentList ${q(`${cmd} "${DLL}"`)} -Verb RunAs -Wait -PassThru; exit $p.ExitCode } catch { exit 1223 }`;
+  return new Promise((resolve, reject) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true }, (err) => {
+      if (!err) return resolve();
+      if (err.code === 1223) return reject(new Error('Windows did not get the OK, so nothing changed.'));
+      reject(new Error(`the installer stopped (code ${err.code}).`));
+    });
+  });
+}
+
+// ---------- Talking to the window ----------
+ipcMain.handle('camera:state', () => cameraState());
+ipcMain.handle('camera:install', async () => {
+  await runInstaller('register');
+  return cameraState();
+});
+ipcMain.handle('camera:remove', async () => {
+  closeCamera();
+  await runInstaller('unregister');
+  return cameraState();
+});
+ipcMain.handle('camera:open', (_e, width, height) => {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width % 4 || height % 4 || width > 1920 || height > 1080 || width < 160 || height < 120)
+    throw new Error('bad camera size');
+  openCamera(width, height);
+  return true;
+});
+ipcMain.on('camera:frame', (_e, frame) => {
+  if (!cam || !camSize || !(frame instanceof Uint8Array)) return;
+  if (frame.byteLength !== camSize[0] * camSize[1] * 3) return;
+  lib.send(cam, frame);
+});
+// The Pro code list (hashes only). Fetched here because the window's page is on another origin.
+ipcMain.handle('pro:list', async () => {
+  const res = await net.fetch('https://onepieceit.vercel.app/pro-codes.json', { cache: 'no-store' });
+  if (!res.ok) throw new Error(`the list answered ${res.status}`);
+  return res.json();
+});
+ipcMain.handle('open:link', (_e, url) => {
+  if (typeof url === 'string' && /^https:\/\/(onepieceit\.vercel\.app|github\.com\/JASMEHRR)\//.test(url)) return shell.openExternal(url);
+  return undefined;
+});
+
+/** Shortcuts that work while the call app is in front. */
+const SHORTCUTS = { 'Alt+Shift+V': 'vanish', 'Alt+Shift+2': 'afterimage', 'Alt+Shift+3': 'figure' };
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1180,
+    height: 760,
+    minWidth: 860,
+    minHeight: 600,
+    backgroundColor: '#0b0d12',
+    title: 'OnePieceIt Camera',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      // Keep drawing frames for the call while this window is minimised or behind it.
+      backgroundThrottling: false,
+    },
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith('app://')) e.preventDefault();
+  });
+  void win.loadURL('app://camera/index.html');
+  win.on('closed', () => {
+    win = null;
+  });
+}
+
+app.on('second-instance', () => {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.focus();
+});
+
+app.whenReady().then(() => {
+  protocol.handle('app', (req) => {
+    const path = decodeURIComponent(new URL(req.url).pathname);
+    const file = normalize(join(DIST, path));
+    if (!file.startsWith(DIST + sep)) return new Response('Not found', { status: 404 });
+    return net.fetch(pathToFileURL(file).toString());
+  });
+  // Only the camera and microphone are ever allowed, and only for the app's own page.
+  session.defaultSession.setPermissionRequestHandler((wc, permission, done, details) => {
+    done(permission === 'media' && (details.requestingUrl || '').startsWith('app://'));
+  });
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => permission === 'media' && (origin || '').startsWith('app://'));
+  for (const [key, action] of Object.entries(SHORTCUTS)) {
+    globalShortcut.register(key, () => win?.webContents.send('shortcut', action));
+  }
+  createWindow();
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  closeCamera();
+});
+app.on('window-all-closed', () => app.quit());

@@ -1,0 +1,439 @@
+// OnePieceIt Camera: the desktop app's window. Runs the site's camera effects on your real camera, shows the result,
+// and hands every frame to the OnePieceIt Camera driver (through main.cjs) for the call app to pick up.
+import {
+  COMBO,
+  EFFECTS,
+  FREE_FX,
+  fxTier,
+  HAND_SIGNS,
+  HandWatch,
+  isFxId,
+  isFxQuality,
+  isHandSign,
+  setFxQuality,
+  Teleporter,
+  useVisionFiles,
+  type FxId,
+  type FxQuality,
+  type HandSign,
+} from '../../src/fx';
+import { HandFigure } from '../../src/handfigure';
+import { hashCode, normalizeCode } from '../../src/procode';
+
+interface CameraState {
+  installed: boolean;
+  here: boolean;
+  driverFound: boolean;
+  inUse: boolean;
+}
+interface Bridge {
+  cameraState(): Promise<CameraState>;
+  installCamera(): Promise<CameraState>;
+  removeCamera(): Promise<CameraState>;
+  openCamera(width: number, height: number): Promise<boolean>;
+  sendFrame(frame: Uint8Array): void;
+  proList(): Promise<{ codes?: Array<{ h: string; days?: number; until?: string }> }>;
+  onShortcut(fn: (action: string) => void): void;
+}
+const bridge = (window as unknown as { opiApp: Bridge }).opiApp;
+
+// ---------- Models: packed with the app, so it works offline ----------
+useVisionFiles({
+  fileset: () =>
+    Promise.all([
+      import('@mediapipe/tasks-vision/vision_wasm_internal.js?url'),
+      import('@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'),
+    ]).then(([loader, binary]) => ({ wasmLoaderPath: loader.default, wasmBinaryPath: binary.default })),
+  segmenter: new URL('models/selfie_segmenter.tflite', location.href).href,
+  gesture: new URL('models/gesture_recognizer.task', location.href).href,
+});
+
+// ---------- Settings ----------
+interface Settings {
+  device: string;
+  effect: FxId;
+  hand: HandSign | null;
+  trail: boolean;
+  figure: boolean;
+  quality: FxQuality;
+  pro: { code: string; until: number | null } | null;
+}
+const KEY = 'opi-app';
+const DAY = 86_400_000;
+function loadSettings(): Settings {
+  let r: Partial<Settings> = {};
+  try {
+    r = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+  } catch {
+    r = {};
+  }
+  const pro = r.pro && typeof r.pro.code === 'string' && (r.pro.until === null || typeof r.pro.until === 'number') ? r.pro : null;
+  return {
+    device: typeof r.device === 'string' ? r.device : '',
+    effect: isFxId(r.effect) ? r.effect : 'crows',
+    hand: r.hand === null ? null : isHandSign(r.hand) ? r.hand : 'Combo',
+    trail: r.trail === true,
+    figure: r.figure === true,
+    quality: isFxQuality(r.quality) ? r.quality : 'auto',
+    pro,
+  };
+}
+let settings = loadSettings();
+function save(patch: Partial<Settings>): void {
+  settings = { ...settings, ...patch };
+  localStorage.setItem(KEY, JSON.stringify(settings));
+}
+const proOn = (): boolean => !!settings.pro && (settings.pro.until === null || settings.pro.until > Date.now());
+const allowedFx = (fx: FxId): FxId => (proOn() || FREE_FX.includes(fx) ? fx : 'crows');
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`missing #${id}`);
+  return el as T;
+};
+const proNote = (text: string): void => {
+  $('pro-note').textContent = text;
+};
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+// ---------- Camera and effects ----------
+/** The size the call apps receive. Softcam needs both to be multiples of four. */
+const OUT_W = 1280;
+const OUT_H = 720;
+const OWN_CAMERA = /onepieceit camera/i;
+
+let source: MediaStream | null = null;
+let fx: Teleporter | null = null;
+let hands: HandWatch | null = null;
+let busy = false;
+let starting: Promise<void> | null = null;
+
+async function listDevices(): Promise<MediaDeviceInfo[]> {
+  const all = await navigator.mediaDevices.enumerateDevices();
+  // Never feed the app its own camera: that would be a picture of a picture of a picture.
+  return all.filter((d) => d.kind === 'videoinput' && !OWN_CAMERA.test(d.label));
+}
+
+async function renderDevices(): Promise<void> {
+  const sel = $<HTMLSelectElement>('device');
+  const list = await listDevices();
+  sel.replaceChildren(...list.map((d, i) => new Option(d.label || `Camera ${i + 1}`, d.deviceId)));
+  if (list.some((d) => d.deviceId === settings.device)) sel.value = settings.device;
+}
+
+function stopCamera(): void {
+  hands?.stop();
+  hands = null;
+  fx?.stop();
+  fx = null;
+  source?.getTracks().forEach((t) => t.stop());
+  source = null;
+}
+
+async function startCamera(): Promise<void> {
+  stopCamera();
+  const note = $('screen-note');
+  note.textContent = 'Starting your camera...';
+  try {
+    // Ask once without a device to get permission and names, then pick a camera that is not this app's own.
+    let devices = await listDevices();
+    if (!devices.some((d) => d.label)) {
+      const probe = await navigator.mediaDevices.getUserMedia({ video: true });
+      probe.getTracks().forEach((t) => t.stop());
+      devices = await listDevices();
+    }
+    if (!devices.length) throw new Error('no camera found. Plug one in and pick it above.');
+    const id = devices.some((d) => d.deviceId === settings.device) ? settings.device : devices[0].deviceId;
+    source = await navigator.mediaDevices.getUserMedia({
+      video: { deviceId: { exact: id }, width: { ideal: OUT_W }, height: { ideal: OUT_H }, frameRate: { ideal: 30 } },
+    });
+    save({ device: id });
+    await renderDevices();
+    note.textContent = 'Loading the effects...';
+    const track = source.getVideoTracks()[0];
+    const t = await Teleporter.create(track);
+    t.passthrough = true;
+    fx = t;
+    applyModes();
+    ($<HTMLVideoElement>('preview')).srcObject = new MediaStream([t.output]);
+    note.textContent = '';
+    $<HTMLButtonElement>('vanish').disabled = false;
+  } catch (err) {
+    note.textContent = `Couldn't start the camera: ${errorText(err)}`;
+    $<HTMLButtonElement>('vanish').disabled = true;
+  }
+}
+
+function restartCamera(): Promise<void> {
+  starting = (starting ?? Promise.resolve()).then(startCamera, startCamera);
+  return starting;
+}
+
+/** Afterimage, the hand figure and the hand reader follow the settings. */
+function applyModes(): void {
+  const t = fx;
+  if (!t) return;
+  const trail = settings.trail && proOn();
+  const figure = settings.figure && proOn();
+  if (t.trail !== trail) t.trail = trail;
+  if (figure && !t.figure) t.figure = new HandFigure();
+  if (!figure) t.figure = null;
+  const want = !!settings.hand || figure;
+  if (!want && hands) {
+    hands.stop();
+    hands = null;
+  }
+  if (hands) {
+    hands.sign = settings.hand;
+    hands.onHands = figure ? feedFigure : null;
+  } else if (want) void startHands(t);
+}
+
+const feedFigure = (h: Array<Array<{ x: number; y: number }>>, aspect: number): void => fx?.figure?.hands(h, aspect, performance.now());
+
+async function startHands(t: Teleporter): Promise<void> {
+  try {
+    const w = await HandWatch.create(t.source, settings.hand, (seen) => {
+      if (t.gone) void toggleVanish();
+      else void toggleVanish(settings.hand === 'Combo' ? COMBO[seen as keyof typeof COMBO] : undefined);
+    });
+    if (fx !== t || hands) return w.stop();
+    hands = w;
+    applyModes();
+  } catch (err) {
+    $('hand-how').textContent = `Couldn't start the hand reader: ${errorText(err)}`;
+  }
+}
+
+async function toggleVanish(pick?: FxId): Promise<void> {
+  const t = fx;
+  if (!t || busy) return;
+  busy = true;
+  const btn = $<HTMLButtonElement>('vanish');
+  btn.disabled = true;
+  try {
+    if (t.gone) await t.appear();
+    else await t.vanish(allowedFx(pick ?? settings.effect));
+  } finally {
+    busy = false;
+    btn.disabled = false;
+    btn.textContent = t.gone ? 'Come back' : 'Vanish';
+  }
+}
+
+function setPro(key: 'trail' | 'figure', on: boolean): void {
+  if (on && !proOn()) {
+    proNote(`${key === 'trail' ? 'Afterimage' : 'The hand figure'} is part of Pro. Enter a code below.`);
+    renderControls();
+    return;
+  }
+  save({ [key]: on });
+  applyModes();
+  renderControls();
+}
+
+// ---------- Sending frames to the call ----------
+const frameCanvas = document.createElement('canvas');
+frameCanvas.width = OUT_W;
+frameCanvas.height = OUT_H;
+const frameCtx = frameCanvas.getContext('2d', { willReadFrequently: true });
+const bgr = new Uint8Array(OUT_W * OUT_H * 3);
+let cameraOpen = false;
+
+function pump(): void {
+  const t = fx;
+  if (!cameraOpen || !t || !frameCtx) return;
+  const src = (t.output as MediaStreamTrack & { canvas?: HTMLCanvasElement }).canvas;
+  if (!src || !src.width) return;
+  // Fill the frame, cropping the edges if the camera's shape differs.
+  const scale = Math.max(OUT_W / src.width, OUT_H / src.height);
+  const w = src.width * scale;
+  const h = src.height * scale;
+  frameCtx.drawImage(src, (OUT_W - w) / 2, (OUT_H - h) / 2, w, h);
+  const px = frameCtx.getImageData(0, 0, OUT_W, OUT_H).data;
+  for (let i = 0, j = 0; i < px.length; i += 4, j += 3) {
+    bgr[j] = px[i + 2];
+    bgr[j + 1] = px[i + 1];
+    bgr[j + 2] = px[i];
+  }
+  bridge.sendFrame(bgr);
+}
+// A worker keeps time even when Windows hides this window behind the call.
+const tick = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33);'], { type: 'text/javascript' })));
+tick.onmessage = pump;
+
+async function renderCameraState(): Promise<void> {
+  const dot = $('status-dot');
+  const text = $('status-text');
+  const install = $<HTMLButtonElement>('cam-install');
+  let s: CameraState;
+  try {
+    s = await bridge.cameraState();
+  } catch (err) {
+    dot.className = 'dot bad';
+    text.textContent = `Couldn't check the camera: ${errorText(err)}`;
+    return;
+  }
+  $('cam-remove').hidden = !s.installed;
+  if (!s.driverFound) {
+    dot.className = 'dot bad';
+    text.textContent = 'The camera driver is missing from this install. Reinstall OnePieceIt Camera.';
+    install.hidden = true;
+    return;
+  }
+  if (!s.here) {
+    dot.className = 'dot warn';
+    text.textContent = s.installed
+      ? 'The OnePieceIt Camera points at an older copy of this app. Install it again to fix that.'
+      : 'One step left: install the OnePieceIt Camera so Zoom, Meet and the rest can see it. Windows asks for your OK once.';
+    install.hidden = false;
+    install.textContent = s.installed ? 'Install it again' : 'Install the camera';
+    return;
+  }
+  install.hidden = true;
+  if (!cameraOpen) {
+    try {
+      cameraOpen = await bridge.openCamera(OUT_W, OUT_H);
+    } catch (err) {
+      dot.className = 'dot bad';
+      text.textContent = `Couldn't start the OnePieceIt Camera: ${errorText(err)}`;
+      return;
+    }
+  }
+  dot.className = s.inUse ? 'dot ok' : 'dot warn';
+  text.textContent = s.inUse
+    ? 'A call app is using the OnePieceIt Camera now.'
+    : 'Ready. Pick "OnePieceIt Camera" as the camera in your call app.';
+}
+
+// ---------- Controls ----------
+function renderControls(): void {
+  const pro = proOn();
+  for (const b of $('grid').querySelectorAll<HTMLButtonElement>('button')) {
+    const id = b.dataset.fx as FxId;
+    b.classList.toggle('on', id === settings.effect);
+    b.classList.toggle('locked', !pro && !FREE_FX.includes(id));
+  }
+  $<HTMLInputElement>('trail').checked = settings.trail && pro;
+  $<HTMLInputElement>('figure').checked = settings.figure && pro;
+  $<HTMLSelectElement>('hand').value = settings.hand ?? 'none';
+  $('hand-how').textContent = HAND_SIGNS.find((h) => h.id === settings.hand)?.how ?? 'Off. Use the button or the keys instead.';
+  $<HTMLSelectElement>('quality').value = settings.quality;
+  $('quality-note').textContent = `Now using ${fxTier() === 'medium' ? 'balanced' : fxTier()}.${settings.quality === 'auto' ? ' It goes lighter by itself if your computer struggles.' : ''}`;
+  if (settings.pro && pro) {
+    const when = settings.pro.until === null ? 'for good' : `until ${new Date(settings.pro.until).toLocaleDateString()}`;
+    $('pro-state').textContent = `Pro is on ${when}. Every effect, Afterimage and the hand figure are unlocked.`;
+  } else if (settings.pro) $('pro-state').textContent = 'Your Pro code has run out. Enter a new one to unlock everything again.';
+}
+
+async function unlock(raw: string): Promise<void> {
+  const body = normalizeCode(raw);
+  if (!body) return proNote('That does not look like a code. It looks like OPI-XXXX-XXXX-XXXX.');
+  proNote('Checking...');
+  try {
+    const list = await bridge.proList();
+    const h = await hashCode(body);
+    const entry = list.codes?.find((c) => c.h === h);
+    if (!entry) return proNote('That code is not valid. Check it and try again.');
+    let until: number | null = null;
+    if (entry.until && /^\d{4}-\d{2}-\d{2}$/.test(entry.until)) {
+      const [y, m, d] = entry.until.split('-').map(Number);
+      until = new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+    } else if (typeof entry.days === 'number' && entry.days > 0) until = Date.now() + entry.days * DAY;
+    if (until !== null && until < Date.now()) return proNote('That code has run out.');
+    save({ pro: { code: body, until } });
+    proNote('Pro is on.');
+    $<HTMLInputElement>('pro-code').value = '';
+    applyModes();
+    renderControls();
+  } catch (err) {
+    proNote(`Couldn't check the code: ${errorText(err)}. Are you online?`);
+  }
+}
+
+function setup(): void {
+  const grid = $('grid');
+  for (const e of EFFECTS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = e.name;
+    b.dataset.fx = e.id;
+    b.addEventListener('click', () => {
+      if (!proOn() && !FREE_FX.includes(e.id)) {
+        proNote(`${e.name} is part of Pro. Enter a code below.`);
+        return;
+      }
+      save({ effect: e.id });
+      renderControls();
+    });
+    grid.append(b);
+  }
+  const hand = $<HTMLSelectElement>('hand');
+  hand.add(new Option('Off', 'none'));
+  for (const h of HAND_SIGNS) hand.add(new Option(h.name, h.id));
+  hand.addEventListener('change', () => {
+    save({ hand: isHandSign(hand.value) ? hand.value : null });
+    applyModes();
+    renderControls();
+  });
+  $('vanish').addEventListener('click', () => void toggleVanish());
+  $<HTMLInputElement>('trail').addEventListener('change', (e) => setPro('trail', (e.target as HTMLInputElement).checked));
+  $<HTMLInputElement>('figure').addEventListener('change', (e) => setPro('figure', (e.target as HTMLInputElement).checked));
+  const quality = $<HTMLSelectElement>('quality');
+  setFxQuality(settings.quality);
+  quality.addEventListener('change', () => {
+    const q = isFxQuality(quality.value) ? quality.value : 'auto';
+    save({ quality: q });
+    setFxQuality(q);
+    renderControls();
+  });
+  $<HTMLSelectElement>('device').addEventListener('change', (e) => {
+    save({ device: (e.target as HTMLSelectElement).value });
+    void restartCamera();
+  });
+  $('pro-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    void unlock($<HTMLInputElement>('pro-code').value);
+  });
+  $('cam-install').addEventListener('click', async () => {
+    $('status-text').textContent = 'Waiting for your OK in the Windows prompt...';
+    try {
+      await bridge.installCamera();
+    } catch (err) {
+      $('status-text').textContent = `The camera was not installed: ${errorText(err)}`;
+      return;
+    }
+    await renderCameraState();
+  });
+  $('cam-remove').addEventListener('click', async () => {
+    try {
+      cameraOpen = false;
+      await bridge.removeCamera();
+    } catch (err) {
+      proNote(`The camera was not removed: ${errorText(err)}`);
+    }
+    await renderCameraState();
+  });
+  const act = (action: string): void => {
+    if (action === 'vanish') void toggleVanish();
+    if (action === 'afterimage') setPro('trail', !(settings.trail && proOn()));
+    if (action === 'figure') setPro('figure', !(settings.figure && proOn()));
+  };
+  bridge.onShortcut(act);
+  document.addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('input, select, textarea, [contenteditable]')) return;
+    if (e.key === 'g' || e.key === 'G') act('vanish');
+    if (e.key === '2') act('afterimage');
+    if (e.key === '3') act('figure');
+  });
+  navigator.mediaDevices.addEventListener('devicechange', () => void renderDevices());
+  renderControls();
+  setInterval(renderControls, 5000);
+  setInterval(() => void renderCameraState(), 4000);
+}
+
+setup();
+void renderCameraState();
+void restartCamera();

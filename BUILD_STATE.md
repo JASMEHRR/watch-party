@@ -8,12 +8,13 @@
 ## Stages
 C1. done (06dbb2c, live 39/39)  Afterimage rebuilt; Alt+Shift+2 in the extension
 C2. done (b0665ed, cab2154, live 48/48, extension 26/26)  Hand figure on the site and in the extension (1.1.0); zip fixed for Windows Explorer
-C3. todo  Desktop app: Electron window reusing src/fx.ts, Softcam virtual camera built in GitHub Actions, installer on GitHub releases
+C3. blocked  Desktop app (desktop/): Electron window reusing src/fx.ts, preview, keys, global shortcuts, Pro codes, "Install the camera" via the driver installer. Driver built by .github/workflows/softcam.yml (release softcam-v1.8.1-opi1). Not released: Smart App Control blocks it (see Blocked).
 
 ## Now
-C3: set up the Softcam build workflow, then the Electron shell.
+Waiting on JasMehr's choice for C3 (see Blocked).
 
 ## Blocked (camera build)
+- C3 desktop app: this laptop has Windows Smart App Control on. It refused the freshly built softcam.dll ("An Application Control policy has blocked this file") and Electron's own unsigned helper DLLs (renderer, GPU and network processes crash at start). Any PC with Smart App Control on will do the same with an unsigned app. Ways forward: (a) a paid code signing service (monthly fee, his call); (b) free: run the effects in a signed browser window and send it into desktop calls through OBS Studio's free, signed virtual camera; (c) stay with the extension (web calls).
 - Chrome Web Store listing needs JasMehr's one-time 5 USD developer account. Until then: load unpacked from the zip.
 
 # Earlier: OnePieceIt redesign: Cinema glass (started 14 Dec 2026)

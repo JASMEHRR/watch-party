@@ -1,0 +1,32 @@
+{
+  "name": "onepieceit-camera",
+  "productName": "OnePieceIt Camera",
+  "version": "1.0.0",
+  "description": "OnePieceIt camera effects on a camera every app can pick: Zoom, Meet, Teams, Discord, OBS.",
+  "author": "JasMehr",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "driver": "node get-driver.mjs",
+    "build": "node ../node_modules/vite/bin/vite.js build",
+    "start": "node ../node_modules/vite/bin/vite.js build && electron .",
+    "dist": "node get-driver.mjs && node ../node_modules/vite/bin/vite.js build && electron-builder --win nsis --publish never"
+  },
+  "dependencies": {
+    "koffi": "2.16.4"
+  },
+  "devDependencies": {
+    "electron": "latest",
+    "electron-builder": "latest"
+  },
+  "build": {
+    "appId": "app.onepieceit.camera",
+    "productName": "OnePieceIt Camera",
+    "directories": { "output": "release" },
+    "files": ["main.cjs", "preload.cjs", "dist/**/*", "package.json"],
+    "extraResources": [{ "from": "driver", "to": "driver" }],
+    "win": { "target": "nsis", "icon": "icon.png" },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "artifactName": "OnePieceIt-Camera-Setup.${ext}" }
+  }
+}

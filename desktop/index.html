@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:" />
+    <title>OnePieceIt Camera</title>
+    <link rel="stylesheet" href="./src/app.css" />
+  </head>
+  <body>
+    <main class="stage">
+      <div class="screen">
+        <video id="preview" autoplay muted playsinline></video>
+        <p id="screen-note" class="screen-note">Starting your camera...</p>
+      </div>
+      <div class="status" id="status">
+        <span class="dot" id="status-dot"></span>
+        <span id="status-text">Checking the OnePieceIt Camera...</span>
+        <button type="button" class="ghost" id="cam-install" hidden>Install the camera</button>
+      </div>
+      <p class="keys">In this window: <kbd>G</kbd> vanish, <kbd>2</kbd> Afterimage, <kbd>3</kbd> hand figure. Anywhere, even with Zoom in front: <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>, <kbd>2</kbd> or <kbd>3</kbd>.</p>
+    </main>
+
+    <aside class="panel">
+      <header>
+        <img src="./icon.png" alt="" width="28" height="28" />
+        <h1>OnePieceIt Camera</h1>
+      </header>
+
+      <label class="label" for="device">Your camera</label>
+      <select id="device"></select>
+
+      <h2>Vanish effect</h2>
+      <div class="grid" id="grid"></div>
+      <button type="button" class="go" id="vanish" disabled>Vanish</button>
+
+      <label class="row"><span>Afterimage <b class="tag">Pro</b></span><input type="checkbox" role="switch" id="trail" /></label>
+      <p class="hint">Neon outlines of you trail behind as you move, over a room drawn in green lines.</p>
+
+      <label class="row"><span>Hand figure <b class="tag">Pro</b></span><input type="checkbox" role="switch" id="figure" /></label>
+      <p class="hint">A glowing wire shape over your hand. Fingers up pick the shape (0 to 5). Your other hand opens to grow it, closes to shrink it, flicks to spin it and twists to tilt it.</p>
+
+      <label class="label" for="hand">Vanish with a hand sign</label>
+      <select id="hand"></select>
+      <p class="hint" id="hand-how"></p>
+
+      <label class="label" for="quality">Effect quality</label>
+      <select id="quality">
+        <option value="auto">Auto: fits this computer</option>
+        <option value="best">Best</option>
+        <option value="light">Light: for older computers</option>
+      </select>
+      <p class="hint" id="quality-note"></p>
+
+      <h2>Pro</h2>
+      <p class="hint" id="pro-state">Pro unlocks every effect, Afterimage and the hand figure. Codes come from OnePieceIt.</p>
+      <form class="pro" id="pro-form">
+        <input id="pro-code" placeholder="OPI-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" aria-label="Pro code" />
+        <button type="submit">Unlock</button>
+      </form>
+      <p class="hint" id="pro-note" role="status"></p>
+
+      <h2>The OnePieceIt Camera</h2>
+      <p class="hint">In Zoom, Meet, Teams, Discord or OBS, pick <b>OnePieceIt Camera</b> as your camera. Keep this app open while you call; it can sit minimised.</p>
+      <button type="button" class="ghost small" id="cam-remove" hidden>Remove the camera from Windows</button>
+
+      <p class="fine">Effects run on this computer only; nothing is uploaded. Camera driver: Softcam by tshino (MIT). Person and hand models: Google MediaPipe (Apache-2.0).</p>
+    </aside>
+    <script type="module" src="./src/app.ts"></script>
+  </body>
+</html>

@@ -222,3 +222,8 @@
 ## Extension zip fix and 1.1.0 (2026-12-16)
 - The 1.0.0 zip opened in Chrome tools but Windows Explorer called it invalid: every path started with "./" because tar packed ".". build.mjs now names the top-level files instead. Checked by extracting with the Windows shell's own zip handler (14 files).
 - 1.1.0 adds the hand figure (Alt+Shift+3, popup switch, Pro) and Afterimage on Alt+Shift+2. Same release tag and file name, so the install page link stays the same.
+
+## Desktop app held back (2026-12-17)
+- Built desktop/ (Electron 45, koffi 2.16.4 for the driver calls, Softcam renamed "OnePieceIt Camera" with its own class ID, built on GitHub's Windows runner since the laptop has no C++ compiler). Not released because Smart App Control, which is on here, blocks unsigned new binaries: both the driver DLL and Electron's helper DLLs. Shipping it unsigned would fail the same way for buyers with Smart App Control on.
+- koffi pinned to 2.16.4: 3.5.0 tried to compile itself (no compiler here). Electron's download cache moved from C: to E:/cache/electron.
+- Undo: delete desktop/, tsconfig.desktop.json, .github/workflows/softcam.yml and the softcam-v1.8.1-opi1 release.
