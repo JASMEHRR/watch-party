@@ -1,3 +1,28 @@
+# Hand control build (started 17 Dec 2026, overnight)
+
+## Goal
+1. Pinch slingshot game (original, inspired by @pirknn's reel): pinch the band, pull back, let go to launch; physics towers; 3 levels; score. On the site (/play.html, works on Mac) and in the desktop app.
+2. Control the computer with your hand (desktop app): cursor follows the finger, pinch clicks, pinch-hold drags, scroll, pause gesture. Smooth, no lag.
+3. Workspaces: named sets of apps, sites and folders, opened and laid out in one go; save what is open now as a workspace.
+4. Jarvis both ways: Jarvis can open workspaces, switch effects, turn hand control on or off and say what you are holding; gestures can summon Jarvis.
+5. "What am I holding": the camera names the object in your hand; one gesture sends it to Jarvis.
+6. Every suite passes; desktop app runs on this laptop (Electron 33.4.11).
+Collection check: all five camera reels JasMehr sent (neon trail x2, meeting-escape gestures, hand figure, crows) are built and live; the slingshot game is the new one.
+
+## Stages
+D1. done  Pinch slingshot game: /play.html, 3 levels, hand + mouse, tests/sling.mjs 13/13; steady 105 fps with camera + model
+D2. todo  Hand control of the mouse in the desktop app (koffi SendInput)
+D3. todo  Workspaces
+D4. todo  Jarvis bridge (local link with a private token, Jarvis tools)
+D5. todo  What am I holding (object detector in the background thread)
+D6. todo  Speed pass, full regression, docs, report
+
+## Now
+D2: hand control of the mouse in the desktop app.
+
+## Blocked
+(nothing yet)
+
 # Camera FX build (started 16 Dec 2026)
 
 ## Goal

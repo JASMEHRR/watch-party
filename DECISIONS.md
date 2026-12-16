@@ -257,3 +257,9 @@
 ## Figure sound: no more ringing, three styles to pick (2026-12-17)
 - JasMehr hated the metal drone ("more of the clock", "alarming tone"). Removed every sustained ringing tone. Found why it rang: any short pure tone sent into the echo comes out as a long thin whistle, so pings are now noise ticks.
 - Three styles, picked in a new "Figure sound" list (site and desktop app), default Swoosh: Swoosh (air that swirls left and right with the spin, a short blade "shing" on shape change), Hum (low soft energy hum rising with spin, deep "thoom" on change), Sparkle (tiny ticks that come faster as it spins, soft swell on change). Previews rendered offline and checked by spectrogram.
+
+## Pinch Shot game (2026-12-17, D1)
+- Inspired by @pirknn's reel, built original: name Pinch Shot, glowing orbs knocking pink cores off towers of wood, glass and stone; no birds, pigs, art or names from any existing game. Level 3 renamed "The Keep" so no reel wording is reused.
+- Physics: matter-js 0.20 (MIT), fixed 60 Hz steps. Pinch = thumb tip to index tip under 0.33 hand sizes, let go above 0.5 (gap stops flicker). Pull is relative to where the pinch started, x2.2, so a small hand movement is enough.
+- Hand model reuses HandWatch (background thread, 25 looks a second). About a 1 s hitch while the model first loads; steady play 105 to 110 fps, worst frame 24 ms (headless test).
+- Mouse and touch also play. Sounds: noise-based only (creak, whoosh, thud, glass, pop), no ringing tones.

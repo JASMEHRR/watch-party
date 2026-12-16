@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pinch Shot</title>
+    <meta name="description" content="A slingshot game you play with your hand on the camera. Pinch, pull back, let go." />
+    <link rel="stylesheet" href="/src/play.css" />
+  </head>
+  <body>
+    <canvas id="stage" aria-label="Pinch Shot game"></canvas>
+    <header class="bar">
+      <div class="title"><b>Pinch Shot</b><span id="level-name"></span></div>
+      <div class="stats">
+        <span class="stat"><small>Score</small><b id="score">0</b></span>
+        <span class="stat"><small>Orbs</small><b id="orbs">4</b></span>
+        <span class="stat"><small>Cores</small><b id="cores">2</b></span>
+      </div>
+      <div class="tools">
+        <select id="level" aria-label="Level"></select>
+        <button type="button" id="restart">Restart</button>
+        <button type="button" id="sound" aria-pressed="true">Sound on</button>
+        <button type="button" id="camera" aria-pressed="false">Camera off</button>
+      </div>
+    </header>
+    <div class="card" id="card">
+      <h1 id="card-title">Pinch Shot</h1>
+      <p id="card-text">Pinch your thumb and first finger to grab the band, pull back, let go to launch. Knock every glowing core off its tower.</p>
+      <p class="small" id="card-small">No camera? Drag the orb with your mouse or finger.</p>
+      <div class="card-btns">
+        <button type="button" class="go" id="card-go">Start with camera</button>
+        <button type="button" id="card-mouse">Play with mouse</button>
+      </div>
+    </div>
+    <p class="hint" id="hint" hidden></p>
+    <script type="module" src="/src/play.ts"></script>
+  </body>
+</html>
