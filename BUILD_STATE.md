@@ -8,6 +8,7 @@
 ## Stages
 C1. done (06dbb2c, live 39/39)  Afterimage rebuilt; Alt+Shift+2 in the extension
 C2. done (b0665ed, cab2154, live 48/48, extension 26/26)  Hand figure on the site and in the extension (1.1.0); zip fixed for Windows Explorer
+C4. done (3338523, live)  Lag fix: both models in a background thread; page cost per frame 21 ms to 0.3 ms
 C3. blocked  Desktop app (desktop/): Electron window reusing src/fx.ts, preview, keys, global shortcuts, Pro codes, "Install the camera" via the driver installer. Driver built by .github/workflows/softcam.yml (release softcam-v1.8.1-opi1). Not released: Smart App Control blocks it (see Blocked).
 
 ## Now
