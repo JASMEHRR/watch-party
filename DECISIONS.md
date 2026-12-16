@@ -206,3 +206,9 @@
 - Why an extension rather than a desktop virtual camera: a virtual camera for the Zoom or Teams desktop apps needs a signed camera driver on Windows and a system extension on Mac. That is a much bigger build and a paid signing certificate. The extension covers the browser versions for free.
 - Distribution: a GitHub release (free) and /extension.html with install steps (Load unpacked). A Chrome Web Store listing needs JasMehr's one-time 5 USD developer account.
 - Undo: delete extension/, tests/extension.mjs, public/extension.html and public/extension-icon.png, and the link in the effects panel.
+
+## Afterimage rebuilt from the Sandevistan tutorial (2026-12-16)
+- What: the trail now follows the TouchDesigner recipe JasMehr shared. Cut the person out, find the edges (Sobel), colour them through a ramp (dark, then the hue, then white), and stamp a copy every 6 frames with the hue turned 10 degrees. The copies feed back over each other and fade 5% a frame. The room behind gets the same in green only, and the live person goes on top. Key 2 switches it on or off and starts the loop over (Alt+Shift+2 in the extension, since a plain 2 would type into the call's chat).
+- Name: "Afterimage", not "Sandevistan" (a Cyberpunk 2077 term), to keep franchise names off the public site.
+- Edge detail by level: 384 px wide on best, 288 balanced, 192 light. Edges are only worked out on stamp frames, so it costs little.
+- Undo: revert this commit; the old version was coloured copies of the cut-out.

@@ -2,7 +2,7 @@
 // rules on outside scripts do not apply to it. page.js hands it the camera through a hidden video element; it hands
 // back the picture with effects drawn in through another one.
 import { COMBO, fxTier, HandWatch, preloadFx, setFxQuality, Teleporter, useVisionFiles, type FxId } from '../../src/fx';
-import { allowed, load, onChange, proOn, type ExtSettings, DEFAULTS } from './settings';
+import { allowed, load, onChange, proOn, save, type ExtSettings, DEFAULTS } from './settings';
 
 type Factory = unknown;
 const g = self as unknown as { ModuleFactory?: Factory };
@@ -141,7 +141,10 @@ setInterval(() => {
 chrome.runtime.onMessage.addListener((msg: unknown, _sender, send) => {
   const m = msg as { type?: string };
   if (m?.type === 'toggle') void toggle();
-  if (m?.type === 'state') send({ cameras: sessions.size, gone: [...sessions.values()].some((s) => s.fx.gone), tier: fxTier() });
+  // Afterimage on or off (Pro). Saving it reaches every camera through apply(), which also starts the loop over.
+  if (m?.type === 'afterimage' && proOn(settings)) void save({ ...settings, trail: !settings.trail });
+  if (m?.type === 'state')
+    send({ cameras: sessions.size, gone: [...sessions.values()].some((s) => s.fx.gone), trail: [...sessions.values()].some((s) => s.fx.trail), tier: fxTier() });
 });
 
 // Read the saved settings; apply() marks the page on or off, which page.js checks when the camera opens.

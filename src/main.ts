@@ -4238,7 +4238,7 @@ let fxLoading = false;
 let fxPreview: MediaStream | null = null;
 const fxMenu = $<HTMLDetailsElement>('fx-menu');
 const fxGo = $<HTMLButtonElement>('fx-go');
-const FX_PRO_TEXT = 'The rest of the camera effects and the afterimage trail are part of Pro. Crows, Log swap, Teleport, Dust, Smoke puff and Flash are free.';
+const FX_PRO_TEXT = 'The rest of the camera effects and Afterimage are part of Pro. Crows, Log swap, Teleport, Dust, Smoke puff and Flash are free.';
 
 function fxChoice(): FxId {
   const v = localStorage.getItem('wp-fx');
@@ -6406,6 +6406,10 @@ document.addEventListener('keydown', (e) => {
     case 'g':
     case 'G':
       if (!e.repeat) void toggleFx();
+      break;
+    case '2':
+      // Afterimage on or off; switching starts the loop over.
+      if (!e.repeat) void setTrail(!teleporter?.trail);
       break;
     case '?':
       openKeys();

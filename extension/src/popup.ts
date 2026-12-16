@@ -54,7 +54,7 @@ function render(): void {
   $<HTMLSelectElement>('quality').value = s.quality;
   if (pro && s.pro) {
     const when = s.pro.until === null ? 'for good' : `until ${new Date(s.pro.until).toLocaleDateString()}`;
-    $('pro-state').textContent = `Pro is on ${when}. Every effect and the trail are unlocked.`;
+    $('pro-state').textContent = `Pro is on ${when}. Every effect and Afterimage are unlocked.`;
   }
 }
 
@@ -114,7 +114,7 @@ async function main(): Promise<void> {
     const on = (e.target as HTMLInputElement).checked;
     if (on && !proOn(s)) {
       (e.target as HTMLInputElement).checked = false;
-      return note('The afterimage trail is part of Pro. Enter a code below.');
+      return note('Afterimage is part of Pro. Enter a code below.');
     }
     void change({ trail: on });
   });

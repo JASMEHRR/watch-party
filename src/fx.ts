@@ -33,11 +33,6 @@ const DURATION: Partial<Record<FxId, number>> = { crows: 1900, logswap: 1450, te
 const WARM_MS = 300;
 /** The plain picture runs this long before the effect starts. */
 const LEAD_MS = 250;
-/** Afterimage trail: a copy every 70 ms, kept for 560 ms, in a run of neon colours. */
-const TRAIL_EVERY_MS = 70;
-const TRAIL_LIFE_MS = 560;
-const TRAIL_COPIES = 8;
-const TRAIL_COLOURS = ['rgba(0,255,200,0.75)', 'rgba(0,170,255,0.75)', 'rgba(130,90,255,0.75)', 'rgba(255,60,240,0.75)', 'rgba(255,80,80,0.75)', 'rgba(255,210,60,0.75)', 'rgba(150,255,60,0.75)'];
 /** The width the model looks at. */
 const MW = 256;
 
@@ -46,9 +41,9 @@ const MW = 256;
 export type FxQuality = 'auto' | 'best' | 'light';
 export const isFxQuality = (v: unknown): v is FxQuality => v === 'auto' || v === 'best' || v === 'light';
 const TIERS = {
-  best: { maxW: 960, segMs: 60, frameMs: 33, crows: 110, feathers: 44, dust: 128, lookMs: 120 },
-  medium: { maxW: 640, segMs: 90, frameMs: 33, crows: 75, feathers: 30, dust: 96, lookMs: 160 },
-  light: { maxW: 480, segMs: 140, frameMs: 50, crows: 45, feathers: 18, dust: 64, lookMs: 240 },
+  best: { edges: 384, maxW: 960, segMs: 60, frameMs: 33, crows: 110, feathers: 44, dust: 128, lookMs: 120 },
+  medium: { edges: 288, maxW: 640, segMs: 90, frameMs: 33, crows: 75, feathers: 30, dust: 96, lookMs: 160 },
+  light: { edges: 192, maxW: 480, segMs: 140, frameMs: 50, crows: 45, feathers: 18, dust: 64, lookMs: 240 },
 } as const;
 export type FxTier = keyof typeof TIERS;
 const TIER_ORDER: readonly FxTier[] = ['best', 'medium', 'light'];
@@ -92,6 +87,103 @@ function stepDown(): boolean {
   }
   return true;
 }
+
+// ---------- Afterimage: edge stamps in a feedback loop ----------
+/** A copy is stamped every 6 frames and the hue turns 10 degrees each time; the copies fade a little each frame. */
+const TRAIL_EVERY = 6;
+const TRAIL_HUE_STEP = 10;
+const TRAIL_FADE = 0.05;
+/** How strong an edge has to be before it shows (the Threshold step), on a 0 to 255 scale. */
+const EDGE_MIN = 28;
+
+interface Edges {
+  w: number;
+  h: number;
+  src: [HTMLCanvasElement, CanvasRenderingContext2D];
+  alpha: [HTMLCanvasElement, CanvasRenderingContext2D];
+  person: [HTMLCanvasElement, CanvasRenderingContext2D];
+  room: [HTMLCanvasElement, CanvasRenderingContext2D];
+  lum: Float32Array;
+  mag: Float32Array;
+  img: ImageData;
+}
+
+function makeEdges(w: number, h: number): Edges {
+  const src = makeCanvas(w, h);
+  const person = makeCanvas(w, h);
+  return {
+    w,
+    h,
+    src,
+    alpha: makeCanvas(w, h),
+    person,
+    room: makeCanvas(w, h),
+    lum: new Float32Array(w * h),
+    mag: new Float32Array(w * h),
+    img: person[1].createImageData(w, h),
+  };
+}
+
+/** Sobel edge strength of lum, written into mag (0 at the border). */
+function sobel(lum: Float32Array, mag: Float32Array, w: number, h: number): void {
+  mag.fill(0);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const tl = lum[i - w - 1], t = lum[i - w], tr = lum[i - w + 1];
+      const l = lum[i - 1], r = lum[i + 1];
+      const bl = lum[i + w - 1], b = lum[i + w], br = lum[i + w + 1];
+      const gx = tr + 2 * r + br - tl - 2 * l - bl;
+      const gy = bl + 2 * b + br - tl - 2 * t - tr;
+      mag[i] = Math.sqrt(gx * gx + gy * gy);
+    }
+  }
+}
+
+/** Neon ramp: dark to the hue's full colour to white for the strongest edges. Returns [r, g, b]. */
+function ramp(hue: number, v: number): [number, number, number] {
+  const h = hue / 60;
+  const c = 255;
+  const x = c * (1 - Math.abs((h % 2) - 1));
+  const [r, g, b] = h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x];
+  const white = Math.max(0, v - 0.75) / 0.25;
+  const k = Math.min(1, v / 0.75);
+  return [(r + (255 - r) * white) * k, (g + (255 - g) * white) * k, (b + (255 - b) * white) * k];
+}
+
+/** One stamp: the person's edges in the hue of the moment, the room's edges in green. */
+function stampEdges(e: Edges, video: HTMLVideoElement, mask: HTMLCanvasElement, hue: number): void {
+  const { w, h, lum, mag, img } = e;
+  const [, sx] = e.src;
+  sx.drawImage(video, 0, 0, w, h);
+  const px = sx.getImageData(0, 0, w, h).data;
+  const [, ax] = e.alpha;
+  ax.clearRect(0, 0, w, h);
+  ax.drawImage(mask, 0, 0, w, h);
+  const al = ax.getImageData(0, 0, w, h).data;
+  const d = img.data;
+  for (const part of ['person', 'room'] as const) {
+    const inside = part === 'person';
+    for (let i = 0; i < w * h; i++) {
+      const a = al[i * 4 + 3] / 255;
+      // The cut-out (the Inside step): only this part's pixels, the rest black, so its outline counts as an edge.
+      lum[i] = (px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114) * (inside ? a : 1 - a);
+    }
+    sobel(lum, mag, w, h);
+    for (let i = 0; i < w * h; i++) {
+      const v = Math.min(1, Math.max(0, (mag[i] / 4 - EDGE_MIN) / 100));
+      const [r, g, b] = inside ? ramp(hue, v) : [0, 255 * v * 0.8, 70 * v * 0.8];
+      d[i * 4] = r;
+      d[i * 4 + 1] = g;
+      d[i * 4 + 2] = b;
+      d[i * 4 + 3] = v > 0 ? 255 : 0;
+    }
+    // putImageData ignores blending, so go through the spare canvas and add it on top of the loop.
+    sx.putImageData(img, 0, 0);
+    e[part][1].drawImage(e.src[0], 0, 0);
+  }
+}
+
 
 /** Safari draws canvas blur only in newer versions: check once and use a stand-in where it is missing. */
 const canBlur = typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
@@ -909,10 +1001,9 @@ export class Teleporter {
   private plateReady = false;
   private phase: Phase = 'idle';
   private trailOn = false;
-  private ghosts: Array<[HTMLCanvasElement, CanvasRenderingContext2D, number]> = [];
-  private spare: Array<[HTMLCanvasElement, CanvasRenderingContext2D, number]> = [];
-  private lastGhost = 0;
-  private ghostCount = 0;
+  private edges: Edges | null = null;
+  private trailFrame = 0;
+  private hue = 0;
   private effect: FxId = 'crows';
   private started = 0;
   private seed = 1;
@@ -980,8 +1071,14 @@ export class Teleporter {
 
   set trail(on: boolean) {
     this.trailOn = on;
-    this.spare.push(...this.ghosts);
-    this.ghosts = [];
+    this.resetTrail();
+  }
+
+  /** Clears the loop and starts the colours over (key 2 does this as it switches). */
+  resetTrail(): void {
+    this.trailFrame = 0;
+    this.hue = 0;
+    if (this.edges) for (const [c, x] of [this.edges.person, this.edges.room]) x.clearRect(0, 0, c.width, c.height);
   }
 
   get busy(): boolean {
@@ -1052,7 +1149,7 @@ export class Teleporter {
       const t1 = performance.now();
       if (fresh) this.updatePlate(active);
       const t2 = performance.now();
-      if (active && this.phase === 'idle') this.composeTrail(now, fresh);
+      if (active && this.phase === 'idle') this.composeTrail();
       else if (active) this.compose(now);
       if (active) {
         const t3 = performance.now();
@@ -1095,10 +1192,11 @@ export class Teleporter {
       if (corners - mid > 0.5) this.invert = true;
       else if (mid - corners > 0.5) this.invert = false;
     } else {
-      // Test stand-in: an oval where a person would sit.
+      // Test stand-in: an oval where a person would sit (a test can move it sideways with opiFxFakeX).
+      const cx = (globalThis as { opiFxFakeX?: number }).opiFxFakeX ?? 0.5;
       for (let y = 0; y < this.mh; y++) {
         for (let x = 0; x < MW; x++) {
-          const dx = (x / MW - 0.5) / 0.18;
+          const dx = (x / MW - cx) / 0.18;
           const dy = (y / this.mh - 0.62) / 0.42;
           this.conf[y * MW + x] = dx * dx + dy * dy < 1 ? 1 : 0;
         }
@@ -1227,8 +1325,13 @@ export class Teleporter {
     }
   }
 
-  /** You, plus fading coloured copies of where you were a moment ago. */
-  private composeTrail(now: number, fresh: boolean): void {
+  /**
+   * Afterimage: the neon trail look. Following the TouchDesigner recipe it is modelled on: cut the person out,
+   * find the edges, colour them through a ramp, stamp a copy every 6 frames turning the hue by 10 degrees each
+   * time, and feed the copies back over each other so they linger and fade. The room behind gets the same
+   * treatment in green only. The live person goes on top.
+   */
+  private composeTrail(): void {
     const { W, H } = this;
     const [personCanvas, pc] = this.person;
     pc.globalCompositeOperation = 'source-over';
@@ -1237,31 +1340,37 @@ export class Teleporter {
     pc.globalCompositeOperation = 'destination-in';
     pc.drawImage(this.mask[0], 0, 0, W, H);
     pc.globalCompositeOperation = 'source-over';
-    // A new copy every TRAIL_EVERY_MS, taken when the cut-out is fresh so it lines up with the picture.
-    if (fresh && now - this.lastGhost >= TRAIL_EVERY_MS) {
-      this.lastGhost = now;
-      const g = this.spare.pop() ?? [...makeCanvas(Math.round(W / 2), Math.round(H / 2)), 0];
-      const [gc, gx] = g;
-      gx.globalCompositeOperation = 'source-over';
-      gx.clearRect(0, 0, gc.width, gc.height);
-      gx.drawImage(personCanvas, 0, 0, gc.width, gc.height);
-      gx.globalCompositeOperation = 'source-atop';
-      gx.fillStyle = TRAIL_COLOURS[this.ghostCount++ % TRAIL_COLOURS.length];
-      gx.fillRect(0, 0, gc.width, gc.height);
-      g[2] = now;
-      this.ghosts.push(g);
+
+    const ew = TIERS[tier].edges;
+    const eh = Math.max(8, Math.round((ew * H) / W));
+    if (!this.edges || this.edges.w !== ew) this.edges = makeEdges(ew, eh);
+    const e = this.edges;
+    // The feedback loop: everything stamped so far fades a little every frame.
+    for (const [, fx] of [e.person, e.room]) {
+      fx.globalCompositeOperation = 'destination-out';
+      fx.fillStyle = `rgba(0,0,0,${TRAIL_FADE})`;
+      fx.fillRect(0, 0, ew, eh);
+      fx.globalCompositeOperation = 'lighter';
     }
-    while (this.ghosts.length && (this.ghosts.length > TRAIL_COPIES || now - this.ghosts[0][2] > TRAIL_LIFE_MS)) {
-      this.spare.push(this.ghosts.shift()!);
+    if (this.trailFrame++ % TRAIL_EVERY === 0) {
+      stampEdges(e, this.video, this.mask[0], this.hue);
+      this.hue = (this.hue + TRAIL_HUE_STEP) % 360;
     }
     const ctx = this.out;
-    ctx.drawImage(this.video, 0, 0, W, H);
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    for (const [gc, , at] of this.ghosts) {
-      ctx.globalAlpha = 0.75 * (1 - (now - at) / TRAIL_LIFE_MS);
-      ctx.drawImage(gc, 0, 0, W, H);
+    ctx.fillStyle = '#04060a';
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(e.room[0], 0, 0, W, H);
+    // A soft copy underneath gives the lines their neon glow.
+    if (canBlur) {
+      ctx.filter = `blur(${Math.max(2, W / 240)}px)`;
+      ctx.drawImage(e.person[0], 0, 0, W, H);
+      ctx.filter = 'none';
     }
+    ctx.drawImage(e.person[0], 0, 0, W, H);
+    ctx.drawImage(e.person[0], 0, 0, W, H);
     ctx.restore();
     ctx.drawImage(personCanvas, 0, 0);
   }

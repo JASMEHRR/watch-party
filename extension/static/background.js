@@ -1,10 +1,12 @@
-// OnePieceIt Camera FX: the keyboard shortcut (Alt+Shift+V) tells the open call tab to vanish or come back.
+// OnePieceIt Camera FX: keyboard shortcuts. Alt+Shift+V vanishes or brings you back; Alt+Shift+2 switches
+// Afterimage on or off. Both go to the call tab.
 chrome.commands.onCommand.addListener(async (command) => {
-  if (command !== 'toggle-vanish') return;
+  const type = command === 'toggle-vanish' ? 'toggle' : command === 'toggle-afterimage' ? 'afterimage' : null;
+  if (!type) return;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab || tab.id === undefined) return;
   try {
-    await chrome.tabs.sendMessage(tab.id, { type: 'toggle' });
+    await chrome.tabs.sendMessage(tab.id, { type });
   } catch {
     // The tab is not a call site the extension runs on.
   }

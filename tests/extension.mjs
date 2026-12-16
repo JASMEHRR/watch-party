@@ -94,6 +94,24 @@ try {
   await send({ type: 'toggle' });
   check('and brings you back', !!(await waitFor(() => fxState(page).then((d) => d.opiFxState === 'here'), 10000)));
 
+  // Afterimage (Alt+Shift+2) needs Pro: refused without it, on with it. The stored Pro entry here is a test value.
+  await send({ type: 'afterimage' });
+  await sleep(800);
+  check('Afterimage stays off without Pro', (await send({ type: 'state' }))?.trail === false);
+  await sw.evaluate(async () => {
+    const { opiFx } = await chrome.storage.local.get('opiFx');
+    await chrome.storage.local.set({ opiFx: { ...(opiFx ?? {}), pro: { code: 'TESTTESTTEST', until: null } } });
+  });
+  await sleep(500);
+  await send({ type: 'afterimage' });
+  check('Alt+Shift+2 switches Afterimage on with Pro', !!(await waitFor(() => send({ type: 'state' }).then((x) => x?.trail === true), 8000)));
+  await send({ type: 'afterimage' });
+  check('and off again', !!(await waitFor(() => send({ type: 'state' }).then((x) => x?.trail === false), 8000)));
+  await sw.evaluate(async () => {
+    const { opiFx } = await chrome.storage.local.get('opiFx');
+    await chrome.storage.local.set({ opiFx: { ...opiFx, pro: null } });
+  });
+
   // The popup.
   const pop = await ctx.newPage();
   await pop.setViewportSize({ width: 340, height: 1100 });

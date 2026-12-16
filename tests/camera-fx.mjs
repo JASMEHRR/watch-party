@@ -192,6 +192,14 @@ try {
   await host.evaluate(() => (document.getElementById('fx-menu').open = true));
   await host.click('#fx-trail-check');
   const plain = await waitFor(() => fxState(host).then((s) => (!s.trail && s.sending === 'camera' ? s : null)), 6000);
+  await host.evaluate(() => {
+    document.getElementById('fx-menu').open = false;
+    document.activeElement?.blur();
+  });
+  await host.keyboard.press('2');
+  check('key 2 switches Afterimage on', !!(await waitFor(() => fxState(host).then((s) => s.trail && s.sending === 'effect'), 8000)));
+  await host.keyboard.press('2');
+  check('and key 2 again switches it off', !!(await waitFor(() => fxState(host).then((s) => !s.trail && s.sending === 'camera'), 8000)));
   check('switching the trail off goes back to the plain camera', !!plain, JSON.stringify(await fxState(host)));
   await host.evaluate(() => (document.getElementById('fx-menu').open = false));
 

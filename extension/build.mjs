@@ -88,6 +88,7 @@ const manifest = {
   host_permissions: ['https://onepieceit.vercel.app/*'],
   commands: {
     'toggle-vanish': { suggested_key: { default: 'Alt+Shift+V' }, description: 'Vanish or come back' },
+    'toggle-afterimage': { suggested_key: { default: 'Alt+Shift+2' }, description: 'Afterimage on or off' },
   },
   content_scripts: [
     { matches: SITES, js: ['page.js'], run_at: 'document_start', world: 'MAIN', all_frames: true },
