@@ -6,7 +6,7 @@ import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCo
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
 import { HandFigure } from './handfigure';
-import { FigureSound } from './figuresound';
+import { FIGURE_SOUND_STYLES, FigureSound, isFigureSoundStyle, type FigureSoundStyle } from './figuresound';
 import { COMBO, EFFECTS, FREE_FX, fxTier, HAND_SIGNS, HandWatch, isFxId, isFxQuality, isHandSign, isTrailStyle, setFxQuality, Teleporter, type FxId, type FxTier, type HandSign, type TrailStyle } from './fx';
 import { canDenoise, denoiseTrack, type Denoised } from './denoise';
 import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
@@ -4496,7 +4496,7 @@ let figureSoundOn = localStorage.getItem('wp-fx-figure-sound') !== 'off';
 function figureSounds(): FigureSound | null {
   if (!figureSoundOn) return null;
   try {
-    figureSound ??= new FigureSound();
+    figureSound ??= new FigureSound(figureSoundStyle);
     figureSound.resume();
   } catch (err) {
     console.warn('Figure sounds could not start:', err);
@@ -4504,6 +4504,22 @@ function figureSounds(): FigureSound | null {
   }
   return figureSound;
 }
+let figureSoundStyle: FigureSoundStyle = ((): FigureSoundStyle => {
+  const v = localStorage.getItem('wp-fx-figure-sound-style');
+  return isFigureSoundStyle(v) ? v : 'swoosh';
+})();
+const figureStyleSelect = $<HTMLSelectElement>('fx-figure-sound-style');
+for (const s of FIGURE_SOUND_STYLES) figureStyleSelect.add(new Option(s.name, s.id));
+figureStyleSelect.value = figureSoundStyle;
+figureStyleSelect.addEventListener('change', () => {
+  figureSoundStyle = isFigureSoundStyle(figureStyleSelect.value) ? figureStyleSelect.value : 'swoosh';
+  localStorage.setItem('wp-fx-figure-sound-style', figureSoundStyle);
+  if (!figureSound) return;
+  // Switching style mid-way: quiet the old one's hum, then play a sample of the new one.
+  figureSound.leave();
+  figureSound.style = figureSoundStyle;
+  if (teleporter?.figure && figureSoundOn) figureSound.appear();
+});
 const figureSoundCheck = $<HTMLInputElement>('fx-figure-sound');
 figureSoundCheck.checked = figureSoundOn;
 figureSoundCheck.addEventListener('change', () => {

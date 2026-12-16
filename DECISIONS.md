@@ -253,3 +253,7 @@
 ## Figure sound redone as spinning metal (2026-12-17)
 - JasMehr: the bell chimes sounded like "we won something". Replaced with spinning metal: a drone made of the out-of-tune overtones of a struck plate, played in beating pairs so it wobbles faster as the figure spins faster; a metallic whirr (noise through a short feedback echo) that rises with spin; struck-metal hits on shape change (same metal every time, no melody); a 4.5 s bright echo tail (the afterglow); spin-down on leave. Checked by rendering a scripted 9 s run offline and reading its spectrogram (I cannot listen). Undo: git revert this commit.
 - Desktop app: trail look picker (Afterimage or Neon echo), Figure sounds switch, switch renamed "Trail" to match the site.
+
+## Figure sound: no more ringing, three styles to pick (2026-12-17)
+- JasMehr hated the metal drone ("more of the clock", "alarming tone"). Removed every sustained ringing tone. Found why it rang: any short pure tone sent into the echo comes out as a long thin whistle, so pings are now noise ticks.
+- Three styles, picked in a new "Figure sound" list (site and desktop app), default Swoosh: Swoosh (air that swirls left and right with the spin, a short blade "shing" on shape change), Hum (low soft energy hum rising with spin, deep "thoom" on change), Sparkle (tiny ticks that come faster as it spins, soft swell on change). Previews rendered offline and checked by spectrogram.

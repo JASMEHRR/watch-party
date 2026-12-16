@@ -20,7 +20,7 @@ import {
   type HandSign,
   type TrailStyle,
 } from '../../src/fx';
-import { FigureSound } from '../../src/figuresound';
+import { FIGURE_SOUND_STYLES, FigureSound, isFigureSoundStyle, type FigureSoundStyle } from '../../src/figuresound';
 import { HandFigure } from '../../src/handfigure';
 import { hashCode, normalizeCode } from '../../src/procode';
 
@@ -61,6 +61,7 @@ interface Settings {
   trailStyle: TrailStyle;
   figure: boolean;
   figureSound: boolean;
+  soundStyle: FigureSoundStyle;
   quality: FxQuality;
   pro: { code: string; until: number | null } | null;
 }
@@ -82,6 +83,7 @@ function loadSettings(): Settings {
     trailStyle: isTrailStyle(r.trailStyle) ? r.trailStyle : 'ghost',
     figure: r.figure === true,
     figureSound: r.figureSound !== false,
+    soundStyle: isFigureSoundStyle(r.soundStyle) ? r.soundStyle : 'swoosh',
     quality: isFxQuality(r.quality) ? r.quality : 'auto',
     pro,
   };
@@ -207,7 +209,7 @@ function applyModes(): void {
 let sound: FigureSound | null = null;
 function figureSound(): FigureSound | null {
   try {
-    sound ??= new FigureSound();
+    sound ??= new FigureSound(settings.soundStyle);
     sound.resume();
   } catch (err) {
     console.warn('figure sounds unavailable', err);
@@ -345,6 +347,7 @@ function renderControls(): void {
   $<HTMLInputElement>('figure').checked = settings.figure && pro;
   $<HTMLSelectElement>('trail-style').value = settings.trailStyle;
   $<HTMLInputElement>('figure-sound').checked = settings.figureSound;
+  $<HTMLSelectElement>('sound-style').value = settings.soundStyle;
   $<HTMLSelectElement>('hand').value = settings.hand ?? 'none';
   $('hand-how').textContent = HAND_SIGNS.find((h) => h.id === settings.hand)?.how ?? 'Off. Use the button or the keys instead.';
   $<HTMLSelectElement>('quality').value = settings.quality;
@@ -413,6 +416,15 @@ function setup(): void {
   style.addEventListener('change', () => {
     save({ trailStyle: isTrailStyle(style.value) ? style.value : 'ghost' });
     applyModes();
+  });
+  const soundStyle = $<HTMLSelectElement>('sound-style');
+  for (const s of FIGURE_SOUND_STYLES) soundStyle.add(new Option(s.name, s.id));
+  soundStyle.addEventListener('change', () => {
+    save({ soundStyle: isFigureSoundStyle(soundStyle.value) ? soundStyle.value : 'swoosh' });
+    if (!sound) return;
+    sound.leave();
+    sound.style = settings.soundStyle;
+    if (fx?.figure && settings.figureSound) sound.appear();
   });
   $<HTMLInputElement>('figure-sound').addEventListener('change', (e) => {
     save({ figureSound: (e.target as HTMLInputElement).checked });
