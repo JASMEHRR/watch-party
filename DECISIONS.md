@@ -227,3 +227,9 @@
 - Built desktop/ (Electron 45, koffi 2.16.4 for the driver calls, Softcam renamed "OnePieceIt Camera" with its own class ID, built on GitHub's Windows runner since the laptop has no C++ compiler). Not released because Smart App Control, which is on here, blocks unsigned new binaries: both the driver DLL and Electron's helper DLLs. Shipping it unsigned would fail the same way for buyers with Smart App Control on.
 - koffi pinned to 2.16.4: 3.5.0 tried to compile itself (no compiler here). Electron's download cache moved from C: to E:/cache/electron.
 - Undo: delete desktop/, tsconfig.desktop.json, .github/workflows/softcam.yml and the softcam-v1.8.1-opi1 release.
+
+## Lag fix: models in background threads (2026-12-17)
+- Measured in real Chrome on this laptop (Intel UHD, 8 cores): with an effect on, reading the cut-out model's answer back from the graphics chip cost about 21 ms on every frame, on the page's own thread, so the movie and buttons stuttered (stalls up to 450 ms).
+- Now both models (cut-out and hands) run in their own thread (src/visionworker.ts); the page sends a frame when the thread is free and uses the newest answer. Result: 0.3 ms per frame on the page, page at full speed, worst stall 16 ms, effect steady at 30 frames a second.
+- The extension keeps the old path (call sites' rules block page threads): extension/src/novisionthread.ts stands in for src/visionthread.ts in its build. Any browser that cannot start the thread falls back the same way.
+- Undo: revert this commit.

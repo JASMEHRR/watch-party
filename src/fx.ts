@@ -4,6 +4,8 @@
 // gone the call sees your room: a picture of what is behind you, built up from the frames where you were not.
 import { HandFigure } from './handfigure';
 import type { ImageSegmenter } from '@mediapipe/tasks-vision';
+import type { VisionFrame, VisionInit, VisionKind, VisionReply } from './visionworker';
+import { makeVisionWorker } from './visionthread';
 
 export type FxId = 'crows' | 'logswap' | 'teleport' | 'dust' | 'smoke' | 'flash' | 'beam' | 'swirl' | 'ring' | 'glitch' | 'zap' | 'scatter' | 'poof';
 
@@ -298,6 +300,94 @@ function oneAtATime<T>(make: () => Promise<T>): Promise<T> {
   const next = visionQueue.then(make, make);
   visionQueue = next.catch(() => undefined);
   return next;
+}
+
+// ---------- Models in a background thread ----------
+/**
+ * A model running in its own thread (src/visionworker.ts). Frames go in only while it is free; take() hands back
+ * the newest answer once. Reading the model's answer back from the graphics chip stalls whichever thread does it,
+ * so doing it here keeps the page smooth.
+ */
+export class OffThread<R> {
+  private busy = false;
+  private latest: R | null = null;
+  private dead = false;
+
+  private constructor(private readonly worker: Worker) {
+    worker.addEventListener('message', (e: MessageEvent<VisionReply>) => {
+      const m = e.data;
+      if (m.type === 'mask') this.latest = m.mask as R | null;
+      else if (m.type === 'hands') this.latest = { landmarks: m.landmarks, gestures: m.gestures } as R;
+      if (m.type === 'mask' || m.type === 'hands' || m.type === 'failed') this.busy = false;
+    });
+    worker.addEventListener('error', () => {
+      this.dead = true;
+    });
+  }
+
+  static async start<R>(kind: VisionKind, model: string): Promise<OffThread<R>> {
+    if (__OPI_EXT__ || typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined') throw new Error('no background threads here');
+    const fs = await files.fileset();
+    const abs = (u: string): string => new URL(u, location.href).href;
+    const worker = makeVisionWorker();
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error('the background model took too long to start')), 45_000);
+      worker.addEventListener('message', function first(e: MessageEvent<VisionReply>) {
+        if (e.data.type !== 'ready' && e.data.type !== 'error') return;
+        window.clearTimeout(timer);
+        worker.removeEventListener('message', first);
+        if (e.data.type === 'ready') resolve();
+        else reject(new Error(e.data.message));
+      });
+      worker.addEventListener('error', (e) => {
+        window.clearTimeout(timer);
+        reject(new Error(e.message || 'the background thread failed'));
+      });
+      const init: VisionInit = { type: 'init', kind, loader: abs(fs.wasmLoaderPath), wasm: abs(fs.wasmBinaryPath), model: abs(model) };
+      worker.postMessage(init);
+    }).catch((err: unknown) => {
+      worker.terminate();
+      throw err;
+    });
+    return new OffThread<R>(worker);
+  }
+
+  get alive(): boolean {
+    return !this.dead;
+  }
+
+  /** Sends a frame if the thread is free, scaled to the given size. */
+  send(src: HTMLCanvasElement | HTMLVideoElement, t: number, width: number, height: number): void {
+    if (this.busy || this.dead) return;
+    this.busy = true;
+    createImageBitmap(src, { resizeWidth: width, resizeHeight: height, resizeQuality: 'low' })
+      .then((bitmap) => {
+        const msg: VisionFrame = { type: 'frame', bitmap, t };
+        this.worker.postMessage(msg, [bitmap]);
+      })
+      .catch(() => {
+        this.busy = false;
+      });
+  }
+
+  take(): R | null {
+    const r = this.latest;
+    this.latest = null;
+    return r;
+  }
+}
+
+export type HandsResult = { landmarks: Pt3[][]; gestures: Array<Array<{ categoryName: string; score: number }>> };
+type Pt3 = { x: number; y: number; z: number };
+
+let segThread: Promise<OffThread<Float32Array> | null> | null = null;
+/** The cut-out model in a background thread, or null where that cannot run (then it runs on the page). */
+function segmenterThread(): Promise<OffThread<Float32Array> | null> {
+  segThread ??= OffThread.start<Float32Array>('seg', files.segmenter).catch((err: unknown) => {
+    console.info('Camera effects: background model unavailable, using the page instead.', err);
+    return null;
+  });
+  return segThread;
 }
 
 let modelLoad: Promise<ImageSegmenter> | null = null;
@@ -1022,6 +1112,7 @@ export class Teleporter {
     readonly source: MediaStreamTrack,
     private readonly video: HTMLVideoElement,
     private readonly seg: ImageSegmenter | null,
+    private readonly segOff: OffThread<Float32Array> | null = null,
   ) {
     const vw = video.videoWidth || 640;
     const vh = video.videoHeight || 360;
@@ -1049,7 +1140,9 @@ export class Teleporter {
 
   /** Loads the model (or a stand-in oval for tests) and starts watching the camera. */
   static async create(source: MediaStreamTrack, fake = false): Promise<Teleporter> {
-    const seg = fake ? null : await model();
+    // A background thread where possible; the page itself where not (the extension, older browsers).
+    const segOff = fake ? null : await segmenterThread();
+    const seg = fake || segOff ? null : await model();
     const video = await hiddenVideo(source);
     if (!video.videoWidth) {
       await new Promise<void>((resolve) => {
@@ -1060,7 +1153,7 @@ export class Teleporter {
         }, { once: true });
       });
     }
-    return new Teleporter(source, video, seg);
+    return new Teleporter(source, video, seg, segOff);
   }
 
   get gone(): boolean {
@@ -1145,12 +1238,13 @@ export class Teleporter {
         this.out.drawImage(this.video, 0, 0, this.W, this.H);
         if (now - this.lastWarm < WARM_MS) return;
       }
-      const fresh = masked ? now - this.lastSeg >= TIERS[tier].segMs : now - this.lastWarm >= WARM_MS;
-      if (fresh) this.lastWarm = now;
-      if (fresh) {
+      const due = masked ? now - this.lastSeg >= TIERS[tier].segMs : now - this.lastWarm >= WARM_MS;
+      if (due) {
+        this.lastWarm = now;
         this.lastSeg = now;
-        this.readMask(now);
       }
+      // With the model in a background thread, an answer can land on any frame; use it the moment it does.
+      const fresh = this.readMask(now, due);
       const t1 = performance.now();
       if (fresh) this.updatePlate(active);
       const t2 = performance.now();
@@ -1175,11 +1269,25 @@ export class Teleporter {
     }
   };
 
-  private readMask(now: number): void {
+  /** Updates the cut-out; true when there is a new one. `send` says a new look at the camera is due. */
+  private readMask(now: number, send: boolean): boolean {
     const [small, sctx] = this.small;
-    sctx.drawImage(this.video, 0, 0, MW, this.mh);
     const n = this.conf.length;
-    if (this.seg) {
+    if (this.segOff?.alive) {
+      if (send) {
+        sctx.drawImage(this.video, 0, 0, MW, this.mh);
+        this.segOff.send(small, now, MW, this.mh);
+      }
+      const next = this.segOff.take();
+      if (!next || next.length < n) return false;
+      const conf = this.conf;
+      if (this.hasConf) for (let i = 0; i < n; i++) conf[i] = next[i] * 0.65 + conf[i] * 0.35;
+      else conf.set(next.subarray(0, n));
+      this.hasConf = true;
+      this.checkInvert();
+    } else if (this.seg) {
+      if (!send) return false;
+      sctx.drawImage(this.video, 0, 0, MW, this.mh);
       const res = this.seg.segmentForVideo(small, now);
       const masks = res.confidenceMasks ?? [];
       const m = masks[masks.length > 1 ? 1 : 0];
@@ -1192,13 +1300,9 @@ export class Teleporter {
         this.hasConf = true;
       }
       res.close();
-      // Some builds of the model answer "background" rather than "person": the person is usually in the
-      // middle, so compare the middle with the corners and flip when they disagree strongly.
-      const mid = this.conf[Math.floor(this.mh * 0.6) * MW + MW / 2];
-      const corners = (this.conf[0] + this.conf[MW - 1]) / 2;
-      if (corners - mid > 0.5) this.invert = true;
-      else if (mid - corners > 0.5) this.invert = false;
+      this.checkInvert();
     } else {
+      if (!send) return false;
       // Test stand-in: an oval where a person would sit (a test can move it sideways with opiFxFakeX).
       const cx = (globalThis as { opiFxFakeX?: number }).opiFxFakeX ?? 0.5;
       for (let y = 0; y < this.mh; y++) {
@@ -1252,6 +1356,18 @@ export class Teleporter {
       const h = mix(b.h, next.h);
       this.box = { x, y, w, h, cx: x + w / 2, cy: y + h / 2 };
     }
+    return true;
+  }
+
+  /**
+   * Some builds of the model answer "background" rather than "person": the person is usually in the middle, so
+   * compare the middle with the corners and flip when they disagree strongly.
+   */
+  private checkInvert(): void {
+    const mid = this.conf[Math.floor(this.mh * 0.6) * MW + MW / 2];
+    const corners = (this.conf[0] + this.conf[MW - 1]) / 2;
+    if (corners - mid > 0.5) this.invert = true;
+    else if (mid - corners > 0.5) this.invert = false;
   }
 
   /** Keeps a picture of the room behind you, from the parts of each frame where you are not. */
@@ -1579,6 +1695,16 @@ async function createGestureModel(): Promise<GestureModel> {
   });
 }
 
+let handsThreadLoad: Promise<OffThread<HandsResult> | null> | null = null;
+/** The hand model in a background thread, or null where that cannot run. */
+function handsThread(): Promise<OffThread<HandsResult> | null> {
+  handsThreadLoad ??= OffThread.start<HandsResult>('hands', files.gesture || GESTURE_URL).catch((err: unknown) => {
+    console.info('Hand signs: background model unavailable, using the page instead.', err);
+    return null;
+  });
+  return handsThreadLoad;
+}
+
 function gestureModel(): Promise<GestureModel> {
   gestureLoad ??= createGestureModel().catch((err) => {
     gestureLoad = null;
@@ -1603,6 +1729,7 @@ export class HandWatch {
     /** The sign that vanishes you, or null when only the hand figure is listening. */
     public sign: HandSign | null,
     private readonly onSign: (seen: string) => void,
+    private readonly off: OffThread<HandsResult> | null = null,
   ) {
     this.timer = new Ticker(TIERS[tier].lookMs, this.look);
   }
@@ -1618,9 +1745,10 @@ export class HandWatch {
 
   /** `fake` skips the model, for tests: they hand in what the camera "sees" with feed(). */
   static async create(source: MediaStreamTrack, sign: HandSign | null, onSign: (seen: string) => void, fake = false): Promise<HandWatch> {
-    const model = fake ? null : await gestureModel();
+    const off = fake ? null : await handsThread();
+    const model = fake || off ? null : await gestureModel();
     const video = await hiddenVideo(source);
-    return new HandWatch(source, video, model, sign, onSign);
+    return new HandWatch(source, video, model, sign, onSign, off);
   }
 
   /** One look at the camera: every sign seen now (none is an empty list). */
@@ -1660,10 +1788,20 @@ export class HandWatch {
   }
 
   private readonly look = (): void => {
-    if (!this.model || this.video.readyState < 2 || this.source.readyState !== 'live') return;
+    if ((!this.model && !this.off?.alive) || this.video.readyState < 2 || this.source.readyState !== 'live') return;
     try {
       const now = performance.now();
-      const res = this.model.recognizeForVideo(this.video, now);
+      let res: HandsResult | null;
+      if (this.off?.alive) {
+        // Hand points are 0 to 1 across the picture, so a smaller copy reads the same and costs less.
+        const vw = this.video.videoWidth || 640;
+        const vh = this.video.videoHeight || 360;
+        const w = Math.min(480, vw);
+        this.off.send(this.video, now, w, Math.round((w * vh) / vw));
+        res = this.off.take();
+        if (!res) return;
+      } else if (this.model) res = this.model.recognizeForVideo(this.video, now);
+      else return;
       const aspect = (this.video.videoWidth || 16) / (this.video.videoHeight || 9);
       this.onHandsFn?.(res.landmarks, aspect);
       const seen = readSeal(res.landmarks, aspect);

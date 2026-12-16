@@ -36,6 +36,7 @@ async function bundle(entry, file) {
     root,
     logLevel: 'warn',
     define: { __OPI_EXT__: 'true' },
+    resolve: { alias: [{ find: /^\.\/visionthread$/, replacement: join(here, 'src', 'novisionthread.ts') }] },
     build: {
       target: 'es2022',
       outDir: out,
