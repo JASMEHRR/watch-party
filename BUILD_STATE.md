@@ -1,4 +1,22 @@
-# OnePieceIt redesign: Cinema glass (started 14 Dec 2026)
+# Camera FX build (started 16 Dec 2026)
+
+## Goal
+1. Afterimage looks like the TouchDesigner neon trail tutorial; key 2 switches it and restarts the loop.
+2. Hand figure: wire shape over the hand, fingers pick the shape, the other hand sizes, spins and tilts it.
+3. A Windows desktop app that puts these effects on a camera every app can pick (Zoom, Meet, Discord, OBS), free.
+
+## Stages
+C1. done (06dbb2c, live 39/39)  Afterimage rebuilt; Alt+Shift+2 in the extension
+C2. done (b0665ed, cab2154, live 48/48, extension 26/26)  Hand figure on the site and in the extension (1.1.0); zip fixed for Windows Explorer
+C3. todo  Desktop app: Electron window reusing src/fx.ts, Softcam virtual camera built in GitHub Actions, installer on GitHub releases
+
+## Now
+C3: set up the Softcam build workflow, then the Electron shell.
+
+## Blocked (camera build)
+- Chrome Web Store listing needs JasMehr's one-time 5 USD developer account. Until then: load unpacked from the zip.
+
+# Earlier: OnePieceIt redesign: Cinema glass (started 14 Dec 2026)
 
 ## Goal (JasMehr picked look C from E:/imp/scratch/watch-party/previews/preview.html?v=c)
 1. No Jarvis orb anywhere (it belongs to Ascend only).
