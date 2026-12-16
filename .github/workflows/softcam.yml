@@ -1,0 +1,66 @@
+# Builds the virtual camera driver for the OnePieceIt desktop app on a Windows runner (the laptop has no C++ compiler)
+# and puts it on a release for the app's build to download.
+# Source: tshino/softcam (MIT), renamed "OnePieceIt Camera" with its own class ID so it never clashes with another
+# Softcam install.
+name: Build virtual camera
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SOFTCAM_TAG: v1.8.1
+  RELEASE_TAG: softcam-v1.8.1-opi1
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Get Softcam
+        shell: bash
+        run: git clone --depth 1 --branch "$SOFTCAM_TAG" https://github.com/tshino/softcam.git softcam
+
+      - name: Rename the camera
+        shell: pwsh
+        run: |
+          $f = 'softcam/src/softcam/softcam.cpp'
+          $s = Get-Content $f -Raw
+          $old = 'L"DirectShow Softcam"'
+          if (-not $s.Contains($old)) { throw 'camera name line not found' }
+          $s = $s.Replace($old, 'L"OnePieceIt Camera"')
+          # {9F48FE74-D31D-4B68-ABE9-FF1B1F0B24D3}
+          $oldId = '0xaef3b972, 0x5fa5, 0x4647, 0x95, 0x71, 0x35, 0x8e, 0xb4, 0x72, 0xbc, 0x9e'
+          if (-not $s.Contains($oldId)) { throw 'class id line not found' }
+          $s = $s.Replace($oldId, '0x9f48fe74, 0xd31d, 0x4b68, 0xab, 0xe9, 0xff, 0x1b, 0x1f, 0x0b, 0x24, 0xd3')
+          Set-Content $f $s -NoNewline
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build
+        working-directory: softcam
+        run: |
+          nuget restore softcam.sln
+          msbuild /m /p:Configuration=Release /p:Platform=x64 softcam.sln
+          msbuild /m /p:Configuration=Release /p:Platform=x64 examples/softcam_installer/softcam_installer.sln
+
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir out
+          find softcam -iname 'softcam.dll' -path '*x64*Release*' -exec cp {} out/ \;
+          find softcam -iname 'softcam_installer.exe' -path '*x64*Release*' -exec cp {} out/ \;
+          cp softcam/LICENSE out/SOFTCAM-LICENSE.txt
+          ls -la out
+          test -f out/softcam.dll && test -f out/softcam_installer.exe
+
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --title "Virtual camera driver ($SOFTCAM_TAG, renamed)" \
+              --notes "softcam.dll and softcam_installer.exe from tshino/softcam $SOFTCAM_TAG (MIT), built by .github/workflows/softcam.yml. The camera shows as OnePieceIt Camera. Used by the OnePieceIt desktop app." --prerelease
+          gh release upload "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" out/* --clobber
