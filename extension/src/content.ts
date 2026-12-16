@@ -1,6 +1,7 @@
 // OnePieceIt Camera FX: the effect runner. It lives in the extension's own space on the call page, so the page's
 // rules on outside scripts do not apply to it. page.js hands it the camera through a hidden video element; it hands
 // back the picture with effects drawn in through another one.
+import { HandFigure } from '../../src/handfigure';
 import { COMBO, fxTier, HandWatch, preloadFx, setFxQuality, Teleporter, useVisionFiles, type FxId } from '../../src/fx';
 import { allowed, load, onChange, proOn, save, type ExtSettings, DEFAULTS } from './settings';
 
@@ -42,15 +43,20 @@ function apply(s: ExtSettings): void {
   root.dataset.opiFx = s.on ? 'on' : 'off';
   setFxQuality(s.quality);
   const trail = s.trail && proOn(s);
+  const figure = s.figure && proOn(s);
   for (const x of sessions.values()) {
     x.fx.trail = trail;
+    if (figure && !x.fx.figure) x.fx.figure = new HandFigure();
+    if (!figure) x.fx.figure = null;
     if (x.hands) {
-      if (s.hand) x.hands.sign = s.hand;
-      else {
+      if (s.hand || figure) {
+        x.hands.sign = s.hand;
+        x.hands.onHands = figure ? figureHands(x) : null;
+      } else {
         x.hands.stop();
         x.hands = null;
       }
-    } else if (s.hand) void watchHands(x);
+    } else if (s.hand || figure) void watchHands(x);
   }
   report();
 }
@@ -69,15 +75,23 @@ async function toggle(pick?: FxId): Promise<void> {
   }
 }
 
+const figureHands = (s: Session) => (hands: Array<Array<{ x: number; y: number }>>, aspect: number): void =>
+  s.fx.figure?.hands(hands, aspect, performance.now());
+
 async function watchHands(s: Session): Promise<void> {
-  if (!settings.hand || s.hands) return;
+  const figure = settings.figure && proOn(settings);
+  if ((!settings.hand && !figure) || s.hands) return;
   try {
     const w = await HandWatch.create(s.fx.source, settings.hand, (seen) => {
       if (s.fx.gone) void toggle();
       else void toggle(settings.hand === 'Combo' ? COMBO[seen as keyof typeof COMBO] : undefined);
     });
-    if (!sessions.has(s.id) || !settings.hand) w.stop();
-    else s.hands = w;
+    if (!sessions.has(s.id) || (!settings.hand && !s.fx.figure)) w.stop();
+    else {
+      s.hands = w;
+      w.sign = settings.hand;
+      w.onHands = s.fx.figure ? figureHands(s) : null;
+    }
     report();
   } catch (err) {
     console.warn('OnePieceIt Camera FX: hand signs could not start', err);
@@ -110,6 +124,7 @@ document.addEventListener('opi-fx-camera', (e) => {
       const fx = await Teleporter.create(cam);
       fx.passthrough = true;
       fx.trail = settings.trail && proOn(settings);
+      if (settings.figure && proOn(settings)) fx.figure = new HandFigure();
       const out = document.createElement('video');
       out.id = `opi-fx-out-${id}`;
       out.muted = true;
@@ -143,8 +158,9 @@ chrome.runtime.onMessage.addListener((msg: unknown, _sender, send) => {
   if (m?.type === 'toggle') void toggle();
   // Afterimage on or off (Pro). Saving it reaches every camera through apply(), which also starts the loop over.
   if (m?.type === 'afterimage' && proOn(settings)) void save({ ...settings, trail: !settings.trail });
+  if (m?.type === 'figure' && proOn(settings)) void save({ ...settings, figure: !settings.figure });
   if (m?.type === 'state')
-    send({ cameras: sessions.size, gone: [...sessions.values()].some((s) => s.fx.gone), trail: [...sessions.values()].some((s) => s.fx.trail), tier: fxTier() });
+    send({ cameras: sessions.size, gone: [...sessions.values()].some((s) => s.fx.gone), trail: [...sessions.values()].some((s) => s.fx.trail), figure: [...sessions.values()].some((s) => !!s.fx.figure), tier: fxTier() });
 });
 
 // Read the saved settings; apply() marks the page on or off, which page.js checks when the camera opens.

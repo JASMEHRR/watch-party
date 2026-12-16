@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const out = join(here, 'build');
 const test = process.argv.includes('--test');
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const MODELS = {
   'selfie_segmenter.tflite':
     'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite',
@@ -89,6 +89,7 @@ const manifest = {
   commands: {
     'toggle-vanish': { suggested_key: { default: 'Alt+Shift+V' }, description: 'Vanish or come back' },
     'toggle-afterimage': { suggested_key: { default: 'Alt+Shift+2' }, description: 'Afterimage on or off' },
+    'toggle-figure': { suggested_key: { default: 'Alt+Shift+3' }, description: 'Hand figure on or off' },
   },
   content_scripts: [
     { matches: SITES, js: ['page.js'], run_at: 'document_start', world: 'MAIN', all_frames: true },
@@ -104,8 +105,9 @@ if (!test) {
   // One name for every version, so the site's download link always gets the newest.
   const zip = join(rel, 'onepieceit-camera-fx.zip');
   rmSync(zip, { force: true });
-  // Windows' own tar makes zip files.
-  execFileSync('C:/Windows/System32/tar.exe', ['-a', '-c', '-f', zip, '-C', out, '.']);
+  // Windows' own tar makes zip files. Name the top-level files one by one: packing '.' puts './' in front of every
+  // path, and the zip opener built into Windows calls such a file invalid.
+  execFileSync('C:/Windows/System32/tar.exe', ['-a', '-c', '-f', zip, '-C', out, ...readdirSync(out)]);
   console.log('zip:', zip);
 }
 console.log('built:', out, test ? '(test)' : '');

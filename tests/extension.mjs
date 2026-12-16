@@ -107,6 +107,10 @@ try {
   check('Alt+Shift+2 switches Afterimage on with Pro', !!(await waitFor(() => send({ type: 'state' }).then((x) => x?.trail === true), 8000)));
   await send({ type: 'afterimage' });
   check('and off again', !!(await waitFor(() => send({ type: 'state' }).then((x) => x?.trail === false), 8000)));
+  await send({ type: 'figure' });
+  check('Alt+Shift+3 switches the hand figure on with Pro', !!(await waitFor(() => send({ type: 'state' }).then((x) => x?.figure === true), 8000)));
+  await send({ type: 'figure' });
+  check('and off again', !!(await waitFor(() => send({ type: 'state' }).then((x) => x?.figure === false), 8000)));
   await sw.evaluate(async () => {
     const { opiFx } = await chrome.storage.local.get('opiFx');
     await chrome.storage.local.set({ opiFx: { ...opiFx, pro: null } });

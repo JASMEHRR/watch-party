@@ -218,3 +218,7 @@
 - Built from the description of github.com/Ramazanm1nd3R/hands-detect-figer-motion only. That repo has no licence, so no code was copied, and it is not named on the site.
 - Drawn with plain canvas lines (no Three.js), so nothing new to download. The hand reader looks every 40 ms while the figure is on (120 to 240 ms otherwise).
 - Undo: revert this commit, or tune CFG at the top of src/handfigure.ts.
+
+## Extension zip fix and 1.1.0 (2026-12-16)
+- The 1.0.0 zip opened in Chrome tools but Windows Explorer called it invalid: every path started with "./" because tar packed ".". build.mjs now names the top-level files instead. Checked by extracting with the Windows shell's own zip handler (14 files).
+- 1.1.0 adds the hand figure (Alt+Shift+3, popup switch, Pro) and Afterimage on Alt+Shift+2. Same release tag and file name, so the install page link stays the same.

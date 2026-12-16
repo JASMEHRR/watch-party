@@ -8,12 +8,14 @@ export interface ExtSettings {
   /** The hand sign that vanishes you, or null for none. */
   hand: HandSign | null;
   trail: boolean;
+  /** The wire shape over your hand (Pro). */
+  figure: boolean;
   quality: FxQuality;
   /** A Pro code that was checked against the list: its body and when it runs out (null: never). */
   pro: { code: string; until: number | null } | null;
 }
 
-export const DEFAULTS: ExtSettings = { on: true, effect: 'crows', hand: 'Combo', trail: false, quality: 'auto', pro: null };
+export const DEFAULTS: ExtSettings = { on: true, effect: 'crows', hand: 'Combo', trail: false, figure: false, quality: 'auto', pro: null };
 const KEY = 'opiFx';
 
 export function clean(raw: unknown): ExtSettings {
@@ -24,6 +26,7 @@ export function clean(raw: unknown): ExtSettings {
     effect: isFxId(r.effect) ? r.effect : DEFAULTS.effect,
     hand: r.hand === null ? null : isHandSign(r.hand) ? r.hand : DEFAULTS.hand,
     trail: r.trail === true,
+    figure: r.figure === true,
     quality: isFxQuality(r.quality) ? r.quality : DEFAULTS.quality,
     pro:
       pro && typeof pro.code === 'string' && (pro.until === null || typeof pro.until === 'number')

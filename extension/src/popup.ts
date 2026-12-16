@@ -51,6 +51,7 @@ function render(): void {
   $<HTMLSelectElement>('hand').value = s.hand ?? 'none';
   $('hand-how').textContent = HAND_SIGNS.find((h) => h.id === s.hand)?.how ?? 'Off. Use the button or the shortcut.';
   $<HTMLInputElement>('trail').checked = s.trail && pro;
+  $<HTMLInputElement>('figure').checked = s.figure && pro;
   $<HTMLSelectElement>('quality').value = s.quality;
   if (pro && s.pro) {
     const when = s.pro.until === null ? 'for good' : `until ${new Date(s.pro.until).toLocaleDateString()}`;
@@ -117,6 +118,14 @@ async function main(): Promise<void> {
       return note('Afterimage is part of Pro. Enter a code below.');
     }
     void change({ trail: on });
+  });
+  $<HTMLInputElement>('figure').addEventListener('change', (e) => {
+    const on = (e.target as HTMLInputElement).checked;
+    if (on && !proOn(s)) {
+      (e.target as HTMLInputElement).checked = false;
+      return note('The hand figure is part of Pro. Enter a code below.');
+    }
+    void change({ figure: on });
   });
   const quality = $<HTMLSelectElement>('quality');
   quality.addEventListener('change', () => void change({ quality: isFxQuality(quality.value) ? quality.value : 'auto' }));
