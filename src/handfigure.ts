@@ -17,8 +17,8 @@ export interface FigureSounds {
   appear(): void;
   shape(n: number): void;
   flick(speed: number): void;
-  /** Called every frame: +1 growing, -1 shrinking, 0 still; scale is the current size. */
-  resize(dir: number, scale: number): void;
+  /** Called every frame: spin speed (radians a second), current size, and +1 growing, -1 shrinking, 0 still. */
+  motion(spin: number, scale: number, grow: number): void;
   leave(): void;
 }
 
@@ -243,8 +243,8 @@ export class HandFigure {
       if (next === this.scale) push = 0;
       this.scale = next;
     }
-    this.sound?.resize(this.lastSeen && !this.gone ? push : 0, this.scale);
     this.spinV *= Math.exp(-CFG.friction * dt * 3);
+    if (this.lastSeen && !this.gone) this.sound?.motion(CFG.idleSpin + this.spinV, this.scale, push);
     this.angle += (CFG.idleSpin + this.spinV) * dt;
     this.roll += (this.rollTarget - this.roll) * Math.min(1, dt * 8);
     // The colour slides to the new shape's shade of gold.

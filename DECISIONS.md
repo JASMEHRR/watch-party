@@ -249,3 +249,7 @@
 - Still blocked: the camera driver (softcam.dll), a brand-new file with no reputation. Windows' error names it directly.
 - Packaging must not change electron.exe (no icon editing) or wrap it in a new installer exe, or the trusted file becomes a new, unknown one. Ship a plain folder or zip with a .vbs starter, like Jarvis.
 - Electron 33's own setup step was skipped by npm; unpacked the cached zip with Windows tar into node_modules/electron/dist.
+
+## Figure sound redone as spinning metal (2026-12-17)
+- JasMehr: the bell chimes sounded like "we won something". Replaced with spinning metal: a drone made of the out-of-tune overtones of a struck plate, played in beating pairs so it wobbles faster as the figure spins faster; a metallic whirr (noise through a short feedback echo) that rises with spin; struck-metal hits on shape change (same metal every time, no melody); a 4.5 s bright echo tail (the afterglow); spin-down on leave. Checked by rendering a scripted 9 s run offline and reading its spectrogram (I cannot listen). Undo: git revert this commit.
+- Desktop app: trail look picker (Afterimage or Neon echo), Figure sounds switch, switch renamed "Trail" to match the site.

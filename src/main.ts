@@ -4510,7 +4510,7 @@ figureSoundCheck.addEventListener('change', () => {
   figureSoundOn = figureSoundCheck.checked;
   localStorage.setItem('wp-fx-figure-sound', figureSoundOn ? 'on' : 'off');
   if (teleporter?.figure) teleporter.figure.sound = figureSounds();
-  if (!figureSoundOn) figureSound?.resize(0, 1);
+  if (!figureSoundOn) figureSound?.leave();
 });
 async function setFigure(on: boolean): Promise<void> {
   if (figureBusy || !party?.selfId) return;
@@ -4539,7 +4539,7 @@ async function setFigure(on: boolean): Promise<void> {
       }
     } else if (teleporter) {
       teleporter.figure = null;
-      figureSound?.resize(0, 1);
+      figureSound?.leave();
       if (!teleporter.gone && !fxBusy && !teleporter.trail) await restoreCam();
     }
     await syncHandWatch();

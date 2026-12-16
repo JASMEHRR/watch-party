@@ -10,13 +10,17 @@ import {
   isFxId,
   isFxQuality,
   isHandSign,
+  isTrailStyle,
   setFxQuality,
+  TRAIL_STYLES,
   Teleporter,
   useVisionFiles,
   type FxId,
   type FxQuality,
   type HandSign,
+  type TrailStyle,
 } from '../../src/fx';
+import { FigureSound } from '../../src/figuresound';
 import { HandFigure } from '../../src/handfigure';
 import { hashCode, normalizeCode } from '../../src/procode';
 
@@ -54,7 +58,9 @@ interface Settings {
   effect: FxId;
   hand: HandSign | null;
   trail: boolean;
+  trailStyle: TrailStyle;
   figure: boolean;
+  figureSound: boolean;
   quality: FxQuality;
   pro: { code: string; until: number | null } | null;
 }
@@ -73,7 +79,9 @@ function loadSettings(): Settings {
     effect: isFxId(r.effect) ? r.effect : 'crows',
     hand: r.hand === null ? null : isHandSign(r.hand) ? r.hand : 'Combo',
     trail: r.trail === true,
+    trailStyle: isTrailStyle(r.trailStyle) ? r.trailStyle : 'ghost',
     figure: r.figure === true,
+    figureSound: r.figureSound !== false,
     quality: isFxQuality(r.quality) ? r.quality : 'auto',
     pro,
   };
@@ -175,9 +183,15 @@ function applyModes(): void {
   if (!t) return;
   const trail = settings.trail && proOn();
   const figure = settings.figure && proOn();
+  if (t.trailStyle !== settings.trailStyle) t.trailStyle = settings.trailStyle;
   if (t.trail !== trail) t.trail = trail;
   if (figure && !t.figure) t.figure = new HandFigure();
-  if (!figure) t.figure = null;
+  if (!figure && t.figure) {
+    t.figure = null;
+    sound?.leave();
+  }
+  if (t.figure) t.figure.sound = settings.figureSound ? figureSound() : null;
+  if (!settings.figureSound) sound?.leave();
   const want = !!settings.hand || figure;
   if (!want && hands) {
     hands.stop();
@@ -187,6 +201,19 @@ function applyModes(): void {
     hands.sign = settings.hand;
     hands.onHands = figure ? feedFigure : null;
   } else if (want) void startHands(t);
+}
+
+/** The figure's sounds, made on first use (sound can only start after a click or key press). */
+let sound: FigureSound | null = null;
+function figureSound(): FigureSound | null {
+  try {
+    sound ??= new FigureSound();
+    sound.resume();
+  } catch (err) {
+    console.warn('figure sounds unavailable', err);
+    sound = null;
+  }
+  return sound;
 }
 
 const feedFigure = (h: Array<Array<{ x: number; y: number }>>, aspect: number): void => fx?.figure?.hands(h, aspect, performance.now());
@@ -223,7 +250,7 @@ async function toggleVanish(pick?: FxId): Promise<void> {
 
 function setPro(key: 'trail' | 'figure', on: boolean): void {
   if (on && !proOn()) {
-    proNote(`${key === 'trail' ? 'Afterimage' : 'The hand figure'} is part of Pro. Enter a code below.`);
+    proNote(`${key === 'trail' ? 'The trail' : 'The hand figure'} is part of Pro. Enter a code below.`);
     renderControls();
     return;
   }
@@ -316,13 +343,15 @@ function renderControls(): void {
   }
   $<HTMLInputElement>('trail').checked = settings.trail && pro;
   $<HTMLInputElement>('figure').checked = settings.figure && pro;
+  $<HTMLSelectElement>('trail-style').value = settings.trailStyle;
+  $<HTMLInputElement>('figure-sound').checked = settings.figureSound;
   $<HTMLSelectElement>('hand').value = settings.hand ?? 'none';
   $('hand-how').textContent = HAND_SIGNS.find((h) => h.id === settings.hand)?.how ?? 'Off. Use the button or the keys instead.';
   $<HTMLSelectElement>('quality').value = settings.quality;
   $('quality-note').textContent = `Now using ${fxTier() === 'medium' ? 'balanced' : fxTier()}.${settings.quality === 'auto' ? ' It goes lighter by itself if your computer struggles.' : ''}`;
   if (settings.pro && pro) {
     const when = settings.pro.until === null ? 'for good' : `until ${new Date(settings.pro.until).toLocaleDateString()}`;
-    $('pro-state').textContent = `Pro is on ${when}. Every effect, Afterimage and the hand figure are unlocked.`;
+    $('pro-state').textContent = `Pro is on ${when}. Every effect, the trail and the hand figure are unlocked.`;
   } else if (settings.pro) $('pro-state').textContent = 'Your Pro code has run out. Enter a new one to unlock everything again.';
 }
 
@@ -379,6 +408,16 @@ function setup(): void {
   $('vanish').addEventListener('click', () => void toggleVanish());
   $<HTMLInputElement>('trail').addEventListener('change', (e) => setPro('trail', (e.target as HTMLInputElement).checked));
   $<HTMLInputElement>('figure').addEventListener('change', (e) => setPro('figure', (e.target as HTMLInputElement).checked));
+  const style = $<HTMLSelectElement>('trail-style');
+  for (const s of TRAIL_STYLES) style.add(new Option(s.name, s.id));
+  style.addEventListener('change', () => {
+    save({ trailStyle: isTrailStyle(style.value) ? style.value : 'ghost' });
+    applyModes();
+  });
+  $<HTMLInputElement>('figure-sound').addEventListener('change', (e) => {
+    save({ figureSound: (e.target as HTMLInputElement).checked });
+    applyModes();
+  });
   const quality = $<HTMLSelectElement>('quality');
   setFxQuality(settings.quality);
   quality.addEventListener('change', () => {

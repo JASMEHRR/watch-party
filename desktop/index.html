@@ -17,7 +17,7 @@
         <span id="status-text">Checking the OnePieceIt Camera...</span>
         <button type="button" class="ghost" id="cam-install" hidden>Install the camera</button>
       </div>
-      <p class="keys">In this window: <kbd>G</kbd> vanish, <kbd>2</kbd> Afterimage, <kbd>3</kbd> hand figure. Anywhere, even with Zoom in front: <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>, <kbd>2</kbd> or <kbd>3</kbd>.</p>
+      <p class="keys">In this window: <kbd>G</kbd> vanish, <kbd>2</kbd> trail, <kbd>3</kbd> hand figure. Anywhere, even with Zoom in front: <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>, <kbd>2</kbd> or <kbd>3</kbd>.</p>
     </main>
 
     <aside class="panel">
@@ -33,11 +33,13 @@
       <div class="grid" id="grid"></div>
       <button type="button" class="go" id="vanish" disabled>Vanish</button>
 
-      <label class="row"><span>Afterimage <b class="tag">Pro</b></span><input type="checkbox" role="switch" id="trail" /></label>
-      <p class="hint">Neon outlines of you trail behind as you move, over a room drawn in green lines.</p>
+      <label class="row"><span>Trail <b class="tag">Pro</b></span><input type="checkbox" role="switch" id="trail" /></label>
+      <select id="trail-style" aria-label="Trail look"></select>
+      <p class="hint">Copies of you trail behind as you move. Afterimage leaves coloured copies; Neon echo draws glowing outlines over a room in green lines.</p>
 
       <label class="row"><span>Hand figure <b class="tag">Pro</b></span><input type="checkbox" role="switch" id="figure" /></label>
-      <p class="hint">A glowing wire shape over your hand. Fingers up pick the shape (0 to 5). Your other hand opens to grow it, closes to shrink it, flicks to spin it and twists to tilt it.</p>
+      <label class="row"><span>Figure sounds</span><input type="checkbox" role="switch" id="figure-sound" /></label>
+      <p class="hint">A glowing gold wire shape over your hand, with a ringing metal sound only you hear. Fingers up pick the shape (0 to 5). Your other hand opens to grow it, closes to shrink it, flicks to spin it and twists to tilt it.</p>
 
       <label class="label" for="hand">Vanish with a hand sign</label>
       <select id="hand"></select>
@@ -52,7 +54,7 @@
       <p class="hint" id="quality-note"></p>
 
       <h2>Pro</h2>
-      <p class="hint" id="pro-state">Pro unlocks every effect, Afterimage and the hand figure. Codes come from OnePieceIt.</p>
+      <p class="hint" id="pro-state">Pro unlocks every effect, the trail and the hand figure. Codes come from OnePieceIt.</p>
       <form class="pro" id="pro-form">
         <input id="pro-code" placeholder="OPI-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" aria-label="Pro code" />
         <button type="submit">Unlock</button>
