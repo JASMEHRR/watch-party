@@ -14,11 +14,11 @@ D1. done  Pinch slingshot game: /play.html, 3 levels, hand + mouse, tests/sling.
 D2. done  Hand control of the mouse (desktop/pointer.cjs + src/handcontrol.ts), tests/desktop-control.mjs 17/17, real cursor moved on this laptop
 D3. done  Workspaces (desktop/workspaces.cjs + src/workspaces-ui.ts), tests/desktop-workspaces.mjs 10/10 with a real window moved back
 D4. done  Jarvis link both ways (desktop/bridge-link.cjs, same file in jarvis-desktop), 5 Jarvis tools, thumbs-up opens Jarvis; tests/desktop-bridge.mjs 17/17. Jarvis side syntax-checked, live after Jarvis restarts
-D5. todo  What am I holding (object detector in the background thread)
+D5. done  What am I holding (desktop/src/holding.ts, objects kind in src/visionworker.ts), tests/desktop-holding.mjs 15/15 incl. the real model loading in the app
 D6. todo  Speed pass, full regression, docs, report
 
 ## Now
-D5: what am I holding.
+D6: full regression, screenshots, report.
 
 ## Blocked
 (nothing yet)

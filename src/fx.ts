@@ -339,7 +339,8 @@ export class OffThread<R> {
       const m = e.data;
       if (m.type === 'mask') this.latest = m.mask as R | null;
       else if (m.type === 'hands') this.latest = { landmarks: m.landmarks, gestures: m.gestures } as R;
-      if (m.type === 'mask' || m.type === 'hands' || m.type === 'failed') this.busy = false;
+      else if (m.type === 'objects') this.latest = m.items as R;
+      if (m.type === 'mask' || m.type === 'hands' || m.type === 'objects' || m.type === 'failed') this.busy = false;
     });
     worker.addEventListener('error', () => {
       this.dead = true;

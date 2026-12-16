@@ -1,9 +1,18 @@
 // Runs one MediaPipe model (Apache-2.0) off the page's main thread, so finding you in the picture or reading your
 // hands never holds up the movie, the call or the buttons. The page sends a frame whenever this thread is free and
 // takes the newest answer whenever it comes back. One copy of this file runs per model.
-import { GestureRecognizer, ImageSegmenter } from '@mediapipe/tasks-vision';
+import { GestureRecognizer, ImageSegmenter, ObjectDetector } from '@mediapipe/tasks-vision';
 
-export type VisionKind = 'seg' | 'hands';
+export type VisionKind = 'seg' | 'hands' | 'objects';
+/** One thing the object finder sees: its name, how sure it is, and its box (0 to 1 across the picture). */
+export interface SeenObject {
+  label: string;
+  score: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 export interface VisionInit {
   type: 'init';
   kind: VisionKind;
@@ -21,6 +30,7 @@ export type VisionReply =
   | { type: 'error'; message: string }
   | { type: 'mask'; t: number; mask: Float32Array | null }
   | { type: 'hands'; t: number; landmarks: Array<Array<{ x: number; y: number; z: number }>>; gestures: Array<Array<{ categoryName: string; score: number }>> }
+  | { type: 'objects'; t: number; items: SeenObject[] }
   | { type: 'failed'; t: number; message: string };
 
 const ctx = self as unknown as {
@@ -29,6 +39,7 @@ const ctx = self as unknown as {
 };
 let seg: ImageSegmenter | null = null;
 let hands: GestureRecognizer | null = null;
+let objects: ObjectDetector | null = null;
 let lastT = -1;
 
 async function init(m: VisionInit): Promise<void> {
@@ -41,6 +52,13 @@ async function init(m: VisionInit): Promise<void> {
           runningMode: 'VIDEO',
           outputConfidenceMasks: true,
           outputCategoryMask: false,
+        });
+      } else if (m.kind === 'objects') {
+        objects = await ObjectDetector.createFromOptions(files, {
+          baseOptions: { modelAssetPath: m.model, delegate },
+          runningMode: 'VIDEO',
+          scoreThreshold: 0.3,
+          maxResults: 8,
         });
       } else {
         hands = await GestureRecognizer.createFromOptions(files, {
@@ -69,6 +87,18 @@ function frame(m: VisionFrame): void {
       const mask = mk ? new Float32Array(mk.getAsFloat32Array()) : null;
       res.close();
       ctx.postMessage({ type: 'mask', t: m.t, mask }, mask ? [mask.buffer] : []);
+    } else if (objects) {
+      const w = m.bitmap.width || 1;
+      const h = m.bitmap.height || 1;
+      const res = objects.detectForVideo(m.bitmap, t);
+      const items: SeenObject[] = [];
+      for (const d of res.detections) {
+        const c = d.categories[0];
+        const b = d.boundingBox;
+        if (!c || !b) continue;
+        items.push({ label: c.categoryName, score: c.score, x: b.originX / w, y: b.originY / h, w: b.width / w, h: b.height / h });
+      }
+      ctx.postMessage({ type: 'objects', t: m.t, items });
     } else if (hands) {
       const res = hands.recognizeForVideo(m.bitmap, t);
       ctx.postMessage({

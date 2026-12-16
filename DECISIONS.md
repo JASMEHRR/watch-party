@@ -280,3 +280,8 @@
 - JARVIS tools (client-side, the Ascend server already accepts any tool list): open_workspace, save_workspace, hand_control, camera_effect, whats_in_my_hand. JARVIS context gets a "camera" block (status, workspace names) with an 800 ms cap so a closed camera app never slows a reply.
 - Camera to JARVIS: thumbs-up held 0.7 s (while hand control is on) opens JARVIS; "say" sends a message as if typed (used by D5).
 - JARVIS changes are in E:\imp\projects\jarvis-desktop (main.js, preload.js, renderer/index.html, bridge-link.cjs); they start working after JARVIS is restarted.
+
+## What am I holding (2026-12-17, D5)
+- EfficientDet-Lite0 (float16, Google's published MediaPipe model, Apache-2.0) in the existing background-thread worker, every 350 ms, 512 px frames. Knows 80 everyday COCO things only (phone, cup, bottle, book, keyboard, scissors, fruit...); anything else is "nothing I know". Fuller understanding would need sending a camera frame to an AI that sees images (Gemini via Ascend), which needs a server change: not done.
+- Held = the surest non-background object with a hand grip point inside its box (grown 15%); a name shows only after 2 of the last 4 looks. People and furniture never count.
+- The desktop app fetches the model from storage.googleapis.com the first time it is switched on (CSP connect-src widened to that one host). Off at every start.

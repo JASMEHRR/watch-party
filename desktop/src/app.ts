@@ -24,6 +24,7 @@ import { FIGURE_SOUND_STYLES, FigureSound, isFigureSoundStyle, type FigureSoundS
 import { HandFigure } from '../../src/handfigure';
 import { CONTROL_TEXT, HandControl, type PointerDoor } from './handcontrol';
 import { setupWorkspaces, type WorkspaceDoor } from './workspaces-ui';
+import { HoldingWatch, type Holding } from './holding';
 import { hashCode, normalizeCode } from '../../src/procode';
 
 interface CameraState {
@@ -200,14 +201,14 @@ function applyModes(): void {
   }
   if (t.figure) t.figure.sound = settings.figureSound ? figureSound() : null;
   if (!settings.figureSound) sound?.leave();
-  const want = !!settings.hand || figure || control.on;
+  const want = !!settings.hand || figure || control.on || !!holding;
   if (!want && hands) {
     hands.stop();
     hands = null;
   }
   if (hands) {
     hands.sign = settings.hand;
-    hands.onHands = figure || control.on ? feedHands : null;
+    hands.onHands = figure || control.on || holding ? feedHands : null;
   } else if (want) void startHands(t);
 }
 
@@ -229,7 +230,46 @@ const feedHands = (h: Array<Array<{ x: number; y: number }>>, aspect: number): v
   const now = performance.now();
   fx?.figure?.hands(h, aspect, now);
   if (!testHands) control.hands(h, now);
+  if (!testHands) holding?.setHands(h);
 };
+
+// ---------- What am I holding ----------
+let holding: HoldingWatch | null = null;
+let holdingStart: Promise<void> | null = null;
+function showHolding(s: Holding): void {
+  $('holding-state').textContent = holding ? holding.sentence() : 'Off';
+  ($('holding-ask') as HTMLButtonElement).disabled = !s.held;
+}
+function setHolding(on: boolean): Promise<void> {
+  $<HTMLInputElement>('holding').checked = on;
+  if (!on) {
+    holding?.stop();
+    holding = null;
+    holdingStart = null;
+    $('holding-state').textContent = 'Off';
+    ($('holding-ask') as HTMLButtonElement).disabled = true;
+    applyModes();
+    return Promise.resolve();
+  }
+  if (holding) return Promise.resolve();
+  holdingStart ??= (async () => {
+    $('holding-state').textContent = 'Loading the object finder (the first time it downloads about 7 MB)...';
+    try {
+      const w = await HoldingWatch.create(fx?.source ?? null, localStorage.getItem('opi-test') === 'holding-fake');
+      if (!$<HTMLInputElement>('holding').checked) return w.stop();
+      holding = w;
+      w.onChange = showHolding;
+      showHolding(w.state);
+      applyModes();
+    } catch (err) {
+      $<HTMLInputElement>('holding').checked = false;
+      $('holding-state').textContent = `Could not start the object finder: ${errorText(err)}`;
+    } finally {
+      holdingStart = null;
+    }
+  })();
+  return holdingStart;
+}
 /** Set by tests: made-up hands drive hand control and the camera's own looks are ignored. */
 let testHands = false;
 
@@ -274,8 +314,17 @@ async function bridgeCall(cmd: string, args: Record<string, unknown>): Promise<u
         trail: settings.trail && proOn(),
         figure: settings.figure && proOn(),
         pro: proOn(),
+        holding: holding?.state.held?.label ?? null,
         workspaces: (await bridge.workspaces.list()).list.map((w) => w.name),
       };
+    case 'holding': {
+      if (!holding) {
+        await setHolding(true);
+        // Give it a few looks to settle on a name.
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+      return holding ? holding.sentence() : $('holding-state').textContent;
+    }
     case 'workspace.open': {
       if (!workspaceUi) throw new Error('Workspaces are still loading.');
       if (!text('name')) throw new Error('Say which workspace.');
@@ -571,6 +620,24 @@ function setup(): void {
     if (action === 'hand-control') setControl(!control.on);
   };
   $<HTMLInputElement>('control').addEventListener('change', (e) => setControl((e.target as HTMLInputElement).checked));
+  $<HTMLInputElement>('holding').addEventListener('change', (e) => void setHolding((e.target as HTMLInputElement).checked));
+  $('holding-ask').addEventListener('click', () => {
+    const label = holding?.state.held?.label;
+    if (!label) return;
+    bridge.jarvis('say', { text: `I am holding ${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label} up to my camera. Tell me something useful about it.` }).then(
+      () => ($('holding-state').textContent = 'Sent to JARVIS.'),
+      (err: unknown) => ($('holding-state').textContent = errorText(err)),
+    );
+  });
+  if (localStorage.getItem('opi-test'))
+    Object.assign(window, {
+      opiHolding: {
+        on: (v: boolean) => setHolding(v),
+        hands: (h: Array<Array<{ x: number; y: number }>>) => holding?.setHands(h),
+        feed: (items: Parameters<HoldingWatch['feed']>[0]) => holding?.feed(items),
+        sentence: () => holding?.sentence() ?? null,
+      },
+    });
   void bridge.pointer.state().then((s) => {
     if (s.available) return;
     $<HTMLInputElement>('control').disabled = true;
