@@ -13,12 +13,12 @@ Collection check: all five camera reels JasMehr sent (neon trail x2, meeting-esc
 D1. done  Pinch slingshot game: /play.html, 3 levels, hand + mouse, tests/sling.mjs 13/13; steady 105 fps with camera + model
 D2. done  Hand control of the mouse (desktop/pointer.cjs + src/handcontrol.ts), tests/desktop-control.mjs 17/17, real cursor moved on this laptop
 D3. done  Workspaces (desktop/workspaces.cjs + src/workspaces-ui.ts), tests/desktop-workspaces.mjs 10/10 with a real window moved back
-D4. todo  Jarvis bridge (local link with a private token, Jarvis tools)
+D4. done  Jarvis link both ways (desktop/bridge-link.cjs, same file in jarvis-desktop), 5 Jarvis tools, thumbs-up opens Jarvis; tests/desktop-bridge.mjs 17/17. Jarvis side syntax-checked, live after Jarvis restarts
 D5. todo  What am I holding (object detector in the background thread)
 D6. todo  Speed pass, full regression, docs, report
 
 ## Now
-D4: Jarvis bridge.
+D5: what am I holding.
 
 ## Blocked
 (nothing yet)

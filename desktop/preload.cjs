@@ -10,6 +10,15 @@ contextBridge.exposeInMainWorld('opiApp', {
   openLink: (url) => ipcRenderer.invoke('open:link', url),
   proList: () => ipcRenderer.invoke('pro:list'),
   onShortcut: (fn) => ipcRenderer.on('shortcut', (_e, action) => fn(action)),
+  onBridgeCall: (fn) =>
+    ipcRenderer.on('bridge:call', async (_e, { id, cmd, args }) => {
+      try {
+        ipcRenderer.send('bridge:reply', id, true, await fn(cmd, args));
+      } catch (err) {
+        ipcRenderer.send('bridge:reply', id, false, String((err && err.message) || err));
+      }
+    }),
+  jarvis: (cmd, args) => ipcRenderer.invoke('jarvis:call', cmd, args),
   workspaces: {
     list: () => ipcRenderer.invoke('ws:list'),
     windows: () => ipcRenderer.invoke('ws:windows'),

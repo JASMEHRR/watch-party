@@ -41,6 +41,8 @@ interface Bridge {
   proList(): Promise<{ codes?: Array<{ h: string; days?: number; until?: string }> }>;
   onShortcut(fn: (action: string) => void): void;
   workspaces: WorkspaceDoor;
+  onBridgeCall(fn: (cmd: string, args: Record<string, unknown>) => Promise<unknown>): void;
+  jarvis(cmd: string, args?: Record<string, unknown>): Promise<unknown>;
   pointer: PointerDoor & { state(): Promise<{ available: boolean; error: string | null; position: { x: number; y: number } | null; log: string[] }> };
 }
 const bridge = (window as unknown as { opiApp: Bridge }).opiApp;
@@ -108,7 +110,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 const proNote = (text: string): void => {
   $('pro-note').textContent = text;
 };
-const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+const errorText = (err: unknown): string => (err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err));
 
 // ---------- Camera and effects ----------
 /** The size the call apps receive. Softcam needs both to be multiples of four. */
@@ -252,6 +254,65 @@ if (localStorage.getItem('opi-test')) {
     },
   });
 }
+control.onThumbsUp = () => {
+  bridge.jarvis('show').then(
+    () => ($('control-state').textContent = 'On. Opened JARVIS.'),
+    (err: unknown) => ($('control-state').textContent = `On. ${errorText(err)}`),
+  );
+};
+
+// ---------- What JARVIS can ask this app to do ----------
+async function bridgeCall(cmd: string, args: Record<string, unknown>): Promise<unknown> {
+  const text = (k: string): string => (typeof args[k] === 'string' ? (args[k] as string).trim().slice(0, 80) : '');
+  const flag = (k: string): boolean | null => (args[k] === true ? true : args[k] === false ? false : null);
+  switch (cmd) {
+    case 'status':
+      return {
+        handControl: control.on,
+        handMode: control.mode,
+        vanished: !!fx?.gone,
+        trail: settings.trail && proOn(),
+        figure: settings.figure && proOn(),
+        pro: proOn(),
+        workspaces: (await bridge.workspaces.list()).list.map((w) => w.name),
+      };
+    case 'workspace.open': {
+      if (!workspaceUi) throw new Error('Workspaces are still loading.');
+      if (!text('name')) throw new Error('Say which workspace.');
+      return workspaceUi.openByName(text('name'));
+    }
+    case 'workspace.save': {
+      if (!text('name')) throw new Error('Say a name for the workspace.');
+      const ws = await bridge.workspaces.saveNow(text('name'), []);
+      await workspaceUi?.refresh();
+      return `Saved ${ws.name} with ${ws.items.length} ${ws.items.length === 1 ? 'item' : 'items'}.`;
+    }
+    case 'hand-control': {
+      setControl(flag('on') ?? !control.on);
+      return control.on ? 'Hand control is on.' : 'Hand control is off.';
+    }
+    case 'effect': {
+      const which = text('effect');
+      const on = flag('on');
+      if (which === 'vanish') {
+        if (on === null || on !== !!fx?.gone) await toggleVanish();
+        return fx?.gone ? 'You have vanished from the camera.' : 'You are back on camera.';
+      }
+      if (which === 'trail' || which === 'figure') {
+        const now = settings[which] && proOn();
+        setPro(which, on ?? !now);
+        const after = settings[which] && proOn();
+        if ((on ?? !now) && !after) return `The ${which === 'trail' ? 'trail' : 'hand figure'} needs Pro in OnePieceIt Camera.`;
+        return `The ${which === 'trail' ? 'trail' : 'hand figure'} is ${after ? 'on' : 'off'}.`;
+      }
+      throw new Error('Effect must be vanish, trail or figure.');
+    }
+    default:
+      throw new Error(`Unknown command ${cmd}.`);
+  }
+}
+bridge.onBridgeCall(bridgeCall);
+
 function setControl(on: boolean): void {
   control.on = on;
   $<HTMLInputElement>('control').checked = on;

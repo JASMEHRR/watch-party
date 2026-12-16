@@ -148,6 +148,32 @@ ipcMain.handle('ws:set-items', (_e, id, items) => workspaces.setItems(str(id), i
 ipcMain.handle('ws:remove', (_e, id) => workspaces.remove(str(id)));
 ipcMain.handle('ws:open', (_e, id) => workspaces.open(str(id)));
 if (process.env.OPI_WORKSPACE_DRY === '1') ipcMain.handle('ws:test-move', (_e, title, rect) => workspaces.testMove(str(title), rect));
+// ---------- Link with JARVIS (bridge-link.cjs): JARVIS asks, the window answers ----------
+const link = require('./bridge-link.cjs');
+let linkServer = null;
+const pending = new Map();
+let nextCall = 1;
+function askWindow(cmd, args) {
+  return new Promise((resolve, reject) => {
+    if (!win) return reject(new Error('The OnePieceIt Camera window is closed.'));
+    const id = nextCall++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('The camera window did not answer.'));
+    }, 20000);
+    pending.set(id, { resolve, reject, timer });
+    win.webContents.send('bridge:call', { id, cmd, args });
+  });
+}
+ipcMain.on('bridge:reply', (_e, id, ok, value) => {
+  const p = pending.get(id);
+  if (!p) return;
+  pending.delete(id);
+  clearTimeout(p.timer);
+  if (ok) p.resolve(value);
+  else p.reject(new Error(String(value)));
+});
+ipcMain.handle('jarvis:call', (_e, cmd, args) => link.call(app.getPath('appData'), 'jarvis', str(cmd), args && typeof args === 'object' ? args : {}));
 ipcMain.handle('pointer:state', () => ({ available: pointer.available(), error: pointer.error(), position: pointer.position(), log: pointer.log.slice(-40) }));
 
 function createWindow() {
@@ -203,10 +229,12 @@ app.whenReady().then(() => {
     globalShortcut.register(key, () => win?.webContents.send('shortcut', action));
   }
   createWindow();
+  linkServer = link.serve(app.getPath('appData'), 'camera', askWindow);
 });
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+  linkServer?.close();
   closeCamera();
 });
 app.on('window-all-closed', () => app.quit());

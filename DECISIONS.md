@@ -274,3 +274,9 @@
 - "Save what is open" records every visible app window (program path, title, exact position, maximised) via user32 EnumWindows through koffi, skipping Windows' own shell windows and this app. Opening starts programs not already running, opens links and folders, then puts each window back (by title first, then any window of that program), scaled if the screen size changed; it re-arranges at 0.8, 1.5 and 3 s for slow apps.
 - Store apps (WindowsApps folder) cannot be started by path, so they are only arranged when already open. Saved in workspaces.json in the app's data folder.
 - Tests use OPI_USER_DATA (own folder), OPI_WORKSPACE_DRY (links recorded, not opened) and a Chrome window with its own profile that the test starts and closes by PID.
+
+## JARVIS link (2026-12-17, D4)
+- Each app runs a server on 127.0.0.1 only, random port, random 64-hex secret, written to %APPDATA%\OnePieceIt Bridge\camera.json and jarvis.json (readable by this Windows user only). Secret required (constant-time compare); any request with an Origin header (a web page) is refused; 64 KB body limit; fixed command list, unknown commands refused. File removed on quit.
+- JARVIS tools (client-side, the Ascend server already accepts any tool list): open_workspace, save_workspace, hand_control, camera_effect, whats_in_my_hand. JARVIS context gets a "camera" block (status, workspace names) with an 800 ms cap so a closed camera app never slows a reply.
+- Camera to JARVIS: thumbs-up held 0.7 s (while hand control is on) opens JARVIS; "say" sends a message as if typed (used by D5).
+- JARVIS changes are in E:\imp\projects\jarvis-desktop (main.js, preload.js, renderer/index.html, bridge-link.cjs); they start working after JARVIS is restarted.

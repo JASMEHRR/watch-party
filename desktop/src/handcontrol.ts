@@ -5,6 +5,7 @@
 //   Right click:  pinch thumb to middle finger.
 //   Scroll:       first two fingers up, the rest folded, move your hand up or down.
 //   Pause/resume: hold a fist for a moment.
+//   JARVIS:       hold a thumbs-up for a moment.
 // Only the decisions live here; the main process moves the real mouse (pointer.cjs).
 
 type Pt = { x: number; y: number };
@@ -25,6 +26,7 @@ const PINCH_ON = 0.3;
 const PINCH_OFF = 0.46;
 const DRAG_AFTER_MS = 320;
 const FIST_HOLD_MS = 900;
+const THUMB_HOLD_MS = 700;
 /** Hand height travelled (as a share of the picture) per wheel notch. */
 const SCROLL_STEP = 0.025;
 
@@ -43,8 +45,12 @@ export class HandControl {
   private fistUsed = false;
   private scrollY: number | null = null;
   private scrollAcc = 0;
+  private thumbSince = 0;
+  private thumbUsed = false;
   mode: ControlMode = 'off';
   onMode: ((m: ControlMode) => void) | null = null;
+  /** A held thumbs-up (for summoning JARVIS). */
+  onThumbsUp: (() => void) | null = null;
 
   constructor(private readonly door: PointerDoor) {}
 
@@ -71,7 +77,21 @@ export class HandControl {
     }
     const size = d(h[0], h[9]) || 0.1;
     const fingers = [up(h, 6, 8), up(h, 10, 12), up(h, 14, 16), up(h, 18, 20)];
-    const fist = !fingers.some(Boolean) && d(h[4], h[8]) / size > 0.35;
+    const folded = !fingers.some(Boolean);
+    // Thumbs-up: fingers folded, thumb standing straight up above its own joints.
+    const thumbUp = folded && h[4].y < h[3].y && h[3].y < h[2].y && (h[2].y - h[4].y) / size > 0.35;
+    const fist = folded && !thumbUp && d(h[4], h[8]) / size > 0.35;
+    if (thumbUp && !this.paused) {
+      this.thumbSince ||= now;
+      if (!this.thumbUsed && now - this.thumbSince > THUMB_HOLD_MS) {
+        this.thumbUsed = true;
+        this.letGo();
+        this.onThumbsUp?.();
+      }
+      return this.setMode('pointing');
+    }
+    this.thumbSince = 0;
+    this.thumbUsed = false;
     // A held fist pauses or resumes, once per fist.
     if (fist) {
       this.fistSince ||= now;
