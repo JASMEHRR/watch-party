@@ -61,11 +61,15 @@
       </select>
       <p class="hint" id="quality-note"></p>
 
+      <h2>Play</h2>
+      <p class="hint">Pinch Shot: a slingshot game you aim with your hand. Pinch the band, pull back, let go.</p>
+      <button type="button" class="ghost small" id="play">Play Pinch Shot</button>
+
       <h2>Workspaces</h2>
       <p class="hint">A workspace is the apps you have open and where their windows sit, plus any links and folders. Open it again with one click, or ask Jarvis.</p>
       <div class="ws-list" id="ws-list"></div>
       <form class="pro ws-new" id="ws-form">
-        <input id="ws-name" placeholder="Name, for example Study" maxlength="60" autocomplete="off" aria-label="Workspace name" />
+        <input id="ws-name" placeholder="Workspace name" maxlength="60" autocomplete="off" aria-label="Workspace name" />
         <button type="submit">Save what is open</button>
       </form>
       <p class="hint" id="ws-note" role="status"></p>
@@ -82,7 +86,7 @@
       <p class="hint">In Zoom, Meet, Teams, Discord or OBS, pick <b>OnePieceIt Camera</b> as your camera. Keep this app open while you call; it can sit minimised.</p>
       <button type="button" class="ghost small" id="cam-remove" hidden>Remove the camera from Windows</button>
 
-      <p class="fine">Effects run on this computer only; nothing is uploaded. Camera driver: Softcam by tshino (MIT). Person and hand models: Google MediaPipe (Apache-2.0).</p>
+      <p class="fine">Effects run on this computer only; nothing is uploaded. Camera driver: Softcam by tshino (MIT). Person, hand and object models: Google MediaPipe (Apache-2.0).</p>
     </aside>
     <script type="module" src="./src/app.ts"></script>
   </body>

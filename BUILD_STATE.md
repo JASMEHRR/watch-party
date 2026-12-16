@@ -15,13 +15,15 @@ D2. done  Hand control of the mouse (desktop/pointer.cjs + src/handcontrol.ts), 
 D3. done  Workspaces (desktop/workspaces.cjs + src/workspaces-ui.ts), tests/desktop-workspaces.mjs 10/10 with a real window moved back
 D4. done  Jarvis link both ways (desktop/bridge-link.cjs, same file in jarvis-desktop), 5 Jarvis tools, thumbs-up opens Jarvis; tests/desktop-bridge.mjs 17/17. Jarvis side syntax-checked, live after Jarvis restarts
 D5. done  What am I holding (desktop/src/holding.ts, objects kind in src/visionworker.ts), tests/desktop-holding.mjs 15/15 incl. the real model loading in the app
-D6. todo  Speed pass, full regression, docs, report
+D6. done  Full regression: camera-fx 50/50, sling 13/13, camera 9/9, weak-camera 10/10, extension 26/26, e2e 38/38, desktop-control 17/17, desktop-workspaces 10/10, desktop-bridge 17/17, desktop-holding 15/15; panel screenshots checked; launcher desktop/Start OnePieceIt Camera.vbs
 
 ## Now
-D6: full regression, screenshots, report.
+Finished. Waiting only on JasMehr trying it with his real hand and restarting JARVIS.
 
 ## Blocked
-(nothing yet)
+- JARVIS must be restarted once (tray, Quit, then Launch JARVIS.vbs) to load the camera tools.
+- Not checked with a real hand or real objects (tests use made-up hands and detections); feel for pinch, scroll speed and the tracking box may need tuning after he tries it.
+- Zoom app camera still blocked (unsigned driver, Smart App Control); OBS route waits on his OK to download OBS.
 
 # Camera FX build (started 16 Dec 2026)
 

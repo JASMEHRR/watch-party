@@ -43,6 +43,7 @@ interface Bridge {
   onShortcut(fn: (action: string) => void): void;
   workspaces: WorkspaceDoor;
   onBridgeCall(fn: (cmd: string, args: Record<string, unknown>) => Promise<unknown>): void;
+  openLink(url: string): Promise<unknown>;
   jarvis(cmd: string, args?: Record<string, unknown>): Promise<unknown>;
   pointer: PointerDoor & { state(): Promise<{ available: boolean; error: string | null; position: { x: number; y: number } | null; log: string[] }> };
 }
@@ -621,6 +622,7 @@ function setup(): void {
   };
   $<HTMLInputElement>('control').addEventListener('change', (e) => setControl((e.target as HTMLInputElement).checked));
   $<HTMLInputElement>('holding').addEventListener('change', (e) => void setHolding((e.target as HTMLInputElement).checked));
+  $('play').addEventListener('click', () => void bridge.openLink('https://onepieceit.vercel.app/play.html'));
   $('holding-ask').addEventListener('click', () => {
     const label = holding?.state.held?.label;
     if (!label) return;

@@ -56,6 +56,17 @@ Discord, Whereby and Jitsi. Source in extension/, install page at /extension.htm
 - Pro: the same codes as the site (public/pro-codes.json), checked in the popup.
 - Chrome Web Store: needs a one-time 5 USD developer account; then upload the zip.
 
+## OnePieceIt Camera desktop app (Windows, this laptop)
+
+Start it with `desktop/Start OnePieceIt Camera.vbs` (double-click, or pin it). Everything runs on this computer.
+
+- **Hand control** (Ctrl + Alt + H): the cursor follows your knuckles; quick pinch clicks, pinch and hold drags, thumb to middle finger right-clicks, two fingers up scrolls, a held fist pauses, a held thumbs-up opens JARVIS.
+- **Workspaces**: arrange your windows, type a name, "Save what is open". Open puts every window back and opens its links and folders.
+- **What am I holding**: names everyday things you hold up (80 kinds); "Ask JARVIS about it" sends it to JARVIS.
+- **JARVIS**: after JARVIS restarts it can open or save workspaces, switch hand control and camera effects, and say what you are holding ("JARVIS, open my study workspace"). The two apps talk over a private link on this computer only (`desktop/bridge-link.cjs`).
+- **Pinch Shot**: the slingshot game, also at https://onepieceit.vercel.app/play.html (works on Mac too).
+- Tests: `node tests/desktop-control.mjs`, `desktop-workspaces.mjs`, `desktop-bridge.mjs`, `desktop-holding.mjs` (build `desktop/` first); `node tests/sling.mjs <site>`.
+
 ## OnePieceIt features
 - Pick a file, paste a local link (sent ahead peer to peer), or paste a YouTube or web video link (everyone streams it directly, in sync).
 - Look: Cinema glass. On Big screen the movie fills the window and the bars float on it as clear glass; while the movie plays they slide away after 3 seconds and come back on any mouse move, tap or key. The call bar does the same in every layout (setting: Hide controls when idle).
