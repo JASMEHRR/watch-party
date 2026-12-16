@@ -263,3 +263,9 @@
 - Physics: matter-js 0.20 (MIT), fixed 60 Hz steps. Pinch = thumb tip to index tip under 0.33 hand sizes, let go above 0.5 (gap stops flicker). Pull is relative to where the pinch started, x2.2, so a small hand movement is enough.
 - Hand model reuses HandWatch (background thread, 25 looks a second). About a 1 s hitch while the model first loads; steady play 105 to 110 fps, worst frame 24 ms (headless test).
 - Mouse and touch also play. Sounds: noise-based only (creak, whoosh, thud, glass, pop), no ringing tones.
+
+## Hand control of the computer (2026-12-17, D2)
+- Desktop app only (the browser cannot move the mouse). user32.dll through koffi (SetCursorPos, mouse_event), which Smart App Control already allows; no new native files.
+- Cursor follows the midpoint of the first two knuckles (they stay still when you pinch), mapped from the middle 56% x 50% of the camera so you never reach for the edges, mirrored. Main process glides the cursor at 120 Hz toward each 25 Hz hand reading (slow for small moves, fast for big ones).
+- Quick pinch = click, pinch held 0.32 s = drag, thumb to middle finger = right click (the closer finger decides), first two fingers up = scroll, fist held 0.9 s = pause/resume, Ctrl+Alt+H anywhere. Starts off every time the app opens (safety). Losing the hand always lets go of a held button.
+- Tests run with OPI_POINTER_DRY=1 so clicks and scrolls are recorded, not made; the cursor itself really moves.

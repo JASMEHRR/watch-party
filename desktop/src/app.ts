@@ -22,6 +22,7 @@ import {
 } from '../../src/fx';
 import { FIGURE_SOUND_STYLES, FigureSound, isFigureSoundStyle, type FigureSoundStyle } from '../../src/figuresound';
 import { HandFigure } from '../../src/handfigure';
+import { CONTROL_TEXT, HandControl, type PointerDoor } from './handcontrol';
 import { hashCode, normalizeCode } from '../../src/procode';
 
 interface CameraState {
@@ -38,6 +39,7 @@ interface Bridge {
   sendFrame(frame: Uint8Array): void;
   proList(): Promise<{ codes?: Array<{ h: string; days?: number; until?: string }> }>;
   onShortcut(fn: (action: string) => void): void;
+  pointer: PointerDoor & { state(): Promise<{ available: boolean; error: string | null; position: { x: number; y: number } | null; log: string[] }> };
 }
 const bridge = (window as unknown as { opiApp: Bridge }).opiApp;
 
@@ -194,14 +196,14 @@ function applyModes(): void {
   }
   if (t.figure) t.figure.sound = settings.figureSound ? figureSound() : null;
   if (!settings.figureSound) sound?.leave();
-  const want = !!settings.hand || figure;
+  const want = !!settings.hand || figure || control.on;
   if (!want && hands) {
     hands.stop();
     hands = null;
   }
   if (hands) {
     hands.sign = settings.hand;
-    hands.onHands = figure ? feedFigure : null;
+    hands.onHands = figure || control.on ? feedHands : null;
   } else if (want) void startHands(t);
 }
 
@@ -218,7 +220,39 @@ function figureSound(): FigureSound | null {
   return sound;
 }
 
-const feedFigure = (h: Array<Array<{ x: number; y: number }>>, aspect: number): void => fx?.figure?.hands(h, aspect, performance.now());
+/** Every look's hand points go to the figure and to hand control, whichever is on. */
+const feedHands = (h: Array<Array<{ x: number; y: number }>>, aspect: number): void => {
+  const now = performance.now();
+  fx?.figure?.hands(h, aspect, now);
+  if (!testHands) control.hands(h, now);
+};
+/** Set by tests: made-up hands drive hand control and the camera's own looks are ignored. */
+let testHands = false;
+
+// ---------- Hand control: move the computer's mouse with your hand ----------
+const control = new HandControl(bridge.pointer);
+control.onMode = (m) => {
+  $('control-state').textContent = CONTROL_TEXT[m];
+  $('control-state').dataset.mode = m;
+};
+// Tests drive hand control with made-up hands.
+if (localStorage.getItem('opi-test')) {
+  Object.assign(window, {
+    opiControl: {
+      hands: (h: Array<Array<{ x: number; y: number }>>) => {
+        testHands = true;
+        control.hands(h);
+      },
+      on: (v: boolean) => setControl(v),
+      mode: () => control.mode,
+    },
+  });
+}
+function setControl(on: boolean): void {
+  control.on = on;
+  $<HTMLInputElement>('control').checked = on;
+  applyModes();
+}
 
 async function startHands(t: Teleporter): Promise<void> {
   try {
@@ -469,7 +503,14 @@ function setup(): void {
     if (action === 'vanish') void toggleVanish();
     if (action === 'afterimage') setPro('trail', !(settings.trail && proOn()));
     if (action === 'figure') setPro('figure', !(settings.figure && proOn()));
+    if (action === 'hand-control') setControl(!control.on);
   };
+  $<HTMLInputElement>('control').addEventListener('change', (e) => setControl((e.target as HTMLInputElement).checked));
+  void bridge.pointer.state().then((s) => {
+    if (s.available) return;
+    $<HTMLInputElement>('control').disabled = true;
+    $('control-state').textContent = `Not available on this computer: ${s.error ?? 'unknown reason'}`;
+  });
   bridge.onShortcut(act);
   document.addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;

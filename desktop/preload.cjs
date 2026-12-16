@@ -10,4 +10,12 @@ contextBridge.exposeInMainWorld('opiApp', {
   openLink: (url) => ipcRenderer.invoke('open:link', url),
   proList: () => ipcRenderer.invoke('pro:list'),
   onShortcut: (fn) => ipcRenderer.on('shortcut', (_e, action) => fn(action)),
+  pointer: {
+    aim: (x, y) => ipcRenderer.send('pointer:aim', x, y),
+    release: () => ipcRenderer.send('pointer:release'),
+    freeze: (ms) => ipcRenderer.send('pointer:freeze', ms),
+    button: (which, down) => ipcRenderer.send('pointer:button', which, down),
+    scroll: (n) => ipcRenderer.send('pointer:scroll', n),
+    state: () => ipcRenderer.invoke('pointer:state'),
+  },
 });

@@ -17,7 +17,7 @@
         <span id="status-text">Checking the OnePieceIt Camera...</span>
         <button type="button" class="ghost" id="cam-install" hidden>Install the camera</button>
       </div>
-      <p class="keys">In this window: <kbd>G</kbd> vanish, <kbd>2</kbd> trail, <kbd>3</kbd> hand figure. Anywhere, even with Zoom in front: <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>, <kbd>2</kbd> or <kbd>3</kbd>.</p>
+      <p class="keys">In this window: <kbd>G</kbd> vanish, <kbd>2</kbd> trail, <kbd>3</kbd> hand figure. Anywhere, even with Zoom in front: <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>, <kbd>2</kbd> or <kbd>3</kbd>; hand control <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>H</kbd>.</p>
     </main>
 
     <aside class="panel">
@@ -41,6 +41,9 @@
       <label class="row"><span>Figure sounds</span><input type="checkbox" role="switch" id="figure-sound" /></label>
       <select id="sound-style" aria-label="Figure sound style"></select>
       <p class="hint">A glowing gold wire shape over your hand, with a sound only you hear (Swoosh, Hum or Sparkle). Fingers up pick the shape (0 to 5). Your other hand opens to grow it, closes to shrink it, flicks to spin it and twists to tilt it.</p>
+
+      <label class="row"><span>Hand control</span><input type="checkbox" role="switch" id="control" /></label>
+      <p class="hint"><b id="control-state" data-mode="off">Off</b><br />Move the mouse with your hand. Point with your knuckles, quick pinch to click, pinch and hold to drag, thumb to middle finger for right click, two fingers up to scroll, hold a fist to pause. Ctrl + Alt + H switches it anywhere.</p>
 
       <label class="label" for="hand">Vanish with a hand sign</label>
       <select id="hand"></select>

@@ -126,7 +126,17 @@ ipcMain.handle('open:link', (_e, url) => {
 });
 
 /** Shortcuts that work while the call app is in front. */
-const SHORTCUTS = { 'Alt+Shift+V': 'vanish', 'Alt+Shift+2': 'afterimage', 'Alt+Shift+3': 'figure' };
+const SHORTCUTS = { 'Alt+Shift+V': 'vanish', 'Alt+Shift+2': 'afterimage', 'Alt+Shift+3': 'figure', 'Control+Alt+H': 'hand-control' };
+
+// ---------- Hand control: the window decides, this moves the real mouse ----------
+const pointer = require('./pointer.cjs');
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
+ipcMain.on('pointer:aim', (_e, x, y) => pointer.aim(num(x), num(y)));
+ipcMain.on('pointer:release', () => pointer.release());
+ipcMain.on('pointer:freeze', (_e, ms) => pointer.freeze(num(ms) || 0));
+ipcMain.on('pointer:button', (_e, which, down) => pointer.button(which === 'right' ? 'right' : 'left', down === true));
+ipcMain.on('pointer:scroll', (_e, n) => pointer.scroll(num(n) || 0));
+ipcMain.handle('pointer:state', () => ({ available: pointer.available(), error: pointer.error(), position: pointer.position(), log: pointer.log.slice(-40) }));
 
 function createWindow() {
   win = new BrowserWindow({
