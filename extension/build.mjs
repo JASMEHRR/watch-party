@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const out = join(here, 'build');
 const test = process.argv.includes('--test');
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const MODELS = {
   'selfie_segmenter.tflite':
     'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite',

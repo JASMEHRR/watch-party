@@ -6,6 +6,7 @@ import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCo
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
 import { HandFigure } from './handfigure';
+import { FigureSound } from './figuresound';
 import { COMBO, EFFECTS, FREE_FX, fxTier, HAND_SIGNS, HandWatch, isFxId, isFxQuality, isHandSign, isTrailStyle, setFxQuality, Teleporter, type FxId, type FxTier, type HandSign, type TrailStyle } from './fx';
 import { canDenoise, denoiseTrack, type Denoised } from './denoise';
 import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
@@ -4488,6 +4489,29 @@ trailCheck.addEventListener('change', () => void setTrail(trailCheck.checked));
 const figureHands = (hands: Array<Array<{ x: number; y: number; z?: number }>>, aspect: number): void =>
   teleporter?.figure?.hands(hands, aspect, performance.now());
 let figureBusy = false;
+// Figure sounds: on unless switched off on this device. Made on first use, from the click or key that turned the
+// figure on, since browsers only allow sound after one.
+let figureSound: FigureSound | null = null;
+let figureSoundOn = localStorage.getItem('wp-fx-figure-sound') !== 'off';
+function figureSounds(): FigureSound | null {
+  if (!figureSoundOn) return null;
+  try {
+    figureSound ??= new FigureSound();
+    figureSound.resume();
+  } catch (err) {
+    console.warn('Figure sounds could not start:', err);
+    return null;
+  }
+  return figureSound;
+}
+const figureSoundCheck = $<HTMLInputElement>('fx-figure-sound');
+figureSoundCheck.checked = figureSoundOn;
+figureSoundCheck.addEventListener('change', () => {
+  figureSoundOn = figureSoundCheck.checked;
+  localStorage.setItem('wp-fx-figure-sound', figureSoundOn ? 'on' : 'off');
+  if (teleporter?.figure) teleporter.figure.sound = figureSounds();
+  if (!figureSoundOn) figureSound?.resize(0, 1);
+});
 async function setFigure(on: boolean): Promise<void> {
   if (figureBusy || !party?.selfId) return;
   if (on && !roomProOn) {
@@ -4508,12 +4532,14 @@ async function setFigure(on: boolean): Promise<void> {
       renderFx();
       const t = await ensureTeleporter(cam);
       t.figure = new HandFigure();
+      t.figure.sound = figureSounds();
       if (!fxPreview) {
         await party.room.replaceTrack(cam, t.output);
         setFxPreview(new MediaStream([t.output]));
       }
     } else if (teleporter) {
       teleporter.figure = null;
+      figureSound?.resize(0, 1);
       if (!teleporter.gone && !fxBusy && !teleporter.trail) await restoreCam();
     }
     await syncHandWatch();
