@@ -367,7 +367,7 @@ function initLobby(): void {
   if (room) {
     $('lobby-title').textContent = roomTitle(room) ? `You're invited to ${roomTitle(room)}` : "You're invited aboard";
     $('room-name-field').hidden = true;
-    $('lobby-lead').textContent = 'Enter your name to join. Use headphones so the movie sound does not echo into your mic.';
+    $('lobby-lead').textContent = 'Enter your name to join. Headphones stop echo.';
     lobbyBtn.textContent = 'Join the crew';
   }
   $('join-form').hidden = !!room;
@@ -558,7 +558,7 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   window.setInterval(refreshClock, 20000);
   window.addEventListener('pagehide', () => store?.saveNow());
   if (party.isHost() && !party.movie.get()) {
-    systemMessage('Room ready. Copy the invite link and send it to your friends.');
+    systemMessage('Room ready. Send the invite link.');
   }
 }
 
@@ -1394,7 +1394,7 @@ function setBusy(on: boolean): void {
   addCard.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input').forEach((el) => (el.disabled = on));
   addLead.textContent = on
     ? 'Checking the movie…'
-    : 'It plays from this device and gets sent ahead to everyone, so nobody buffers.';
+    : 'It plays from here and streams to everyone.';
 }
 
 // ---------- Playback sync ----------
@@ -3858,13 +3858,13 @@ async function renderFolder(): Promise<void> {
   folderDeleteSelected.hidden = true;
   folderAllowBtn.hidden = true;
   if (!canPickFolder()) {
-    folderHint.textContent = "This browser can't save into a folder you choose (Chrome and Edge on a computer can). Movies stay in the browser's own storage, listed above.";
+    folderHint.textContent = "This browser can't save to a folder. Chrome and Edge on a computer can.";
     folderPickBtn.hidden = true;
     return;
   }
   downloadsFolder ??= await recallFolder();
   if (!downloadsFolder) {
-    folderHint.textContent = 'Pick a folder, and every movie that finishes downloading is copied into it too, to keep or play in any app.';
+    folderHint.textContent = 'Finished movies are copied here too.';
     folderPickBtn.textContent = 'Choose a folder';
     return;
   }
@@ -5901,7 +5901,7 @@ function onFaceReading(r: FaceReading): void {
 
 function renderFaceHint(): void {
   hintAt = Date.now();
-  let text = 'Both look at your camera on this device only. Nothing is recorded or sent.';
+  let text = 'Runs on this device only. Nothing is recorded.';
   if (roomProOn && (sleepMinutes() > 0 || guardCheck.checked)) {
     if (!camOn && !fakeFaces) text = 'Turn your camera on for these to work.';
     else if (faceState === 'loading') text = 'Loading the face model. The first time takes a moment…';
@@ -7095,8 +7095,8 @@ function renderUpNext(): void {
   if (upNextBtn.textContent !== label) upNextBtn.textContent = label;
   upNextForm.hidden = !host;
   upNextLead.textContent = host
-    ? 'Paste YouTube or video links. When the movie ends, the next one starts for everyone.'
-    : 'The captain lines these up. When the movie ends, the next one starts.';
+    ? 'Paste YouTube or video links. Next one plays when this ends.'
+    : 'The captain lines these up.';
   const sig = JSON.stringify([host, items]);
   if (sig === upNextSig) return;
   upNextSig = sig;

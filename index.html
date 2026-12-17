@@ -26,7 +26,7 @@
           <p class="eyebrow">Watch party &middot; peer to peer &middot; free</p>
           <h1 id="lobby-title">Gather the crew. Watch together.</h1>
           <p class="lead" id="lobby-lead">
-            One person brings the movie. Everyone sees the same moment and you can see and talk to each other. Nothing is uploaded to a server.
+            One person brings the movie. Everyone watches the same moment, face to face. No server in between.
           </p>
         </section>
 
@@ -118,7 +118,7 @@
               <button class="btn ghost settings-link" id="downloads-btn" type="button" data-icon="download">Downloads on this device</button>
               <p class="eyebrow">Pop out</p>
               <label class="switch-line"><span>Pop out when I switch tabs <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="autopip-check" checked /></label>
-              <p class="hint" id="autopip-hint">Chrome or Edge on a computer. Chrome does it by itself while your mic or camera is on. Otherwise allow "Automatic picture-in-picture" in the site settings (the icon left of the web address).</p>
+              <p class="hint" id="autopip-hint" title="Chrome does it by itself while your mic or camera is on. Otherwise allow Automatic picture-in-picture in the site settings.">Chrome or Edge on a computer.</p>
               <p class="eyebrow">Room</p>
               <label class="field-row">
                 <span>Leave the room automatically <span class="pro-tag">Pro</span></span>
@@ -144,8 +144,7 @@
               <label class="switch-line"><span>HD camera (720p) <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="hd-check" /></label>
               <label class="switch-line" title="Takes fans, traffic, typing and other background noise out of your mic"><span>AI noise removal <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-check" /></label>
               <p class="hint" id="denoise-all-note" hidden>The captain turned this on for everyone.</p>
-              <label class="switch-line"><span>Privacy guard <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="guard-check" /></label>
-              <p class="hint">If someone walks in behind you, your camera and mic turn off, the sound stops and the screen hides.</p>
+              <label class="switch-line" title="If someone walks in behind you, your camera and mic turn off, the sound stops and the screen hides."><span>Privacy guard <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="guard-check" /></label>
               <label class="field-row">
                 <span>Leave when I fall asleep <span class="pro-tag">Pro</span></span>
                 <select class="btn select" id="sleep-select">
@@ -162,8 +161,7 @@
               <p class="eyebrow">Look</p>
               <label class="switch-line"><span>Calm motion</span><input type="checkbox" role="switch" id="calm-check" /></label>
               <label class="switch-line"><span>Hide controls when idle</span><input type="checkbox" role="switch" id="autohide-check" /></label>
-              <label class="switch-line"><span>Resize freely</span><input type="checkbox" role="switch" id="resize-check" /></label>
-              <p class="hint">Drag the edge of the side panel and the corner of the camera box to any size.</p>
+              <label class="switch-line" title="Drag the edge of the side panel and the corner of the camera box to any size."><span>Resize freely</span><input type="checkbox" role="switch" id="resize-check" /></label>
               <label class="field-row"><span>Theme</span>
                 <select class="btn select" id="theme-select" aria-label="Theme">
                   <option value="voyage">Grand voyage</option>
@@ -172,10 +170,9 @@
                   <option value="straw">Straw hat</option>
                 </select>
               </label>
-              <label class="switch-line"><span>Ambient light <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="ambient-check" /></label>
-              <p class="hint">The movie's colors glow softly around it.</p>
+              <label class="switch-line" title="The movie's colors glow softly around it."><span>Ambient light <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="ambient-check" /></label>
               <button class="btn" id="delete-now-btn" type="button" disabled>Delete the movie from this device now</button>
-              <p class="hint">Leaving the room also deletes it. Anything left behind is cleared 6 hours later.</p>
+              <p class="hint">Leaving the room deletes it too.</p>
               <button class="link-btn keys-link" id="keys-btn" type="button" data-icon="keyboard">Keyboard shortcuts</button>
             </div>
           </details>
@@ -235,18 +232,18 @@
             <div class="empty-card glass" id="add-card">
               <p class="eyebrow">Tonight's movie</p>
               <h2 id="add-title">Add a movie</h2>
-              <p id="add-lead">It plays from this device and gets sent ahead to everyone, so nobody buffers.</p>
+              <p id="add-lead">It plays from here and streams to everyone.</p>
               <div class="add-options">
                 <label class="option">
                   <input type="file" id="file-input" accept="video/*,.mkv,.mov,.m4v" hidden />
                   <span class="option-icon" data-icon="upload" aria-hidden="true"></span>
                   <span class="option-title">Pick a file</span>
-                  <span class="option-sub">From this computer. Any size.</span>
+                  <span class="option-sub">Any size.</span>
                 </label>
                 <form class="option link-option" id="link-form">
                   <span class="option-icon" data-icon="link" aria-hidden="true"></span>
                   <span class="option-title">Paste a link <span class="pro-tag">Pro</span></span>
-                  <span class="option-sub">A YouTube link, a video link from the web, or a local one (localhost, 192.168...).</span>
+                  <span class="option-sub" title="A YouTube link, a video link from the web, or a local one (localhost, 192.168...)">YouTube or any video link.</span>
                   <div class="link-row">
                     <input id="link-input" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=..." required />
                     <button class="btn primary" type="submit">Use link</button>
@@ -271,7 +268,7 @@
             <div class="empty-card glass">
               <p class="eyebrow">Saved space</p>
               <h2>Deleted from this device</h2>
-              <p>The crew can keep watching. Press Watch again to download it and rejoin where everyone is.</p>
+              <p>Press Watch to rejoin where everyone is.</p>
               <button class="btn primary big" id="watch-again-btn" type="button">Watch again</button>
             </div>
           </div>
@@ -353,14 +350,10 @@
           </div>
           <div class="settings-group" id="captain-settings" hidden>
             <p class="eyebrow">Captain</p>
-            <label class="switch-line"><span>Waiting room</span><input type="checkbox" role="switch" id="waiting-check" /></label>
-            <p class="hint">New people wait on a holding screen until you let them in. Anyone already here stays.</p>
-            <label class="switch-line"><span>Everyone sees my layout <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="lock-check" /></label>
-            <p class="hint">Their layout menu locks and follows yours until you turn this off.</p>
-            <label class="switch-line"><span>Everyone can add movies</span><input type="checkbox" role="switch" id="everyone-adds-check" checked /></label>
-            <p class="hint">Anyone can pick a file, paste a link or choose a film, and they can play and pause what they added. Turn off so only you choose.</p>
-            <label class="switch-line"><span>Noise removal for everyone <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-all-check" /></label>
-            <p class="hint">Cleans every mic in the room on each person's own device.</p>
+            <label class="switch-line" title="New people wait on a holding screen until you let them in. Anyone already here stays."><span>Waiting room</span><input type="checkbox" role="switch" id="waiting-check" /></label>
+            <label class="switch-line" title="Their layout menu locks and follows yours until you turn this off."><span>Everyone sees my layout <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="lock-check" /></label>
+            <label class="switch-line" title="Anyone can pick a file, paste a link or choose a film, and they can play and pause what they added. Turn off so only you choose."><span>Everyone can add movies</span><input type="checkbox" role="switch" id="everyone-adds-check" checked /></label>
+            <label class="switch-line" title="Cleans every mic in the room on each person's own device."><span>Noise removal for everyone <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-all-check" /></label>
           </div>
         </div>
         <ul class="people-list" id="people-list"></ul>
@@ -512,7 +505,7 @@
         <span class="logo waiting-logo" aria-hidden="true"></span>
         <p class="eyebrow">Waiting room</p>
         <h2 id="waiting-title">Waiting for the captain to let you in</h2>
-        <p class="waiting-sub">The captain can see you are here. You go in by yourself the moment they let you in.</p>
+        <p class="waiting-sub">You go in as soon as the captain lets you in.</p>
         <video class="waiting-cam" id="waiting-cam" autoplay muted playsinline></video>
         <div class="waiting-dots" aria-hidden="true"><i></i><i></i><i></i></div>
         <button class="btn ghost" id="waiting-leave" type="button" data-icon="leave">Leave</button>
@@ -558,9 +551,9 @@
               <a class="btn" id="invite-gcal" target="_blank" rel="noopener" data-icon="calendar">Google Calendar</a>
               <button class="btn" id="invite-ics" type="button" data-icon="download">Outlook or Apple</button>
             </div>
-            <p class="fine">Everyone you send it to gets the room link in the event.</p>
+            
           </details>
-          <p class="fine">Scan the code with a phone camera to join from the phone.</p>
+          <p class="fine">Scan to join from a phone.</p>
         </div>
       </div>
     </dialog>
@@ -569,7 +562,7 @@
       <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close"></button></form>
       <div class="sheet-head">
         <h2 id="keys-title">Shortcuts</h2>
-        <p class="sheet-lead">They work anywhere in the room, except while you type.</p>
+        <p class="sheet-lead">Not while you type.</p>
       </div>
       <dl class="keys-list" id="keys-list"></dl>
     </dialog>
@@ -657,12 +650,12 @@
         <button class="game-card" type="button" data-game="play.html">
           <img src="./games/pinch-shot.webp" alt="" width="480" height="270" loading="lazy" />
           <b>Pinch Shot</b>
-          <span>Pull a slingshot with your hand on camera, or your mouse, and knock the glowing cores off their towers. 8 levels.</span>
+          <span>Slingshot with your hand or mouse. 8 levels.</span>
         </button>
         <button class="game-card" type="button" data-game="pool.html">
           <img src="./games/eight-ball.webp" alt="" width="480" height="270" loading="lazy" />
           <b>Eight Ball</b>
-          <span>Pool against the computer, or a friend on the same screen. Sink your group, then the eight.</span>
+          <span>Pool, one on one.</span>
         </button>
       </div>
       <iframe class="games-frame" id="games-frame" title="Game" allow="camera; microphone; fullscreen; autoplay" hidden></iframe>
@@ -675,8 +668,7 @@
         <h2 id="downloads-title">Movies on this device</h2>
         <p class="hint" id="downloads-total"></p>
       </div>
-      <label class="switch-line"><span>Keep downloaded movies</span><input type="checkbox" role="switch" id="keep-check" /></label>
-      <p class="hint">Off: only the latest movie stays, for 6 hours, and leaving a room deletes it. On: movies stay until you delete them here, so a rewatch starts instantly.</p>
+      <label class="switch-line" title="Off: only the latest movie stays, for 6 hours. On: kept until you delete it."><span>Keep downloaded movies</span><input type="checkbox" role="switch" id="keep-check" /></label>
       <ul class="downloads-list" id="downloads-list"></ul>
       <div class="downloads-actions">
         <button class="btn" id="downloads-delete-selected" type="button" disabled>Delete selected</button>
