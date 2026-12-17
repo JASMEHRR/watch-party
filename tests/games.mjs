@@ -20,7 +20,7 @@ try {
   await p.click('#lobby-games-btn');
   check('Games opens from the start page', await p.isVisible('#games-sheet'));
   const cards = await p.$$eval('.game-card b', (e) => e.map((x) => x.textContent));
-  check('it lists Pinch Shot, Eight Ball and Fog Mirror', cards.join() === 'Pinch Shot,Eight Ball,Fog Mirror', cards.join());
+  check('it lists Pinch Shot and Eight Ball (Fog mirror is an effect now)', cards.join() === 'Pinch Shot,Eight Ball', cards.join());
   check('the game pictures load', !!(await waitFor(() => p.$$eval('.game-card img', (imgs) => imgs.every((i) => i.complete && i.naturalWidth > 0)), 15000)));
   await p.waitForTimeout(500);
   await p.screenshot({ path: `${shots}/games-list.png` });
@@ -37,7 +37,7 @@ try {
   await p.keyboard.press('Escape');
   check('Escape closes the panel', !(await p.isVisible('#games-sheet')));
 
-  // In the room: from More, and from the effects menu.
+  // In the room: from More.
   await join(p, 'Host', siteUrl);
   await p.click('#more-menu > summary');
   await p.click('#games-btn');
@@ -46,9 +46,6 @@ try {
   check('Pinch Shot plays inside the panel', !!(await frameHas(p, '#card-mouse')));
   await p.click('#games-sheet .sheet-x-form button');
   check('closing the panel unloads the game', !!(await waitFor(async () => !(await p.getAttribute('#games-frame', 'src')), 5000)));
-  await p.click('#fx-menu > summary');
-  await p.click('#fx-play-link');
-  check('the Pinch Shot link in the effects menu opens it in the panel', !!(await frameHas(p, '#card-mouse')) && (await p.textContent('#games-title')) === 'Pinch Shot');
   check('nothing opened in a new tab', newTabs === 0, String(newTabs));
   await p.keyboard.press('Escape');
 

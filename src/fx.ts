@@ -2,6 +2,7 @@
 // The idea comes from the Vision app's teleport effects; these are drawn from scratch for the browser.
 // Google's MediaPipe selfie segmenter (Apache-2.0) finds you in the picture, on this device only. While you are
 // gone the call sees your room: a picture of what is behind you, built up from the frames where you were not.
+import type { FogMirror } from './fogmirror';
 import { HandFigure } from './handfigure';
 import type { ImageSegmenter } from '@mediapipe/tasks-vision';
 import type { VisionFrame, VisionInit, VisionKind, VisionReply } from './visionworker';
@@ -1108,6 +1109,9 @@ export class Teleporter {
   private hasConf = false;
   /** The wire shape over your hand, when switched on; hand points come from HandWatch. */
   figure: HandFigure | null = null;
+  /** The steamed-up mirror, when switched on. While on, the picture everyone gets is mirrored, so writing reads right. */
+  fog: FogMirror | null = null;
+  private flip: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
   /** The browser extension sends this picture all the time, so the plain camera has to keep flowing through it. */
   passthrough = false;
   private costs: number[] = [];
@@ -1260,7 +1264,7 @@ export class Teleporter {
     const now = performance.now();
     // Effects and the trail need the cut-out every few frames; the hand figure alone only draws over the camera.
     const masked = this.phase !== 'idle' || this.trailOn;
-    const active = masked || !!this.figure;
+    const active = masked || !!this.figure || !!this.fog;
     if (!active && !this.passthrough && now - this.lastWarm < WARM_MS) return;
     try {
       if (!active && this.passthrough) {
@@ -1281,8 +1285,9 @@ export class Teleporter {
       if (this.phase !== 'idle') this.compose(now);
       else if (this.trailOn && this.trailStyle === 'ghost') this.composeGhosts(now, fresh);
       else if (this.trailOn) this.composeTrail();
-      else if (this.figure) this.out.drawImage(this.video, 0, 0, this.W, this.H);
+      else if (this.figure || this.fog) this.out.drawImage(this.video, 0, 0, this.W, this.H);
       this.figure?.draw(this.out, this.W, this.H, now);
+      if (this.fog) this.drawFog(this.fog, now);
       if (active) {
         const t3 = performance.now();
         const m = this.timing;
@@ -1299,6 +1304,17 @@ export class Teleporter {
       console.warn('Camera effect frame failed:', err);
     }
   };
+
+  /** Mirrors the picture, then lays the fog over it. */
+  private drawFog(fog: FogMirror, now: number): void {
+    this.flip ??= makeCanvas(this.W, this.H);
+    const [flipCanvas, f] = this.flip;
+    f.setTransform(-1, 0, 0, 1, this.W, 0);
+    f.drawImage(this.out.canvas, 0, 0);
+    this.out.drawImage(flipCanvas, 0, 0);
+    fog.update(now);
+    fog.paint(this.out, flipCanvas, this.W, this.H);
+  }
 
   /** Updates the cut-out; true when there is a new one. `send` says a new look at the camera is due. */
   private readMask(now: number, send: boolean): boolean {

@@ -374,44 +374,51 @@
             <div class="react-pop" id="react-pop"></div>
           </details>
           <details class="react-menu fx-menu" id="fx-menu">
-            <summary class="btn icon" data-icon="sparkles" aria-label="Camera effects" title="Camera effects: vanish and come back (G)"></summary>
+            <summary class="btn icon" data-icon="sparkles" aria-label="Camera effects" title="Camera effects"></summary>
             <div class="fx-pop" id="fx-pop">
-              <label class="switch-line fx-master"><span class="fx-title">Vanish from your camera</span><input type="checkbox" role="switch" id="fx-vanish-check" checked aria-label="Vanish effects" /></label>
-              <p class="fx-hint vanish-off-note">Vanish is off: G and hand signs do nothing. Switch it on to pick an effect.</p>
-              <div class="fx-grid vanish-part" id="fx-grid"></div>
-              <button class="btn primary fx-go vanish-part" id="fx-go" type="button">Vanish</button>
-              <div class="fx-hand">
-                <label class="switch-line"><span>Trail <b class="fx-pro-tag">Pro</b></span><input type="checkbox" role="switch" id="fx-trail-check" /></label>
-                <select class="btn select" id="fx-trail-style" aria-label="Trail look">
-                  <option value="ghost">Afterimage: coloured copies of you</option>
-                  <option value="neon">Neon echo: glowing outlines, green room</option>
-                </select>
-                <p class="fx-hint">Move and copies of you trail behind. Press 2 to switch it on or off.</p>
-              </div>
-              <div class="fx-hand">
-                <label class="switch-line"><span>Hand figure <b class="fx-pro-tag">Pro</b></span><input type="checkbox" role="switch" id="fx-figure-check" /></label>
-                <label class="switch-line"><span>Figure sounds</span><input type="checkbox" role="switch" id="fx-figure-sound" /></label>
-                <select class="btn select" id="fx-figure-sound-style" aria-label="Figure sound style"></select>
-                <p class="fx-hint">A glowing gold wire shape floats above your hand, with a sound only you hear. Fingers up pick the shape (0 to 5). Your other hand opens to grow it, closes to shrink it, flicks to spin it and twists to tilt it. Press 3 to switch it on or off.</p>
-              </div>
-              <div class="fx-hand">
-                <label class="fx-label" for="fx-quality">Effect quality</label>
-                <select class="btn select" id="fx-quality">
-                  <option value="auto">Auto: fits this computer</option>
-                  <option value="best">Best</option>
-                  <option value="light">Light: older computers and cameras</option>
-                </select>
-                <p class="fx-hint" id="fx-quality-note"></p>
-              </div>
-              <div class="fx-hand vanish-part">
-                <label class="switch-line"><span>Vanish with a hand sign</span><input type="checkbox" role="switch" id="fx-hand-check" /></label>
-                <select class="btn select" id="fx-hand-sign" aria-label="Which hand sign"></select>
-                <p class="fx-hint" id="fx-hand-how"></p>
-                <p class="fx-hint" id="fx-hand-note" hidden></p>
-              </div>
-              <p class="fx-hint vanish-part">Everyone sees it on your camera. Press G, or hold a hand sign for half a second, to vanish or come back.</p>
-              <p class="fx-hint"><a href="./extension.html" target="_blank" rel="noopener">Get these effects in Meet, Teams and Zoom</a></p>
-              <p class="fx-hint"><a href="./play.html" id="fx-play-link" data-game="play.html">Play Pinch Shot: a slingshot game you aim with your hand</a></p>
+              <section class="fx-sec">
+                <label class="switch-line fx-master"><span class="fx-title">Vanish</span><input type="checkbox" role="switch" id="fx-vanish-check" checked aria-label="Vanish effects" /></label>
+                <div class="fx-grid vanish-part" id="fx-grid"></div>
+                <button class="btn primary fx-go vanish-part" id="fx-go" type="button" title="Vanish or come back (G)">Vanish</button>
+                <div class="fx-row vanish-part">
+                  <label class="switch-line"><span>With a hand sign</span><input type="checkbox" role="switch" id="fx-hand-check" /></label>
+                  <select class="btn select" id="fx-hand-sign" aria-label="Which hand sign"></select>
+                  <p class="fx-hint" id="fx-hand-how"></p>
+                  <p class="fx-hint" id="fx-hand-note" hidden></p>
+                </div>
+              </section>
+              <section class="fx-sec">
+                <h3 class="fx-title">On your camera</h3>
+                <div class="fx-row">
+                  <label class="switch-line"><span>Fog mirror <b class="fx-new-tag">New</b></span><input type="checkbox" role="switch" id="fx-fog-check" /></label>
+                  <p class="fx-hint">Breathe on your mic, pinch to write.</p>
+                  <button class="btn ghost mini fx-fog-clear" id="fx-fog-clear" type="button">Wipe clean</button>
+                </div>
+                <div class="fx-row">
+                  <label class="switch-line" title="Press 2"><span>Trail <b class="fx-pro-tag">Pro</b></span><input type="checkbox" role="switch" id="fx-trail-check" /></label>
+                  <select class="btn select" id="fx-trail-style" aria-label="Trail look">
+                    <option value="ghost">Afterimage</option>
+                    <option value="neon">Neon echo</option>
+                  </select>
+                </div>
+                <div class="fx-row">
+                  <label class="switch-line" title="Press 3. Fingers up pick the shape; your other hand grows, spins and tilts it."><span>Hand figure <b class="fx-pro-tag">Pro</b></span><input type="checkbox" role="switch" id="fx-figure-check" /></label>
+                  <label class="switch-line"><span>Figure sounds</span><input type="checkbox" role="switch" id="fx-figure-sound" /></label>
+                  <select class="btn select" id="fx-figure-sound-style" aria-label="Figure sound style"></select>
+                </div>
+              </section>
+              <section class="fx-sec">
+                <div class="fx-row">
+                  <label class="fx-label" for="fx-quality">Quality</label>
+                  <select class="btn select" id="fx-quality">
+                    <option value="auto">Auto</option>
+                    <option value="best">Best</option>
+                    <option value="light">Light</option>
+                  </select>
+                  <p class="fx-hint" id="fx-quality-note"></p>
+                </div>
+                <p class="fx-hint"><a href="./extension.html" target="_blank" rel="noopener">Use these in Meet, Teams and Zoom</a></p>
+              </section>
             </div>
           </details>
           <details class="react-menu more-menu" id="more-menu">
@@ -656,11 +663,6 @@
           <img src="./games/eight-ball.webp" alt="" width="480" height="270" loading="lazy" />
           <b>Eight Ball</b>
           <span>Pool against the computer, or a friend on the same screen. Sink your group, then the eight.</span>
-        </button>
-        <button class="game-card" type="button" data-game="fog.html">
-          <img src="./games/fog-mirror.webp" alt="" width="480" height="270" loading="lazy" />
-          <b>Fog Mirror</b>
-          <span>Your camera as a steamed-up mirror. Blow on the mic to fog it, pinch to write in it, save a photo.</span>
         </button>
       </div>
       <iframe class="games-frame" id="games-frame" title="Game" allow="camera; microphone; fullscreen; autoplay" hidden></iframe>

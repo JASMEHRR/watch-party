@@ -2,25 +2,41 @@
 // pinch write through the fog, the fog clears over time, wipe and photo work, and it fits a phone.
 import { launch, waitFor, makeChecker } from './helpers.mjs';
 
-// Test sounds for the mic, made inside the page and handed over as the mic: a hiss (breath), a low rumble
-// (blowing straight into the mic), a hummed note and a beep. Chrome's own fake-mic file player chops long sounds.
+// Test sounds for the mic, made inside the page and handed over as the mic. Each starts with 1.5 s of a quiet room
+// (as real breath starts after quiet), then: a hiss (breath), a low rumble (blowing straight into the mic), a hummed
+// note, talking, a beep, or a soft breath over a loud fan hum that runs the whole time. Chrome's own fake-mic file
+// player chops long sounds.
 function fakeMic(kind) {
   const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
   navigator.mediaDevices.getUserMedia = async (c) => {
     if (!c || !c.audio || c.video) return real(c);
     const ac = new AudioContext();
-    const n = ac.sampleRate * 3;
+    const n = ac.sampleRate * 6;
     const buf = ac.createBuffer(1, n, ac.sampleRate);
     const d = buf.getChannelData(0);
-    let p0 = 0, p1 = 0, p2 = 0, r = 0, slow = 0, phase = 0;
+    let p0 = 0, p1 = 0, p2 = 0, r = 0, slow = 0, phase = 0, fan = 0;
     for (let i = 0; i < n; i++) {
       const t = i / ac.sampleRate;
       const w = Math.random() * 2 - 1;
-      if (kind === 'hiss') {
+      const room = w * 0.002; // the quiet room
+      // A fan: a 120 Hz motor hum with harmonics, louder than the breath that comes over it.
+      fan += (2 * Math.PI * 120) / ac.sampleRate;
+      const fanHum = kind === 'fan-breath' ? [0.06, 0.04, 0.03, 0.02].reduce((a, k, h) => a + k * Math.sin(fan * (h + 1)), 0) : 0;
+      if (t < 1.5 || kind === 'quiet') {
+        d[i] = room + fanHum;
+        continue;
+      }
+      if (kind === 'hiss' || kind === 'fan-breath') {
         p0 = 0.99765 * p0 + w * 0.099;
         p1 = 0.963 * p1 + w * 0.2965;
         p2 = 0.57 * p2 + w * 1.0527;
-        d[i] = (p0 + p1 + p2 + w * 0.1848) * 0.12;
+        d[i] = (p0 + p1 + p2 + w * 0.1848) * (kind === 'hiss' ? 0.12 : 0.03) + fanHum + room;
+      } else if (kind === 'talk') {
+        // Talking: a voice whose pitch wanders between 110 and 180 Hz, in syllables.
+        const pitch = 145 + 35 * Math.sin(2 * Math.PI * 0.7 * t) + 10 * Math.sin(2 * Math.PI * 3.1 * t);
+        phase += (2 * Math.PI * pitch) / ac.sampleRate;
+        const syllable = 0.5 + 0.5 * Math.sin(2 * Math.PI * 4 * t);
+        d[i] = syllable * [0.22, 0.2, 0.15, 0.1, 0.08, 0.05, 0.03].reduce((a, k, h) => a + k * Math.sin(phase * (h + 1)), 0) + room;
       } else if (kind === 'rumble') {
         r = r * 0.985 + w * 0.1;
         slow = slow * 0.9995 + r * 0.0005;
@@ -29,7 +45,7 @@ function fakeMic(kind) {
         // A sung note: 160 Hz with a gentle 5 Hz vibrato, the phase added up sample by sample.
         phase += (2 * Math.PI * (160 + 4 * Math.sin(2 * Math.PI * 5 * t))) / ac.sampleRate;
         d[i] = [0.25, 0.18, 0.12, 0.08, 0.05].reduce((a, k, h) => a + k * Math.sin(phase * (h + 1)), 0);
-      } else d[i] = (Math.sin(2 * Math.PI * 1000 * t) > 0 ? 0.4 : -0.4) * (t % 1 < 0.15 ? 1 : 0);
+      } else d[i] = (Math.sin(2 * Math.PI * 1000 * t) > 0 ? 0.4 : -0.4) * (t % 1 < 0.15 ? 1 : 0) + room;
     }
     const src = ac.createBufferSource();
     src.buffer = buf;
@@ -48,8 +64,9 @@ async function micFogs(kind) {
     await p.click('#start');
     await waitFor(() => p.evaluate(() => window.opiFog.started()), 10000);
     await p.waitForTimeout(600);
+    await p.waitForTimeout(1300);
     await p.click('#wipe');
-    await p.waitForTimeout(2000);
+    await p.waitForTimeout(2600);
     return { fog: await p.evaluate(() => window.opiFog.average()), mic: await p.evaluate(() => window.opiFog.mic()) };
   } finally {
     await p.context().close();
@@ -75,6 +92,8 @@ const hand = (cx, cy, pinch) => {
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, acceptDownloads: true });
   const p = await ctx.newPage();
+  // A quiet room on the mic. (Chrome's own fake mic is an aliased square wave that sounds like noise, not a tone.)
+  await p.addInitScript(fakeMic, 'quiet');
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   await p.goto(siteUrl + 'fog.html');
@@ -88,17 +107,23 @@ try {
   await p.click('#wipe');
   check('wipe clears the mirror', (await fog(p, () => window.opiFog.average())) < 0.01);
   await p.waitForTimeout(1500);
-  check('a steady tone on the mic does not fog it (a voice is not a breath)', (await fog(p, () => window.opiFog.average())) < 0.01);
+  check('a quiet room does not fog it', (await fog(p, () => window.opiFog.average())) < 0.01);
 
   await fog(p, () => window.opiFog.breathe(0.9));
-  await p.waitForTimeout(1500);
+  await p.waitForTimeout(350);
   await fog(p, () => window.opiFog.breathe(0));
   const mid = await fog(p, () => window.opiFog.fogAt(innerWidth / 2, innerHeight * 0.62));
-  check('breath fogs the mirror around the mouth', mid > 0.5, mid.toFixed(2));
+  check('a short breath fogs the mirror around the mouth', mid > 0.3, mid.toFixed(2));
   const corner = await fog(p, () => window.opiFog.fogAt(20, 20));
-  check('the fog blooms locally, not over the whole mirror', corner < mid / 2, corner.toFixed(2));
+  check('a short breath stays local', corner < mid / 2, corner.toFixed(2));
+  await fog(p, () => window.opiFog.breathe(0.9));
+  await p.waitForTimeout(2500);
+  await fog(p, () => window.opiFog.breathe(0));
+  const wide = await fog(p, () => window.opiFog.fogAt(20, 20));
+  check('a long breath fogs the whole mirror, corners too', wide > 0.5, wide.toFixed(2));
 
-  // Write with the mouse across the fogged middle.
+  // Write with the mouse across the fogged middle, once the breath has died down.
+  await p.waitForTimeout(800);
   const y = 760 * 0.62;
   await p.mouse.move(520, y);
   await p.mouse.down();
@@ -151,11 +176,13 @@ try {
   for (const [kind, fogs, name] of [
     ['hiss', true, 'blowing on the mic (a hiss) fogs the mirror'],
     ['rumble', true, 'blowing straight into the mic (a rumble) fogs it too'],
-    ['hum', false, 'humming or talking does not fog it'],
+    ['hum', false, 'humming does not fog it'],
+    ['talk', false, 'talking does not fog it'],
+    ['fan-breath', true, 'a soft breath over a loud fan hum still fogs it'],
     ['beep', false, 'a beep does not fog it'],
   ]) {
     const r = await micFogs(kind);
-    check(name, fogs ? r.fog > 0.01 : r.fog < 0.002, `fog ${r.fog.toFixed(3)}, peak ${r.mic.peaky.toFixed(1)}`);
+    check(name, fogs ? r.fog > 0.01 : r.fog < 0.002, `fog ${r.fog.toFixed(3)}, peak ${r.mic?.peaky.toFixed(1)}, broad ${r.mic?.broad.toFixed(2)}, level ${r.mic?.level.toFixed(1)}`);
   }
 
   // Phone

@@ -6,6 +6,7 @@ import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCo
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
 import { HandFigure } from './handfigure';
+import { BreathMeter, FogMirror } from './fogmirror';
 import { FIGURE_SOUND_STYLES, FigureSound, isFigureSoundStyle, type FigureSoundStyle } from './figuresound';
 import { COMBO, EFFECTS, FREE_FX, fxTier, HAND_SIGNS, HandWatch, isFxId, isFxQuality, isHandSign, isTrailStyle, setFxQuality, Teleporter, type FxId, type FxTier, type HandSign, type TrailStyle } from './fx';
 import { canDenoise, denoiseTrack, type Denoised } from './denoise';
@@ -3923,7 +3924,7 @@ async function renderDownloads(): Promise<void> {
 // ---------- Games: every game opens inside the site, in one panel ----------
 const gamesSheet = $<HTMLDialogElement>('games-sheet');
 const gamesFrame = $<HTMLIFrameElement>('games-frame');
-const GAME_NAMES: Record<string, string> = { 'play.html': 'Pinch Shot', 'pool.html': 'Eight Ball', 'fog.html': 'Fog Mirror' };
+const GAME_NAMES: Record<string, string> = { 'play.html': 'Pinch Shot', 'pool.html': 'Eight Ball' };
 function showGame(game: string | null): void {
   const playing = !!game && game in GAME_NAMES;
   gamesSheet.classList.toggle('playing', playing);
@@ -3946,10 +3947,6 @@ $('games-back').addEventListener('click', () => showGame(null));
 gamesSheet.querySelectorAll<HTMLButtonElement>('.game-card').forEach((b) => b.addEventListener('click', () => showGame(b.dataset.game ?? null)));
 $('games-btn').addEventListener('click', () => openGames());
 $('lobby-games-btn').addEventListener('click', () => openGames());
-$('fx-play-link').addEventListener('click', (e) => {
-  e.preventDefault();
-  openGames('play.html');
-});
 
 async function openDownloads(): Promise<void> {
   $<HTMLDetailsElement>('settings').open = false;
@@ -4322,6 +4319,9 @@ function renderFx(): void {
   $('fx-menu').classList.toggle('gone', gone);
   $<HTMLInputElement>('fx-trail-check').checked = !!teleporter?.trail;
   $<HTMLInputElement>('fx-figure-check').checked = !!teleporter?.figure;
+  $<HTMLInputElement>('fx-fog-check').checked = !!teleporter?.fog;
+  document.body.classList.toggle('self-mirrored', !!teleporter?.fog && !!fxPreview);
+  $('fx-pop').classList.toggle('fog-on', !!teleporter?.fog);
 }
 
 function setFxPreview(stream: MediaStream | null): void {
@@ -4402,7 +4402,7 @@ async function comeBack(): Promise<void> {
     await t.appear();
   } finally {
     // With the afterimage trail on, the call keeps getting the effect picture.
-    if (!t.trail && !t.figure) await restoreCam();
+    if (!t.trail && !t.figure && !t.fog) await restoreCam();
     fxBusy = false;
     renderFx();
   }
@@ -4423,12 +4423,23 @@ async function endFx(): Promise<void> {
   teleporter = null;
   trailCheck.checked = false;
   $<HTMLInputElement>('fx-figure-check').checked = false;
+  stopFog();
   renderFx();
 }
 
 fxGo.addEventListener('click', () => void toggleFx());
+/** Keeps the effects panel on screen: it is centred on its button, which is not always mid-screen. */
+function placeFxPop(): void {
+  const pop = $('fx-pop');
+  pop.style.translate = '0px 0px';
+  const r = pop.getBoundingClientRect();
+  const shift = r.left < 10 ? 10 - r.left : r.right > innerWidth - 10 ? innerWidth - 10 - r.right : 0;
+  pop.style.translate = `${Math.round(shift)}px 0px`;
+}
+addEventListener('resize', () => fxMenu.open && placeFxPop());
 fxMenu.addEventListener('toggle', () => {
   if (!fxMenu.open) return;
+  placeFxPop();
   renderFx();
   // Start the model and the room picture now, so the first vanish is instant.
   const cam = liveCamTrack();
@@ -4456,6 +4467,7 @@ document.addEventListener('click', (e) => {
   trail: !!teleporter?.trail,
   trailStyle: teleporter?.trailStyle ?? trailStyle,
   figure: teleporter?.figure?.state ?? null,
+  fog: teleporter?.fog ? { level: teleporter.fog.level, average: teleporter.fog.field.average(), mic: teleporter.fog.breath?.last ?? null, mouth: teleporter.fog.mouth } : null,
   timing: teleporter?.timing,
 });
 renderFx();
@@ -4467,7 +4479,7 @@ function renderQuality(): void {
   const q = localStorage.getItem('wp-fx-quality');
   qualitySelect.value = isFxQuality(q) ? q : 'auto';
   $('fx-quality-note').textContent =
-    qualitySelect.value === 'auto' ? `Now using ${TIER_NAMES[fxTier()]}. It goes lighter by itself if your computer struggles.` : '';
+    qualitySelect.value === 'auto' ? `Now using ${TIER_NAMES[fxTier()]}.` : '';
 }
 {
   const q = localStorage.getItem('wp-fx-quality');
@@ -4531,8 +4543,12 @@ async function setTrail(on: boolean): Promise<void> {
 trailCheck.addEventListener('change', () => void setTrail(trailCheck.checked));
 
 // Hand figure: a wire shape over your hand (Pro). While on, the call gets the effect picture all the time.
-const figureHands = (hands: Array<Array<{ x: number; y: number; z?: number }>>, aspect: number): void =>
+const figureHands = (hands: Array<Array<{ x: number; y: number; z?: number }>>, aspect: number): void => {
   teleporter?.figure?.hands(hands, aspect, performance.now());
+  // The fog is drawn on the mirrored picture, so hands are mirrored too.
+  teleporter?.fog?.hands(hands, true);
+};
+const wantsHands = (): boolean => !!teleporter?.figure || !!teleporter?.fog;
 let figureBusy = false;
 // Figure sounds: on unless switched off on this device. Made on first use, from the click or key that turned the
 // figure on, since browsers only allow sound after one.
@@ -4601,7 +4617,7 @@ async function setFigure(on: boolean): Promise<void> {
     } else if (teleporter) {
       teleporter.figure = null;
       figureSound?.leave();
-      if (!teleporter.gone && !fxBusy && !teleporter.trail) await restoreCam();
+      if (!teleporter.gone && !fxBusy && !teleporter.trail && !teleporter.fog) await restoreCam();
     }
     await syncHandWatch();
   } catch (err) {
@@ -4629,6 +4645,58 @@ trailStyleSelect.addEventListener('change', () => {
   }
 });
 $('fx-figure-check').addEventListener('change', (e) => void setFigure((e.target as HTMLInputElement).checked));
+
+// Fog mirror: your camera steams up when you breathe on the mic; pinch to write in it. Everyone sees it.
+let fogBusy = false;
+function stopFog(): void {
+  teleporter?.fog?.stop();
+  if (teleporter) teleporter.fog = null;
+}
+async function setFog(on: boolean): Promise<void> {
+  if (fogBusy || !party?.selfId) return;
+  const cam = liveCamTrack();
+  if (on && (!cam || !camOn)) {
+    toast('Turn your camera on first.');
+    renderFx();
+    return;
+  }
+  fogBusy = true;
+  try {
+    if (on && cam) {
+      fxLoading = teleporter?.source !== cam;
+      renderFx();
+      const t = await ensureTeleporter(cam);
+      const s = cam.getSettings();
+      const fog = new FogMirror((s.width ?? 16) / (s.height ?? 9));
+      t.fog = fog;
+      try {
+        fog.breath = await BreathMeter.open();
+      } catch {
+        toast('No mic for the fog: it starts fogged, and you can still write in it.');
+      }
+      if (t.fog !== fog) fog.stop();
+      else if (!fxPreview) {
+        await party.room.replaceTrack(cam, t.output);
+        setFxPreview(new MediaStream([t.output]));
+      }
+      renderFx();
+    } else if (teleporter) {
+      stopFog();
+      if (!teleporter.gone && !fxBusy && !teleporter.trail && !teleporter.figure) await restoreCam();
+    }
+    await syncHandWatch();
+    await syncFaceWatch();
+  } catch (err) {
+    toast(`Couldn't start the fog: ${errorText(err)}`, 'error');
+    await endFx();
+  } finally {
+    fogBusy = false;
+    fxLoading = false;
+    renderFx();
+  }
+}
+$('fx-fog-check').addEventListener('change', (e) => void setFog((e.target as HTMLInputElement).checked));
+$('fx-fog-clear').addEventListener('click', () => teleporter?.fog?.field.clear());
 
 // Hand signs: hold the chosen sign to the camera for half a second to vanish or come back. The model (8 MB, from
 // Google) loads only when this is switched on, and looks at the camera on this device only.
@@ -4669,6 +4737,7 @@ function renderHand(note = ''): void {
   if (!handSelect.value) handSelect.value = 'Combo';
   handSelect.disabled = !sign;
   $('fx-hand-how').textContent = HAND_SIGNS.find((s) => s.id === handSelect.value)?.how ?? '';
+  $('fx-hand-how').hidden = !sign;
   const el = $('fx-hand-note');
   el.textContent = note;
   el.hidden = !note;
@@ -4688,7 +4757,7 @@ function onHandSign(seen: string): void {
 async function syncHandWatch(): Promise<void> {
   const sign = handSign();
   // The hand figure needs the hand points too, even with hand signs off.
-  const figure = !!teleporter?.figure;
+  const figure = wantsHands();
   const want = !!sign || figure;
   const cam = want && camOn && party?.selfId ? liveCamTrack() : null;
   if (handWatch && (handWatch.source !== cam || !want)) {
@@ -4707,7 +4776,7 @@ async function syncHandWatch(): Promise<void> {
     if (liveCamTrack() !== cam || handSign() !== sign) w.stop();
     else {
       handWatch = w;
-      w.onHands = teleporter?.figure ? figureHands : null;
+      w.onHands = wantsHands() ? figureHands : null;
     }
     renderHand();
   } catch (err) {
@@ -5776,6 +5845,7 @@ function sleepMinutes(): number {
 }
 
 function faceWanted(): boolean {
+  if (teleporter?.fog && party?.selfId && !kicked) return true; // Fog mirror: breath fogs out from your mouth
   return roomProOn && !!party?.selfId && !kicked && !shieldUp && (sleepMinutes() > 0 || guardCheck.checked);
 }
 
@@ -5813,6 +5883,8 @@ function onFaceState(state: WatchState, why?: string): void {
 let hintAt = 0;
 function onFaceReading(r: FaceReading): void {
   lastReading = r;
+  const fog = teleporter?.fog;
+  if (fog) fog.mouth = r.mouth ? { x: 1 - r.mouth.x, y: r.mouth.y } : null;
   if (!roomProOn || shieldUp || kicked) return;
   if (guardCheck.checked && guardWatch.update(r)) {
     raiseShield();

@@ -6222,8 +6222,8 @@ body.calm .knock-card {
   z-index: 40;
   display: grid;
   gap: 10px;
-  width: 300px;
-  margin-left: -150px;
+  width: 372px;
+  margin-left: -186px;
   padding: 14px;
   max-height: calc(100vh - 130px);
   max-height: calc(100dvh - 130px);
@@ -6245,12 +6245,12 @@ body.calm .knock-card {
 }
 .fx-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
 .fx-btn {
-  min-height: 38px;
-  padding: 6px 10px;
+  min-height: 36px;
+  padding: 6px 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.04);
@@ -6298,31 +6298,59 @@ body.calm .knock-card {
 body.calm .fx-pop {
   animation: none;
 }
-@media (max-width: 900px) {
-  .fx-pop {
-    position: fixed;
-    right: 12px;
-    bottom: 92px;
-    left: 12px;
-    width: auto;
-    margin-left: 0;
-  }
+
+/* The panel in three groups: Vanish, what stays on your camera, and settings. */
+.fx-sec {
+  display: grid;
+  gap: 10px;
 }
-.fx-hand {
+.fx-sec + .fx-sec {
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.fx-row {
   display: grid;
   gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
-.fx-hand .switch-line {
+.fx-sec .fx-row + .fx-row {
+  padding-top: 8px;
+}
+.fx-row .switch-line {
   font-size: 13px;
 }
-.fx-hand .select {
+.fx-row .select {
   width: 100%;
   min-height: 38px;
 }
-.fx-hand .select:disabled {
+.fx-row .select:disabled {
   opacity: 0.5;
+}
+h3.fx-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.62);
+}
+.fx-new-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: rgba(125, 211, 252, 0.18);
+  color: #7dd3fc;
+}
+.fx-fog-clear {
+  justify-self: start;
+}
+.fx-pop:not(.fog-on) .fx-fog-clear {
+  display: none;
+}
+/* With the fog mirror on, the picture is already mirrored before it is sent, so your own tile shows it as is. */
+body.self-mirrored .tile.self video,
+body.self-mirrored .cam-float-tiles .mini.self video {
+  transform: none;
 }
 
 .fx-pro-tag {
@@ -6422,12 +6450,8 @@ body .app[data-layout] .dock {
 .fx-master .fx-title {
   margin: 0;
 }
-.vanish-off-note,
 .fx-pop.vanish-off .vanish-part {
   display: none;
-}
-.fx-pop.vanish-off .vanish-off-note {
-  display: block;
 }
 
 /* ---------- Bars as glass that still lets their menus blur the room ----------
@@ -6555,5 +6579,14 @@ body .app[data-layout] .dock {
   .lobby-foot .theme-pick {
     width: 100%;
     justify-content: center;
+  }
+}
+
+/* Narrow screens: as wide as the screen allows; script nudges it sideways to stay on screen (the glass call bar is
+   its frame, so fixed positioning cannot reach the screen edges). */
+@media (max-width: 900px) {
+  .fx-pop {
+    width: min(372px, calc(100vw - 20px));
+    margin-left: calc(min(372px, calc(100vw - 20px)) / -2);
   }
 }

@@ -22,7 +22,7 @@ try {
   check('switching it off while gone brings you back', !!(await waitFor(async () => !(await fxState(p)).gone, 20000)));
 
   check('off hides the effect choices', !(await shown(p, '#fx-grid')) && !(await shown(p, '#fx-go')));
-  check('off says why', await shown(p, '.vanish-off-note'));
+  check('off hides the hand sign choice too', !(await shown(p, '#fx-hand-check')));
 
   // G does nothing while off.
   await p.mouse.click(5, 400);
