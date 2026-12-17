@@ -363,7 +363,7 @@ export class Game {
     } else if (sankOwn || (wasBreak && objects.length)) {
       this.ballInHand = null;
       const what = player.group ? `${verb(player.name, 'is', 'are')} ${player.group}` : 'The table is still open';
-      this.message = `${what}. Shoot again.`;
+      this.message = `${what}. ${player.name === 'You' ? 'Shoot again' : `${player.name} shoots again`}.`;
     } else {
       this.turn = them;
       this.ballInHand = null;

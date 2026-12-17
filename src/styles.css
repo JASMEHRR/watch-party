@@ -6590,3 +6590,21 @@ body .app[data-layout] .dock {
     margin-left: calc(min(372px, calc(100vw - 20px)) / -2);
   }
 }
+
+/* Invites to a game: a toast with a Join button. Inside the games panel they sit at its foot. */
+.toast.has-action span {
+  flex: 1;
+}
+.toast.has-action .btn {
+  flex: none;
+}
+.games-sheet .game-toasts {
+  position: absolute;
+  bottom: 16px;
+}
+.games-sheet .game-toasts:empty {
+  display: none;
+}
+.toast.has-action {
+  pointer-events: auto;
+}

@@ -2,7 +2,7 @@
 // and the piece requests. Connections are browser to browser; free public
 // Nostr relays are only used so browsers can find each other.
 
-import { joinRoom, scale, type TurnServerConfig, type Room, type SharedState, type UserState, type MessageAction, type RequestAction } from 'trystero';
+import { joinRoom, scale, type TurnServerConfig, type Room, type SharedState, type UserState, type MessageAction, type RequestAction, type JsonValue } from 'trystero';
 import type { MovieMeta } from './sources';
 import type { Range } from './transfer';
 
@@ -147,6 +147,8 @@ export class Party {
   readonly react: MessageAction<{ emoji: string }>;
   /** Asks someone to send on a camera this browser cannot get directly (Wi-Fi that blocks direct links). */
   readonly forward: MessageAction<{ of: string; on: boolean }>;
+  /** Moves in the games (g is the game's page, d its own message), passed between the game frames. */
+  readonly game: MessageAction<{ g: string; d: JsonValue }>;
   selfId = '';
 
   constructor(readonly roomId: string, turn?: TurnServerConfig[]) {
@@ -177,6 +179,7 @@ export class Party {
     this.hostCmd = this.room.makeAction<{ type: 'mute' | 'lower-hand' }>('host-cmd');
     this.react = this.room.makeAction<{ emoji: string }>('react');
     this.forward = this.room.makeAction<{ of: string; on: boolean }>('fwd');
+    this.game = this.room.makeAction<{ g: string; d: JsonValue }>('game');
   }
 
   async start(): Promise<void> {

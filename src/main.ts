@@ -1,6 +1,7 @@
 import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/jetbrains-mono';
 import { Party, fetchTurnServers, type Playback, type Profile, type ReadyCheck, type UpNextItem } from './party';
+import type { JsonValue } from 'trystero';
 import { ICONS, installIconStyles } from './icons';
 import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
@@ -827,6 +828,8 @@ function wireRoom(): void {
     renderStatus();
     downloader?.pump();
   });
+
+  party.game.onMessage((msg, { userId }) => onGameMessage(msg, userId));
 
   party.react.onMessage((msg, { userId }) => {
     if (msg?.emoji === HAT) dropHat(userId);
@@ -3932,9 +3935,17 @@ function showGame(game: string | null): void {
   $('games-back').hidden = !playing;
   gamesFrame.hidden = !playing;
   $('games-title').textContent = playing ? GAME_NAMES[game!] : 'Games';
-  // Leaving a game unloads it, so its camera and sound stop.
-  if (playing && gamesFrame.getAttribute('src') !== game) gamesFrame.src = game!;
-  if (!playing) gamesFrame.removeAttribute('src');
+  // Leaving a game unloads it, so its camera and sound stop. The game cannot say goodbye as it unloads, so
+  // this page tells the room it got up.
+  if (gameHello && gameHello !== game && inRoomNow()) party.game.send({ g: gameHello, d: { t: 'leave' } }).catch(() => undefined);
+  if (playing && gamesFrame.getAttribute('src') !== game) {
+    gamesFrame.src = game!;
+    gameHello = null;
+  }
+  if (!playing) {
+    gamesFrame.removeAttribute('src');
+    gameHello = null;
+  }
   if (playing) gamesFrame.focus();
 }
 function openGames(game: string | null = null): void {
@@ -3947,6 +3958,79 @@ $('games-back').addEventListener('click', () => showGame(null));
 gamesSheet.querySelectorAll<HTMLButtonElement>('.game-card').forEach((b) => b.addEventListener('click', () => showGame(b.dataset.game ?? null)));
 $('games-btn').addEventListener('click', () => openGames());
 $('lobby-games-btn').addEventListener('click', () => openGames());
+
+// ---------- Games with the room: the open game reaches the others through this page ----------
+/** The game page that said hello from the frame, so messages for it can go in. */
+let gameHello: string | null = null;
+/** An invite someone tapped Join on, handed to the game when it says hello. */
+let pendingInvite: { g: string; from: string; d: unknown } | null = null;
+let matesSent = '';
+const inRoomNow = () => !!party?.selfId && !app.hidden;
+function gameMates(): { id: string; name: string }[] {
+  if (!inRoomNow()) return [];
+  return [...party.online()].filter((id) => id !== party.selfId).map((id) => ({ id, name: nameOf(id) }));
+}
+function toGame(m: Record<string, unknown>): void {
+  gamesFrame.contentWindow?.postMessage(m, location.origin);
+}
+addEventListener('message', (e) => {
+  if (e.source !== gamesFrame.contentWindow || e.origin !== location.origin) return;
+  const m = e.data as { opi?: string; game?: unknown; d?: unknown; to?: unknown };
+  if (m?.opi === 'game-hello' && typeof m.game === 'string' && m.game in GAME_NAMES) {
+    gameHello = m.game;
+    if (!inRoomNow()) return toGame({ opi: 'game-ready', self: null });
+    const invite = pendingInvite?.g === m.game ? { from: pendingInvite.from, d: pendingInvite.d } : null;
+    pendingInvite = null;
+    const mates = gameMates();
+    matesSent = JSON.stringify(mates);
+    toGame({ opi: 'game-ready', self: { id: party.selfId, name: myName || 'You' }, mates, invite });
+  } else if (m?.opi === 'game-esc') {
+    gamesSheet.close();
+  } else if (m?.opi === 'game-send' && gameHello && inRoomNow()) {
+    const to = typeof m.to === 'string' ? party.peerIdsOf(m.to) : null;
+    if (to && !to.length) return;
+    party.game.send({ g: gameHello, d: (m.d ?? null) as JsonValue }, to ? { target: to } : undefined).catch(() => undefined);
+  }
+});
+window.setInterval(() => {
+  if (!gameHello || !gamesSheet.open) return;
+  const mates = gameMates();
+  const sig = JSON.stringify(mates);
+  if (sig === matesSent) return;
+  matesSent = sig;
+  toGame({ opi: 'game-mates', mates });
+}, 1000);
+
+/** A toast with one button, for invites. Shown inside the games panel while it is open, so it is not hidden. */
+function toastAction(text: string, label: string, act: () => void, ms = 20000): void {
+  const el = document.createElement('div');
+  el.className = 'toast ok has-action';
+  const span = document.createElement('span');
+  span.textContent = text;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn primary mini';
+  btn.textContent = label;
+  btn.addEventListener('click', () => {
+    el.remove();
+    act();
+  });
+  el.append(span, btn);
+  (gamesSheet.open ? $('games-toasts') : toastsEl).append(el);
+  window.setTimeout(() => el.remove(), ms);
+}
+
+function onGameMessage(msg: { g?: unknown; d?: unknown }, userId: string): void {
+  if (typeof msg?.g !== 'string' || !(msg.g in GAME_NAMES) || party.isWaiting(userId)) return;
+  if (gameHello === msg.g && gamesSheet.open) return toGame({ opi: 'game-msg', from: userId, d: msg.d });
+  const d = msg.d as { t?: unknown } | null;
+  if (d?.t !== 'invite') return;
+  const g = msg.g;
+  toastAction(`${nameOf(userId)} wants to play ${GAME_NAMES[g]}`, 'Join', () => {
+    pendingInvite = { g, from: userId, d: msg.d };
+    openGames(g);
+  });
+}
 
 async function openDownloads(): Promise<void> {
   $<HTMLDetailsElement>('settings').open = false;

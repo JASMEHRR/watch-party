@@ -1,5 +1,8 @@
 // Eight Ball: draws the table, turns pointer drags into shots, runs the computer player and plays soft table sounds.
-import { Game, W, H, R, HEAD_X, POCKETS, firstContact, choosePlan, groupOf, type Ball, type Player } from './pool-engine';
+// In a room it also plays someone else there: each side runs the same table from the same rack, the shooter sends
+// the exact strike, and when the balls stop the shooter's table is the one everyone keeps.
+import { Game, W, H, R, HEAD_X, POCKETS, firstContact, choosePlan, groupOf, rng, MAX_SPEED, type Ball, type Player, type Phase, type Group } from './pool-engine';
+import { connect, type GameLink } from './gamelink';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('stage');
@@ -19,7 +22,7 @@ const COLORS: Record<number, string> = {
 const colorOf = (id: number) => COLORS[id > 8 ? id - 8 : id] ?? '#f6f4ee';
 
 let game: Game | null = null;
-let mode: 'computer' | 'friend' = 'computer';
+let mode: 'computer' | 'friend' | 'room' = 'computer';
 let thinking = false;
 
 // ---------- Fitting the table to the window (turned on its side on a tall phone) ----------
@@ -88,6 +91,7 @@ renderSound();
 
 // ---------- Starting and ending ----------
 function start(m: 'computer' | 'friend'): void {
+  leaveTable();
   mode = m;
   const players: [Player, Player] =
     m === 'computer'
@@ -108,11 +112,17 @@ function start(m: 'computer' | 'friend'): void {
 $('vs-computer').addEventListener('click', () => start('computer'));
 $('vs-friend').addEventListener('click', () => start('friend'));
 $('restart').addEventListener('click', showStart);
+const HOW = $('card-text').textContent ?? '';
 function showStart(): void {
+  leaveTable();
   game = null;
   $('card-title').textContent = 'Eight Ball';
+  $('card-text').textContent = HOW;
+  $('vs-computer').textContent = 'Play the computer';
+  $('vs-friend').textContent = 'Two players here';
   $('card').hidden = false;
   $('turn-line').hidden = true;
+  renderRoomButtons();
 }
 function showEnd(): void {
   if (!game) return;
@@ -121,6 +131,7 @@ function showEnd(): void {
   $('vs-computer').textContent = mode === 'computer' ? 'Play the computer again' : 'Play the computer';
   $('vs-friend').textContent = mode === 'friend' ? 'Two players again' : 'Two players here';
   $('card').hidden = false;
+  renderRoomButtons();
 }
 
 // ---------- The bar on top ----------
@@ -159,7 +170,11 @@ interface Aim {
 let aim: Aim | null = null;
 let drag: { kind: 'aim'; startPull: number } | { kind: 'place' } | null = null;
 
-const myTurn = () => !!game && game.phase === 'aim' && game.winner === null && !game.shooter.computer;
+const myTurn = () =>
+  !!game &&
+  game.phase === 'aim' &&
+  game.winner === null &&
+  (mode === 'room' ? !!table && table.mySeat === game.turn && !awaitingRest : !game.shooter.computer);
 
 function aimFrom(px: number, py: number): { angle: number; pull: number } {
   const w = toWorld(px, py);
@@ -200,14 +215,22 @@ canvas.addEventListener('pointermove', (e) => {
   aim = { angle: a.angle, power: Math.max(0, Math.min(1, (a.pull - drag.startPull) / 300)) };
 });
 canvas.addEventListener('pointerup', () => {
-  if (drag?.kind === 'aim' && aim && aim.power > 0.03 && game) {
-    game.shoot(aim.angle, aim.power);
-    click(aim.power, false);
-    aim = null;
-    renderHud();
-  }
+  if (drag?.kind === 'aim' && aim && aim.power > 0.03 && game) takeShot(aim.angle, aim.power);
   drag = null;
 });
+
+/** Strikes the cue ball, and in a room tells the others exactly how. */
+function takeShot(angle: number, power: number): void {
+  if (!game || !game.shoot(angle, power)) return;
+  click(power);
+  aim = null;
+  if (mode === 'room' && table && link) {
+    shooterSeat = game.turn;
+    const c = game.cue;
+    link.send({ t: 'shot', n: ++shotNo, cx: c.x, cy: c.y, vx: c.vx, vy: c.vy });
+  }
+  renderHud();
+}
 canvas.addEventListener('pointercancel', () => {
   drag = null;
 });
@@ -223,12 +246,8 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowRight') aim.angle += step;
   else if (e.key === 'ArrowUp') keyPower = Math.min(1, keyPower + 0.05);
   else if (e.key === 'ArrowDown') keyPower = Math.max(0.05, keyPower - 0.05);
-  else if (e.key === ' ' || e.key === 'Enter') {
-    game!.shoot(aim.angle, keyPower);
-    click(keyPower);
-    aim = null;
-    renderHud();
-  } else return;
+  else if (e.key === ' ' || e.key === 'Enter') takeShot(aim.angle, keyPower);
+  else return;
   e.preventDefault();
 });
 
@@ -456,11 +475,13 @@ function frame(now: number): void {
       lastHits = lastPotted = lastRails = 0;
     }
     if (game.phase !== wasPhase) {
+      if (wasPhase === 'rolling') shotEnded();
       wasPhase = game.phase;
       renderHud();
       if (game.phase === 'over') showEnd();
     }
     computerTurn();
+    shareAim(now);
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -491,6 +512,354 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
+// ---------- Playing someone in the room ----------
+// One person invites, the first to join takes the other seat, anyone else can watch. Both tables start from the
+// same rack (a shared seed). The shooter sends the exact strike, and when the balls stop sends where they ended up,
+// which everyone copies, so the tables never drift apart.
+interface Snap {
+  b: number[]; // x, y, potted (1 or 0) for each ball
+  turn: 0 | 1;
+  phase: Phase;
+  brk: boolean;
+  bih: 'kitchen' | 'anywhere' | null;
+  win: 0 | 1 | null;
+  g: (Group | null)[];
+}
+interface Msg {
+  t?: unknown;
+  [k: string]: unknown;
+}
+
+let link: GameLink | null = null;
+/** The two people at the table (user ids), and which seat is mine (-1 when watching). */
+let table: { seats: [string, string]; mySeat: 0 | 1 | -1; seed: number } | null = null;
+let hosting: { seed: number } | null = null;
+let joining: { from: string; timer: number } | null = null;
+let invitedBy: { from: string; seed: number } | null = null;
+let watchOffer: [string, string] | null = null;
+let wantWatch = false;
+let shotNo = 0;
+let shooterSeat: 0 | 1 = 0;
+let awaitingRest = false;
+let pendingRest: Snap | null = null;
+let aimSent = 0;
+let aimSig = '';
+
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isSeats = (v: unknown): v is [string, string] =>
+  Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'string') && v[0] !== v[1];
+const nameOf = (id: string) => (link && id === link.self.id ? 'You' : (link?.nameOf(id) ?? 'Someone'));
+
+function snap(g: Game): Snap {
+  return {
+    b: g.balls.flatMap((b) => [b.x, b.y, b.potted ? 1 : 0]),
+    turn: g.turn,
+    phase: g.phase,
+    brk: g.breakShot,
+    bih: g.ballInHand,
+    win: g.winner,
+    g: g.players.map((p) => p.group),
+  };
+}
+function validSnap(s: unknown): s is Snap {
+  const x = s as Snap;
+  return (
+    !!x &&
+    Array.isArray(x.b) &&
+    x.b.length === 48 &&
+    x.b.every(num) &&
+    (x.turn === 0 || x.turn === 1) &&
+    (x.phase === 'aim' || x.phase === 'over') &&
+    typeof x.brk === 'boolean' &&
+    (x.bih === null || x.bih === 'kitchen' || x.bih === 'anywhere') &&
+    (x.win === null || x.win === 0 || x.win === 1) &&
+    Array.isArray(x.g) &&
+    x.g.length === 2 &&
+    x.g.every((v) => v === null || v === 'solids' || v === 'stripes')
+  );
+}
+function applySnap(g: Game, s: Snap): void {
+  if (s.b.length !== g.balls.length * 3) return;
+  const same = g.turn === s.turn && g.winner === s.win && g.ballInHand === s.bih && g.players.every((p, i) => p.group === s.g[i]);
+  g.balls.forEach((b, i) => {
+    b.x = s.b[i * 3];
+    b.y = s.b[i * 3 + 1];
+    b.potted = s.b[i * 3 + 2] === 1;
+    b.vx = 0;
+    b.vy = 0;
+  });
+  g.turn = s.turn;
+  g.phase = s.phase;
+  g.breakShot = s.brk;
+  g.ballInHand = s.bih;
+  g.winner = s.win;
+  g.players.forEach((p, i) => (p.group = s.g[i] ?? null));
+  // Our own table only disagrees if it rolled differently; then say whose turn it is plainly.
+  if (!same) {
+    const p = g.players[s.win ?? s.turn].name;
+    g.message = s.win !== null ? `${p} won.` : p === 'You' ? 'Your shot.' : `${p} to shoot.`;
+  }
+  renderHud();
+}
+
+function startTable(seed: number, seats: [string, string], mySeat: 0 | 1 | -1): void {
+  stopWaiting();
+  watchOffer = null;
+  mode = 'room';
+  const names = seats.map(nameOf);
+  game = new Game(
+    [
+      { name: names[0], group: null, computer: false },
+      { name: names[1], group: null, computer: false },
+    ],
+    rng(seed),
+  );
+  if (mySeat !== 0) game.message = `${names[0]} breaks.`;
+  table = { seats, mySeat, seed };
+  shotNo = 0;
+  awaitingRest = false;
+  pendingRest = null;
+  aim = null;
+  aimSig = '';
+  thinking = false;
+  wasPhase = game.phase;
+  $('card').hidden = true;
+  renderHud();
+}
+
+function stopWaiting(): void {
+  hosting = null;
+  if (joining) window.clearTimeout(joining.timer);
+  joining = null;
+  invitedBy = null;
+  renderRoomButtons();
+}
+
+/** Gets up from the room table (or stops inviting), telling the others. */
+function leaveTable(): void {
+  if (link && ((table && table.mySeat !== -1) || hosting)) link.send({ t: 'leave' });
+  table = null;
+  wantWatch = false;
+  awaitingRest = false;
+  pendingRest = null;
+  stopWaiting();
+  if (mode === 'room') mode = 'computer';
+}
+
+function renderRoomButtons(): void {
+  const here = !!link && link.mates.length > 0;
+  const busy = !!hosting || !!joining;
+  const over = mode === 'room' && !!table && table.mySeat !== -1 && game?.phase === 'over';
+  const vsRoom = $('vs-room');
+  vsRoom.hidden = !here || busy;
+  vsRoom.textContent = over ? 'Rematch' : 'Play someone here';
+  const join = $('join-room');
+  join.hidden = !invitedBy || busy;
+  if (invitedBy) join.textContent = `Join ${nameOf(invitedBy.from)}`;
+  const watch = $('watch-room');
+  watch.hidden = !watchOffer || busy || !!table;
+  if (watchOffer) watch.textContent = `Watch ${nameOf(watchOffer[0])} and ${nameOf(watchOffer[1])}`;
+  $('cancel-room').hidden = !busy;
+  $('vs-computer').hidden = busy;
+  $('vs-friend').hidden = busy;
+  $('vs-computer').classList.toggle('go', !here && !invitedBy);
+}
+
+function hostGame(): void {
+  if (!link) return;
+  const opp = table && table.mySeat !== -1 && game?.phase === 'over' ? table.seats[1 - table.mySeat] : null;
+  const to = opp && link.mates.some((m) => m.id === opp) ? opp : undefined;
+  table = null;
+  stopWaiting();
+  hosting = { seed: (Math.random() * 2 ** 31) | 0 };
+  link.send({ t: 'invite', seed: hosting.seed }, to);
+  $('card-title').textContent = 'Eight Ball';
+  $('card-text').textContent = to ? `Asked ${nameOf(to)} for a rematch…` : 'Waiting for someone to join…';
+  $('card').hidden = false;
+  renderRoomButtons();
+}
+
+function joinGame(from: string): void {
+  if (!link) return;
+  stopWaiting();
+  link.send({ t: 'join' }, from);
+  joining = {
+    from,
+    timer: window.setTimeout(() => {
+      joining = null;
+      $('card-text').textContent = 'No answer. The game may have started without you.';
+      renderRoomButtons();
+    }, 8000),
+  };
+  $('card-title').textContent = 'Eight Ball';
+  $('card-text').textContent = `Joining ${nameOf(from)}…`;
+  $('card').hidden = false;
+  renderRoomButtons();
+}
+
+/** Someone at the table left the room or got up: the game ends there. */
+function seatLeft(id: string): void {
+  if (!table || !game) return;
+  const watching = table.mySeat === -1;
+  table = null;
+  awaitingRest = false;
+  pendingRest = null;
+  aim = null;
+  game.phase = 'over';
+  wasPhase = 'over';
+  $('card-title').textContent = `${nameOf(id)} left`;
+  $('card-text').textContent = watching ? 'That game is over.' : 'The game ended there.';
+  $('turn-line').hidden = true;
+  $('card').hidden = false;
+  renderRoomButtons();
+}
+
+/** When the balls stop: the shooter sends where they are; the others copy it. */
+function shotEnded(): void {
+  if (mode !== 'room' || !table || !game || !link) return;
+  if (shooterSeat === table.mySeat) link.send({ t: 'rest', n: shotNo, s: snap(game) });
+  else if (pendingRest) {
+    applySnap(game, pendingRest);
+    pendingRest = null;
+    awaitingRest = false;
+  }
+}
+
+/** While I aim, the others see my cue move (a few times a second). */
+function shareAim(now: number): void {
+  if (mode !== 'room' || !link || !game || !myTurn() || now - aimSent < 90) return;
+  const sig = aim ? `${aim.angle.toFixed(3)},${aim.power.toFixed(2)},${game.cue.x.toFixed(1)},${game.cue.y.toFixed(1)}` : `-,${game.cue.x.toFixed(1)},${game.cue.y.toFixed(1)}`;
+  if (sig === aimSig) return;
+  aimSig = sig;
+  aimSent = now;
+  link.send({ t: 'aim', a: aim?.angle ?? 0, p: aim ? aim.power : -1, cx: game.cue.x, cy: game.cue.y });
+}
+
+function onRoom(raw: unknown, from: string): void {
+  const m = raw as Msg;
+  if (!m || typeof m !== 'object' || !link) return;
+  const playing = !!table && table.mySeat !== -1 && game?.phase !== 'over';
+  if (m.t === 'invite') {
+    if (!num(m.seed) || playing) return;
+    invitedBy = { from, seed: m.seed };
+    renderRoomButtons();
+  } else if (m.t === 'join') {
+    if (hosting && !table) {
+      const seats: [string, string] = [link.self.id, from];
+      const seed = hosting.seed;
+      link.send({ t: 'start', seed, seats });
+      startTable(seed, seats, 0);
+    } else if (table && table.mySeat === 0 && game) {
+      // Too late for a seat: they watch instead.
+      link.send({ t: 'sync', seed: table.seed, seats: table.seats, n: shotNo, s: snap(game) }, from);
+    }
+  } else if (m.t === 'start') {
+    if (!num(m.seed) || !isSeats(m.seats) || m.seats[0] !== from) return;
+    if (m.seats[1] === link.self.id) return startTable(m.seed, m.seats, 1);
+    if (joining?.from === from) return startTable(m.seed, m.seats, -1);
+    if (invitedBy?.from === from) invitedBy = null;
+    if (!table) watchOffer = m.seats;
+    renderRoomButtons();
+  } else if (m.t === 'aim') {
+    if (!table || !game || game.phase !== 'aim' || from !== table.seats[game.turn] || table.mySeat === game.turn) return;
+    if (!num(m.a) || !num(m.p) || !num(m.cx) || !num(m.cy)) return;
+    aim = m.p < 0 ? null : { angle: m.a, power: Math.min(1, m.p) };
+    if (game.ballInHand) {
+      game.cue.x = Math.max(R, Math.min(W - R, m.cx));
+      game.cue.y = Math.max(R, Math.min(H - R, m.cy));
+    }
+  } else if (m.t === 'shot') {
+    if (!table || !game || game.phase !== 'aim' || from !== table.seats[game.turn] || table.mySeat === game.turn) return;
+    if (!num(m.n) || !num(m.cx) || !num(m.cy) || !num(m.vx) || !num(m.vy)) return;
+    const c = game.cue;
+    c.x = m.cx;
+    c.y = m.cy;
+    c.potted = false;
+    shooterSeat = game.turn;
+    shotNo = m.n;
+    const speed = Math.hypot(m.vx, m.vy);
+    game.shoot(Math.atan2(m.vy, m.vx), speed / MAX_SPEED);
+    c.vx = m.vx;
+    c.vy = m.vy;
+    aim = null;
+    awaitingRest = true;
+    click(speed / MAX_SPEED);
+    renderHud();
+  } else if (m.t === 'rest') {
+    if (!table || !game || from !== table.seats[shooterSeat] || table.mySeat === shooterSeat || !validSnap(m.s)) return;
+    if (game.phase === 'rolling') pendingRest = m.s;
+    else {
+      applySnap(game, m.s);
+      awaitingRest = false;
+    }
+  } else if (m.t === 'leave') {
+    if (invitedBy?.from === from) invitedBy = null;
+    if (joining?.from === from) {
+      stopWaiting();
+      $('card-text').textContent = `${nameOf(from)} stopped inviting.`;
+    }
+    if (watchOffer?.includes(from)) watchOffer = null;
+    if (table?.seats.includes(from)) seatLeft(from);
+    renderRoomButtons();
+  } else if (m.t === 'hi') {
+    if (table && table.mySeat === 0 && game && game.phase !== 'over') link.send({ t: 'playing', seats: table.seats }, from);
+    if (hosting) link.send({ t: 'invite', seed: hosting.seed }, from);
+  } else if (m.t === 'playing') {
+    if (isSeats(m.seats) && m.seats[0] === from && !table) {
+      watchOffer = m.seats;
+      renderRoomButtons();
+    }
+  } else if (m.t === 'watch') {
+    if (table && table.mySeat === 0 && game) link.send({ t: 'sync', seed: table.seed, seats: table.seats, n: shotNo, s: snap(game) }, from);
+  } else if (m.t === 'sync') {
+    if (!(wantWatch || joining?.from === from) || !num(m.seed) || !num(m.n) || !isSeats(m.seats) || m.seats[0] !== from || !validSnap(m.s)) return;
+    wantWatch = false;
+    const mine = m.seats[0] === link.self.id ? 0 : m.seats[1] === link.self.id ? 1 : -1;
+    startTable(m.seed, m.seats, mine);
+    applySnap(game!, m.s);
+    shotNo = m.n;
+    wasPhase = game!.phase;
+    if (game!.phase === 'over') showEnd();
+  }
+}
+
+function onMates(): void {
+  if (!link) return;
+  const here = new Set(link.mates.map((x) => x.id));
+  if (table) for (const id of table.seats) if (id !== link.self.id && !here.has(id)) seatLeft(id);
+  if (invitedBy && !here.has(invitedBy.from)) invitedBy = null;
+  if (joining && !here.has(joining.from)) {
+    stopWaiting();
+    $('card-text').textContent = 'They left the room.';
+  }
+  if (watchOffer && !watchOffer.every((id) => here.has(id))) watchOffer = null;
+  renderRoomButtons();
+}
+
+$('vs-room').addEventListener('click', hostGame);
+$('join-room').addEventListener('click', () => invitedBy && joinGame(invitedBy.from));
+$('watch-room').addEventListener('click', () => {
+  if (!watchOffer || !link) return;
+  wantWatch = true;
+  link.send({ t: 'watch' }, watchOffer[0]);
+});
+$('cancel-room').addEventListener('click', () => {
+  leaveTable();
+  $('card-text').textContent = HOW;
+});
+addEventListener('pagehide', () => leaveTable());
+
+void connect('pool.html').then((l) => {
+  link = l;
+  if (!l) return;
+  l.onMessage(onRoom);
+  l.onMates(onMates);
+  l.send({ t: 'hi' });
+  const d = l.invite?.d as Msg | undefined;
+  if (l.invite && d?.t === 'invite') joinGame(l.invite.from);
+  renderRoomButtons();
+});
+
 // A rack to look at behind the start card.
 const demoBalls = new Game([
   { name: '', group: null, computer: false },
@@ -515,7 +884,13 @@ renderSound();
       onTable: game.balls.filter((b) => !b.potted).length,
       cue: { x: game.cue.x, y: game.cue.y },
       rot: view.rot,
+      mode,
+      seat: table?.mySeat ?? null,
+      waiting: !!hosting || !!joining,
+      balls: game.balls.map((b) => [b.x, b.y, b.potted ? 1 : 0]),
     },
+  room: () => ({ linked: !!link, mates: link?.mates.length ?? 0, offer: !$('join-room').hidden, watch: !$('watch-room').hidden }),
+  shoot: (angle: number, power: number) => (myTurn() ? (takeShot(angle, power), true) : false),
   toScreen: (x: number, y: number) => (view.rot ? { x: view.ox + (H - y) * view.s, y: view.oy + x * view.s } : { x: view.ox + x * view.s, y: view.oy + y * view.s }),
   groupOf,
 };
