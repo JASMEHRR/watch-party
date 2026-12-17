@@ -101,15 +101,16 @@
         <div class="status" id="status">Connecting…</div>
         <span class="rec-badge" id="rec-badge" role="status" hidden>Recording</span>
         <div class="top-actions">
-          <select class="btn select" id="layout-select" aria-label="Layout" title="Layout">
-            <option value="big">Big screen</option>
-            <option value="classic">Movie and side panel</option>
-            <option value="split">Side by side</option>
-            <option value="meet">Cameras only (call)</option>
-          </select>
           <details class="settings" id="settings">
-            <summary class="btn icon" data-icon="settings" aria-label="Settings" title="Settings"></summary>
+            <summary class="btn icon" data-icon="settings" aria-label="Settings and layout" title="Settings and layout"></summary>
             <div class="settings-menu">
+              <p class="eyebrow">Layout</p>
+              <select class="btn select" id="layout-select" aria-label="Layout" title="Layout">
+                <option value="big">Big screen</option>
+                <option value="classic">Movie and side panel</option>
+                <option value="split">Side by side</option>
+                <option value="meet">Cameras only (call)</option>
+              </select>
               <p class="eyebrow">Movie</p>
               <label class="switch-line"><span>Lower the movie when someone talks <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="duck-check" checked /></label>
               <label class="switch-line"><span>Delete the movie from this device when it ends</span><input type="checkbox" role="switch" id="autodelete-check" checked /></label>
@@ -367,10 +368,6 @@
         <div class="dock-group">
           <button class="btn icon" id="mic-btn" type="button" aria-label="Mic"></button>
           <button class="btn icon" id="cam-btn" type="button" aria-label="Camera"></button>
-          <button class="btn icon" id="share-btn" type="button" data-pro aria-label="Share your screen" title="Share your screen"></button>
-          <button class="btn icon" id="popout-btn" type="button" data-pro data-icon="popout" aria-label="Pop out" title="Pop out: keep the movie or the call in a small window on top"></button>
-          <button class="btn icon" id="hand-btn" type="button" data-icon="hand" aria-label="Raise your hand" title="Raise your hand"></button>
-          <button class="btn icon" id="rec-btn" type="button" data-icon="rec" aria-label="Record the room" title="Record the room to a file on this device" aria-pressed="false"></button>
           <details class="react-menu" id="react-menu">
             <summary class="btn icon" data-icon="smile" aria-label="Send a reaction" title="Send a reaction"></summary>
             <div class="react-pop" id="react-pop"></div>
@@ -413,6 +410,15 @@
               <p class="fx-hint">Everyone sees it on your camera. Press G, or hold a hand sign for half a second, to vanish or come back.</p>
               <p class="fx-hint"><a href="./extension.html" target="_blank" rel="noopener">Get these effects in Meet, Teams and Zoom</a></p>
               <p class="fx-hint"><a href="./play.html" target="_blank" rel="noopener">Play Pinch Shot: a slingshot game you aim with your hand</a></p>
+            </div>
+          </details>
+          <details class="react-menu more-menu" id="more-menu">
+            <summary class="btn icon" data-icon="more" aria-label="More: share screen, pop out, raise hand, record" title="More: share screen, pop out, raise hand, record"></summary>
+            <div class="react-pop more-pop" id="more-pop">
+              <button class="btn icon" id="share-btn" type="button" data-pro aria-label="Share your screen" title="Share your screen"></button>
+              <button class="btn icon" id="popout-btn" type="button" data-pro data-icon="popout" aria-label="Pop out" title="Pop out: keep the movie or the call in a small window on top"></button>
+              <button class="btn icon" id="hand-btn" type="button" data-icon="hand" aria-label="Raise your hand" title="Raise your hand"></button>
+              <button class="btn icon" id="rec-btn" type="button" data-icon="rec" aria-label="Record the room" title="Record the room to a file on this device" aria-pressed="false"></button>
             </div>
           </details>
         </div>

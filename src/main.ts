@@ -4052,6 +4052,13 @@ function applyLayout(): void {
   layoutSelect.title = lock ? 'The captain picked the layout for everyone' : 'Layout';
 }
 applyLayout();
+// A picked layout or a picked More item closes its menu, so the bars can slide away again.
+layoutSelect.addEventListener('change', () => {
+  $<HTMLDetailsElement>('settings').open = false;
+});
+$('more-pop').addEventListener('click', (e) => {
+  if ((e.target as Element).closest('button')) $<HTMLDetailsElement>('more-menu').open = false;
+});
 layoutSelect.addEventListener('change', () => {
   const layout = layoutSelect.value as Layout;
   if (!roomProOn && !FREE_LAYOUTS.includes(layout)) {
@@ -4155,10 +4162,12 @@ hdCheck.addEventListener('change', () => {
 });
 autoDeleteCheck.checked = localStorage.getItem('wp-autodelete') !== 'off';
 autoDeleteCheck.addEventListener('change', () => localStorage.setItem('wp-autodelete', autoDeleteCheck.checked ? 'on' : 'off'));
-// Close the settings menu when clicking elsewhere.
+// Close the settings and More menus when clicking elsewhere.
 document.addEventListener('click', (e) => {
-  const menu = $('settings') as HTMLDetailsElement;
-  if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
+  for (const id of ['settings', 'more-menu']) {
+    const menu = $(id) as HTMLDetailsElement;
+    if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
+  }
 });
 
 // ---------- Hand raise ----------
@@ -5432,7 +5441,10 @@ function renderProfile(): void {
   $('lobby-account-name').textContent = label;
   $('lobby-account-sub').textContent = me?.email && me.name ? `${me.email} · ${pro.active ? 'Pro' : 'Free'}` : pro.active ? 'Pro' : 'Free';
   // Room
-  $('profile-initial').textContent = initial;
+  // Signed out shows a person icon, not a "?".
+  $('profile-initial').textContent = me ? initial : '';
+  if (me) delete $('profile-btn').dataset.icon;
+  else $('profile-btn').dataset.icon = 'user';
   $('profile-btn').classList.toggle('signed-in', !!me);
   $('profile-btn').title = me ? `${label}: your profile` : 'Sign in or see your profile';
   $('profile-avatar').textContent = initial;

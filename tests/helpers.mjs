@@ -82,6 +82,9 @@ function openMovieMenuFirst(page) {
             const el = document.querySelector(s);
             const panel = el?.closest('#moviebar');
             if (panel && !panel.classList.contains('open') && !el.closest('#movie-menu-btn')) document.getElementById('movie-menu-btn')?.click();
+            // Layout sits in Settings and share, pop out, hand and record sit under More: open the menu first.
+            const menu = el?.closest('#settings:not([open]), #more-menu:not([open])');
+            if (menu && el !== menu.querySelector('summary')) menu.open = true;
           }, sel)
           .catch(() => {});
       }

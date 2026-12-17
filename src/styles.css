@@ -6372,3 +6372,47 @@ body.calm .fx-pop {
     display: none;
   }
 }
+
+/* ---------- Room: fewer buttons on show. Layout lives in Settings; share, pop out, hand and record live under More ---------- */
+.settings-menu > #layout-select {
+  width: 100%;
+}
+.dock .more-pop {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 44px;
+  margin-left: 0;
+  translate: -50% 0;
+}
+.more-pop .btn.icon {
+  width: 44px;
+  height: 44px;
+}
+/* A raised hand, a share, a pop-out or a recording still shows on the closed More button */
+.more-menu:has(.btn.on, #rec-btn[aria-pressed='true']) > summary {
+  box-shadow: 0 0 0 2px var(--brand-300);
+}
+
+/* ---------- Menus as liquid glass: the room shows through, with a light tint and heavy blur so the words stay readable ---------- */
+:root {
+  --menu-tint: rgba(10, 14, 26, 0.42);
+}
+body[data-theme='map'] {
+  --menu-tint: rgba(40, 24, 10, 0.25);
+}
+.settings-menu,
+.react-pop,
+.fx-pop,
+.profile-pop {
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: linear-gradient(var(--menu-tint), var(--menu-tint)), var(--glass-bg);
+  -webkit-backdrop-filter: blur(28px) saturate(1.8);
+  backdrop-filter: blur(28px) saturate(1.8);
+  box-shadow: var(--glass-edge), 0 24px 60px -20px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+/* The bars hint only their slide. A fade hint (will-change: opacity) would stop the glass menus inside them from blurring the room behind */
+body .app[data-layout] .topbar,
+body .app[data-layout] .dock {
+  will-change: transform;
+}
