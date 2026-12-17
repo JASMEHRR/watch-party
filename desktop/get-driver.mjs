@@ -18,10 +18,13 @@ async function download(url, to) {
   writeFileSync(to, Buffer.from(await res.arrayBuffer()));
 }
 
-mkdirSync(join(here, 'driver'), { recursive: true });
-for (const name of ['softcam.dll', 'softcam_installer.exe', 'SOFTCAM-LICENSE.txt']) {
-  const to = join(here, 'driver', name);
-  if (!existsSync(to)) await download(DRIVER_URL + name, to);
+// The camera driver is Windows only; a Mac sends the effects to calls through OBS.
+if (process.platform === 'win32') {
+  mkdirSync(join(here, 'driver'), { recursive: true });
+  for (const name of ['softcam.dll', 'softcam_installer.exe', 'SOFTCAM-LICENSE.txt']) {
+    const to = join(here, 'driver', name);
+    if (!existsSync(to)) await download(DRIVER_URL + name, to);
+  }
 }
 mkdirSync(join(here, 'public', 'models'), { recursive: true });
 for (const [name, url] of Object.entries(MODELS)) {

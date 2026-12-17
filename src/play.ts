@@ -64,9 +64,7 @@ function cameraOff(): void {
 }
 
 function setCameraButton(on: boolean): void {
-  const b = $('camera');
-  b.textContent = on ? 'Camera on' : 'Camera off';
-  b.setAttribute('aria-pressed', String(on));
+  $('camera').setAttribute('aria-pressed', String(on));
 }
 
 // ---------- Layout: where the world and the camera sit on the screen ----------
@@ -143,16 +141,48 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // ---------- Panel ----------
-const levelSelect = $<HTMLSelectElement>('level');
-LEVELS.forEach((l, i) => levelSelect.add(new Option(`Level ${i + 1}: ${l.name}`, String(i))));
-levelSelect.addEventListener('change', () => {
-  game.load(Number(levelSelect.value));
-  levelSelect.blur();
-});
+// Towers cleared on this device, so the level list can tick them.
+const CLEARED_KEY = 'pinchshot-cleared';
+const cleared = new Set<number>((() => {
+  try {
+    return (JSON.parse(localStorage.getItem(CLEARED_KEY) || '[]') as number[]).filter((n) => Number.isInteger(n));
+  } catch {
+    return [];
+  }
+})());
+function markCleared(level: number): void {
+  cleared.add(level);
+  try {
+    localStorage.setItem(CLEARED_KEY, JSON.stringify([...cleared]));
+  } catch {
+    /* private mode: ticks last this visit only */
+  }
+}
+
+function showLevels(): void {
+  const grid = $('levels');
+  grid.replaceChildren(
+    ...LEVELS.map((l, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = i === game.state().level ? 'lvl now' : 'lvl';
+      b.innerHTML = `<b>${i + 1}</b><span></span>`;
+      b.querySelector('span')!.textContent = l.name + (cleared.has(i) ? ' \u2713' : '');
+      b.addEventListener('click', () => {
+        card.hidden = true;
+        game.load(i);
+      });
+      return b;
+    }),
+  );
+  showCard('Levels', '', 'Close', () => undefined);
+  $('card-text').hidden = true;
+  grid.hidden = false;
+}
+$('menu').addEventListener('click', () => (card.hidden || $('levels').hidden ? showLevels() : (card.hidden = true)));
 $('restart').addEventListener('click', () => game.restart());
 $('sound').addEventListener('click', () => {
   game.soundOn = !game.soundOn;
-  $('sound').textContent = game.soundOn ? 'Sound on' : 'Sound off';
   $('sound').setAttribute('aria-pressed', String(game.soundOn));
 });
 $('camera').addEventListener('click', () => (stream ? cameraOff() : void cameraOn()));
@@ -165,6 +195,8 @@ function showCard(title: string, text: string, go: string, action: () => void, s
   $('card-small').textContent = small;
   $('card-go').textContent = go;
   $('card-mouse').hidden = true;
+  $('card-text').hidden = !text;
+  $('levels').hidden = true;
   cardAction = action;
   card.hidden = false;
 }
@@ -191,10 +223,16 @@ let lastPhase: SlingState['phase'] = 'aim';
 game.onChange = (s) => {
   $('level-name').textContent = s.levelName;
   $('score').textContent = String(s.score);
-  $('orbs').textContent = String(s.shotsLeft);
-  $('cores').textContent = String(s.coresLeft);
-  levelSelect.value = String(s.level);
+  $('level-num').textContent = `${s.level + 1}/${LEVELS.length}`;
+  const total = Math.max(LEVELS[s.level].shots, s.shotsLeft);
+  const orbs = $('orbs');
+  if (orbs.childElementCount !== total || orbs.dataset.left !== String(s.shotsLeft)) {
+    orbs.replaceChildren(...Array.from({ length: total }, (_, i) => Object.assign(document.createElement('i'), { className: i < s.shotsLeft ? 'full' : '' })));
+    orbs.dataset.left = String(s.shotsLeft);
+    orbs.setAttribute('aria-label', `${s.shotsLeft} orbs left`);
+  }
   if (s.phase !== lastPhase) {
+    if (s.phase === 'won' || s.phase === 'done') markCleared(s.level);
     if (s.phase === 'won') showCard('Tower down', `Score ${s.score}. On to the next one.`, 'Next level', () => game.next());
     else if (s.phase === 'done') showCard('Every tower down', `Final score ${s.score}.`, 'Play again', () => game.load(0));
     else if (s.phase === 'lost') showCard('Out of orbs', `${s.coresLeft} ${s.coresLeft === 1 ? 'core is' : 'cores are'} still standing.`, 'Try again', () => game.restart());

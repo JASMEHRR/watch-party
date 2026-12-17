@@ -17,7 +17,7 @@
         <span id="status-text">Checking the OnePieceIt Camera...</span>
         <button type="button" class="ghost" id="cam-install" hidden>Install the camera</button>
       </div>
-      <p class="keys">In this window: <kbd>G</kbd> vanish, <kbd>2</kbd> trail, <kbd>3</kbd> hand figure. Anywhere, even with Zoom in front: <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>, <kbd>2</kbd> or <kbd>3</kbd>; hand control <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>H</kbd>.</p>
+      <p class="keys win-only">In this window: <kbd>G</kbd> vanish, <kbd>2</kbd> trail, <kbd>3</kbd> hand figure. Anywhere, even with Zoom in front: <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>, <kbd>2</kbd> or <kbd>3</kbd>; hand control <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>H</kbd>.</p>
     </main>
 
     <aside class="panel">
@@ -42,8 +42,8 @@
       <select id="sound-style" aria-label="Figure sound style"></select>
       <p class="hint">A glowing gold wire shape over your hand, with a sound only you hear (Swoosh, Hum or Sparkle). Fingers up pick the shape (0 to 5). Your other hand opens to grow it, closes to shrink it, flicks to spin it and twists to tilt it.</p>
 
-      <label class="row"><span>Hand control</span><input type="checkbox" role="switch" id="control" /></label>
-      <p class="hint"><b id="control-state" data-mode="off">Off</b><br />Move the mouse with your hand. Point with your knuckles, quick pinch to click, pinch and hold to drag, thumb to middle finger for right click, two fingers up to scroll, hold a fist to pause. Ctrl + Alt + H switches it anywhere.</p>
+      <label class="row win-only"><span>Hand control</span><input type="checkbox" role="switch" id="control" /></label>
+      <p class="hint win-only"><b id="control-state" data-mode="off">Off</b><br />Move the mouse with your hand. Point with your knuckles, quick pinch to click, pinch and hold to drag, thumb to middle finger for right click, two fingers up to scroll, hold a fist to pause. Ctrl + Alt + H switches it anywhere.</p>
 
       <label class="row"><span>What am I holding</span><input type="checkbox" role="switch" id="holding" /></label>
       <p class="hint"><b id="holding-state">Off</b><br />Hold something up to the camera and it names it (80 everyday things: phone, cup, bottle, book, keyboard, scissors, fruit and more). JARVIS can ask too.</p>
@@ -65,6 +65,7 @@
       <p class="hint">Pinch Shot: a slingshot game you aim with your hand. Pinch the band, pull back, let go.</p>
       <button type="button" class="ghost small" id="play">Play Pinch Shot</button>
 
+      <div class="win-only">
       <h2>Workspaces</h2>
       <p class="hint">A workspace is the apps you have open and where their windows sit, plus any links and folders. Open it again with one click, or ask Jarvis.</p>
       <div class="ws-list" id="ws-list"></div>
@@ -73,6 +74,7 @@
         <button type="submit">Save what is open</button>
       </form>
       <p class="hint" id="ws-note" role="status"></p>
+      </div>
 
       <h2>Pro</h2>
       <p class="hint" id="pro-state">Pro unlocks every effect, the trail and the hand figure. Codes come from OnePieceIt.</p>
@@ -83,12 +85,14 @@
       <p class="hint" id="pro-note" role="status"></p>
 
       <h2>Zoom camera (through OBS)</h2>
-      <p class="hint"><b id="zoom-state">Checking for OBS...</b><br />If Windows blocks the OnePieceIt Camera driver, this works instead: it opens a clean picture window and starts OBS's virtual camera with it.</p>
+      <p class="hint"><b id="zoom-state">Checking for OBS...</b><br /><span class="win-only">If Windows blocks the OnePieceIt Camera driver, this works instead: it</span><span class="mac-only">On a Mac this is how the effects reach Zoom: it</span> opens a clean picture window and starts OBS's virtual camera with it.</p>
       <button type="button" class="ghost small" id="zoom-start" disabled>Start the Zoom camera</button>
 
+      <div class="win-only">
       <h2>The OnePieceIt Camera</h2>
       <p class="hint">In Zoom, Meet, Teams, Discord or OBS, pick <b>OnePieceIt Camera</b> as your camera. Keep this app open while you call; it can sit minimised.</p>
       <button type="button" class="ghost small" id="cam-remove" hidden>Remove the camera from Windows</button>
+      </div>
 
       <p class="fine">Effects run on this computer only; nothing is uploaded. Camera driver: Softcam by tshino (MIT). Person, hand and object models: Google MediaPipe (Apache-2.0).</p>
     </aside>

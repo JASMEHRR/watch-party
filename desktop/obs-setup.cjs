@@ -13,9 +13,10 @@ function put(p, text, keep = false) {
 }
 
 /** dir: the OBS folder (with bin\64bit\obs64.exe). title: the window OBS captures. Returns the settings folder. */
-function setupObs(dir, title, appData = process.env.APPDATA || '') {
-  // OBS outside Program Files keeps its settings next to itself (portable), so nothing lands on C.
-  const portable = !/\\Program Files/i.test(dir);
+function setupObs(dir, title, appData = process.env.APPDATA || '', mac = false) {
+  // OBS outside Program Files keeps its settings next to itself (portable), so nothing lands on C. A Mac's OBS keeps
+  // them in ~/Library/Application Support (appData there).
+  const portable = !mac && !/\\Program Files/i.test(dir);
   if (portable) put(join(dir, 'portable_mode.txt'), '', true);
   const conf = portable ? join(dir, 'config', 'obs-studio') : join(appData, 'obs-studio');
   // A first start without these shows OBS's setup wizard; existing ones are someone's own and stay.
@@ -41,11 +42,17 @@ function setupObs(dir, title, appData = process.env.APPDATA || '') {
           bounds_type: 2, bounds_align: 0, bounds: { x: 1280, y: 720 }, crop_left: 0, crop_top: 0, crop_right: 0, crop_bottom: 0,
         }] },
       },
-      {
-        id: 'window_capture', versioned_id: 'window_capture', name: 'OnePieceIt picture', uuid: capture, enabled: true,
-        // method 2: Windows 10+ capture, which works while the window is behind others; priority 1: exact title.
-        settings: { window: `${title}:Chrome_WidgetWin_1:electron.exe`, method: 2, priority: 1, cursor: false, client_area: true, compatibility: false },
-      },
+      mac
+        ? {
+            // macOS screen capture, set to one window. Which window is picked once in OBS (window ids are not known ahead).
+            id: 'screen_capture', versioned_id: 'screen_capture', name: 'OnePieceIt picture', uuid: capture, enabled: true,
+            settings: { type: 1, show_cursor: false, show_hidden_windows: false },
+          }
+        : {
+            id: 'window_capture', versioned_id: 'window_capture', name: 'OnePieceIt picture', uuid: capture, enabled: true,
+            // method 2: Windows 10+ capture, which works while the window is behind others; priority 1: exact title.
+            settings: { window: `${title}:Chrome_WidgetWin_1:electron.exe`, method: 2, priority: 1, cursor: false, client_area: true, compatibility: false },
+          },
     ],
     groups: [], quick_transitions: [], transitions: [], saved_projectors: [],
     current_transition: 'Fade', transition_duration: 300, preview_locked: false, scaling_enabled: false, modules: {},

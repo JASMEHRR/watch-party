@@ -408,3 +408,9 @@ input:focus-visible {
 .ghost:disabled:hover {
   background: transparent;
 }
+
+/* Hand control, workspaces and the camera driver are Windows only; a Mac shows just the effects and the OBS route. */
+body.mac .win-only,
+body:not(.mac) .mac-only {
+  display: none;
+}

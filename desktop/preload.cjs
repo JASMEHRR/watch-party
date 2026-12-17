@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('opiApp', {
   removeCamera: () => ipcRenderer.invoke('camera:remove'),
   openCamera: (width, height) => ipcRenderer.invoke('camera:open', width, height),
   sendFrame: (frame) => ipcRenderer.send('camera:frame', frame),
+  platform: process.platform,
   obsState: () => ipcRenderer.invoke('obs:state'),
   obsStart: () => ipcRenderer.invoke('obs:start'),
   openLink: (url) => ipcRenderer.invoke('open:link', url),

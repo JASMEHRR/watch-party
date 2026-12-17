@@ -60,6 +60,8 @@ Discord, Whereby and Jitsi. Source in extension/, install page at /extension.htm
 
 Start it with `desktop/Start OnePieceIt Camera.vbs` (double-click, or pin it). Everything runs on this computer.
 
+On a Mac (effects and the Zoom camera through OBS only): install Node.js LTS, clone this repo, then double-click `desktop/Start on Mac.command` (first start installs what it needs).
+
 - **Hand control** (Ctrl + Alt + H): the cursor follows your knuckles; quick pinch clicks, pinch and hold drags, thumb to middle finger right-clicks, two fingers up scrolls, a held fist pauses, a held thumbs-up opens JARVIS.
 - **Workspaces**: arrange your windows, type a name, "Save what is open". Open puts every window back and opens its links and folders.
 - **What am I holding**: names everyday things you hold up (80 kinds); "Ask JARVIS about it" sends it to JARVIS.

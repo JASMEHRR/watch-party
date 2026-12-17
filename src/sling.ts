@@ -58,7 +58,7 @@ interface Level {
   blocks: Block[];
 }
 
-/** Three towers, each harder than the last. */
+/** Eight towers, each harder than the last. Every one is checked winnable by tests/sling-levels.mjs. */
 export const LEVELS: Level[] = [
   {
     name: 'The Stack',
@@ -91,6 +91,25 @@ export const LEVELS: Level[] = [
     ],
   },
   {
+    name: 'The Pyramid',
+    shots: 4,
+    blocks: [
+      ['stone', 1100, 0, 40, 100],
+      ['stone', 1340, 0, 40, 100],
+      ['core', 1220, 0, 46, 46],
+      ['wood', 1220, 100, 300, 24],
+      ['wood', 1150, 124, 28, 90],
+      ['wood', 1290, 124, 28, 90],
+      ['core', 1220, 124, 42, 42],
+      ['stone', 1220, 214, 200, 24],
+      ['glass', 1180, 238, 22, 70],
+      ['glass', 1260, 238, 22, 70],
+      ['wood', 1220, 308, 140, 20],
+      ['core', 1220, 328, 38, 38],
+      ['core', 1010, 0, 40, 40],
+    ],
+  },
+  {
     name: 'The Keep',
     shots: 5,
     blocks: [
@@ -110,6 +129,71 @@ export const LEVELS: Level[] = [
       ['wood', 1180, 352, 340, 22],
       ['core', 1100, 374, 40, 40],
       ['core', 1260, 374, 40, 40],
+    ],
+  },
+  {
+    name: 'The Bunker',
+    shots: 4,
+    blocks: [
+      ['stone', 1000, 0, 40, 130],
+      ['stone', 1360, 0, 40, 130],
+      ['glass', 1180, 0, 24, 130],
+      ['core', 1090, 0, 44, 44],
+      ['core', 1270, 0, 44, 44],
+      ['stone', 1180, 130, 420, 30],
+      ['wood', 1060, 160, 26, 90],
+      ['wood', 1300, 160, 26, 90],
+      ['core', 1180, 160, 42, 42],
+      ['wood', 1180, 250, 300, 22],
+    ],
+  },
+  {
+    name: 'Stilts',
+    shots: 2,
+    blocks: [
+      ['wood', 1080, 0, 24, 300],
+      ['wood', 1300, 0, 24, 300],
+      ['glass', 1190, 0, 22, 300],
+      ['stone', 1190, 300, 300, 26],
+      ['core', 1120, 326, 42, 42],
+      ['core', 1260, 326, 42, 42],
+      ['glass', 1190, 326, 24, 70],
+      ['wood', 1190, 396, 200, 20],
+      ['core', 1190, 416, 40, 40],
+    ],
+  },
+  {
+    name: 'The Wall',
+    shots: 6,
+    blocks: [
+      ['wood', 880, 0, 34, 180],
+      ['glass', 925, 0, 26, 120],
+      ['wood', 1120, 0, 30, 120],
+      ['wood', 1260, 0, 30, 120],
+      ['core', 1190, 0, 44, 44],
+      ['wood', 1190, 120, 190, 22],
+      ['core', 1190, 142, 40, 40],
+      ['stone', 1370, 0, 30, 90],
+      ['core', 1420, 0, 42, 42],
+    ],
+  },
+  {
+    name: 'The Citadel',
+    shots: 5,
+    blocks: [
+      ['stone', 950, 0, 36, 160],
+      ['stone', 1070, 0, 36, 160],
+      ['core', 1010, 0, 42, 42],
+      ['wood', 1010, 160, 170, 24],
+      ['core', 1010, 184, 40, 40],
+      ['glass', 1225, 0, 24, 140],
+      ['wood', 1225, 140, 90, 20],
+      ['core', 1225, 160, 38, 38],
+      ['wood', 1380, 0, 30, 220],
+      ['wood', 1500, 0, 30, 220],
+      ['core', 1440, 0, 44, 44],
+      ['stone', 1440, 220, 170, 26],
+      ['core', 1440, 246, 40, 40],
     ],
   },
 ];
@@ -217,6 +301,8 @@ export class PinchShot {
   private launches = 0;
   private lastCreak = 0;
   private readonly sound = new SlingSound();
+  /** The game's clock; the level checker swaps in a fast one. */
+  clock: () => number = () => performance.now();
   /** Maps a hand point (0 to 1 across the camera picture) to the world; set by whoever shows the camera. */
   toWorld: (p: Pt) => Pt = (p) => ({ x: (1 - p.x) * WORLD_W, y: p.y * WORLD_H });
   onChange: ((s: SlingState) => void) | null = null;
@@ -247,6 +333,11 @@ export class PinchShot {
     };
   }
 
+  /** Where every piece is now (for the level checker). */
+  layout(): Array<{ kind: Kind; x: number; y: number }> {
+    return this.pieces.map((p) => ({ kind: p.kind, x: p.body.position.x, y: p.body.position.y }));
+  }
+
   load(level: number): void {
     this.level = Math.max(0, Math.min(LEVELS.length - 1, level));
     Composite.clear(this.engine.world, false);
@@ -268,7 +359,7 @@ export class PinchShot {
     this.levelStartScore = this.score;
     this.shotsLeft = LEVELS[this.level].shots;
     this.phase = 'aim';
-    this.settleUntil = performance.now() + 1200;
+    this.settleUntil = this.clock() + 1200;
     this.loadOrb();
     this.changed();
   }
@@ -327,7 +418,7 @@ export class PinchShot {
       dx *= MAX_PULL / len;
       dy *= MAX_PULL / len;
     }
-    const now = performance.now();
+    const now = this.clock();
     if (Math.abs(len - Math.hypot(this.pull.x, this.pull.y)) > 12 && now - this.lastCreak > 70) {
       this.lastCreak = now;
       this.sound.creak(Math.min(len, MAX_PULL));
@@ -371,7 +462,7 @@ export class PinchShot {
   }
 
   private collide(pairs: Matter.Pair[]): void {
-    if (performance.now() < this.settleUntil) return;
+    if (this.clock() < this.settleUntil) return;
     for (const pair of pairs) {
       const a = pair.bodyA;
       const b = pair.bodyB;

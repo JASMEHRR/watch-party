@@ -9,24 +9,22 @@
   </head>
   <body>
     <canvas id="stage" aria-label="Pinch Shot game"></canvas>
-    <header class="bar">
-      <div class="title"><b>Pinch Shot</b><span id="level-name"></span></div>
-      <div class="stats">
-        <span class="stat"><small>Score</small><b id="score">0</b></span>
-        <span class="stat"><small>Orbs</small><b id="orbs">4</b></span>
-        <span class="stat"><small>Cores</small><b id="cores">2</b></span>
-      </div>
+    <header class="hud">
+      <button type="button" class="icon" id="menu" aria-label="Levels" title="Levels"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <div class="where"><b id="level-name"></b><span id="level-num"></span></div>
+      <div class="orbs" id="orbs" role="img" aria-label="Orbs left"></div>
+      <b class="score" id="score" aria-label="Score">0</b>
       <div class="tools">
-        <select id="level" aria-label="Level"></select>
-        <button type="button" id="restart">Restart</button>
-        <button type="button" id="sound" aria-pressed="true">Sound on</button>
-        <button type="button" id="camera" aria-pressed="false">Camera off</button>
+        <button type="button" class="icon" id="restart" aria-label="Restart" title="Restart (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg></button>
+        <button type="button" class="icon" id="sound" aria-label="Sound" title="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+        <button type="button" class="icon" id="camera" aria-label="Camera" title="Camera" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3l2-2.5h8L18 7h3v12H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
       </div>
     </header>
     <div class="card" id="card">
       <h1 id="card-title">Pinch Shot</h1>
       <p id="card-text">Pinch your thumb and first finger to grab the band, pull back, let go to launch. Knock every glowing core off its tower.</p>
       <p class="small" id="card-small">No camera? Drag the orb with your mouse or finger.</p>
+      <div class="levels" id="levels" hidden></div>
       <div class="card-btns">
         <button type="button" class="go" id="card-go">Start with camera</button>
         <button type="button" id="card-mouse">Play with mouse</button>

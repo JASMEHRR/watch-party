@@ -31,6 +31,8 @@ interface CameraState {
   installed: boolean;
   here: boolean;
   driverFound: boolean;
+  /** True on a Mac: there is no driver there. */
+  unsupported?: boolean;
   inUse: boolean;
 }
 interface Bridge {
@@ -39,6 +41,7 @@ interface Bridge {
   removeCamera(): Promise<CameraState>;
   openCamera(width: number, height: number): Promise<boolean>;
   sendFrame(frame: Uint8Array): void;
+  platform?: string;
   obsState(): Promise<{ installed: boolean; running: boolean }>;
   obsStart(): Promise<string>;
   proList(): Promise<{ codes?: Array<{ h: string; days?: number; until?: string }> }>;
@@ -50,6 +53,8 @@ interface Bridge {
   pointer: PointerDoor & { state(): Promise<{ available: boolean; error: string | null; position: { x: number; y: number } | null; log: string[] }> };
 }
 const bridge = (window as unknown as { opiApp: Bridge }).opiApp;
+const IS_MAC = bridge.platform === 'darwin';
+if (IS_MAC) document.body.classList.add('mac');
 
 // ---------- Models: packed with the app, so it works offline ----------
 useVisionFiles({
@@ -368,6 +373,8 @@ async function bridgeCall(cmd: string, args: Record<string, unknown>): Promise<u
 bridge.onBridgeCall(bridgeCall);
 
 function setControl(on: boolean): void {
+  // Moving the mouse goes through Windows itself; a Mac keeps it off.
+  if (IS_MAC) on = false;
   control.on = on;
   $<HTMLInputElement>('control').checked = on;
   applyModes();
@@ -476,9 +483,11 @@ async function showZoom(): Promise<void> {
   const s = await bridge.obsState().catch(() => ({ installed: false, running: false }));
   const on = !!outWin && !outWin.closed;
   $('zoom-state').textContent = !s.installed
-    ? 'OBS is not installed. Get it free from obsproject.com, then come back.'
+    ? `OBS is not installed. Get it free from obsproject.com${IS_MAC ? ' (put it in Applications)' : ''}, then come back.`
     : on && s.running
-      ? 'On. In Zoom, pick "OBS Virtual Camera". Keep the OnePieceIt Camera Output window open; it can sit behind Zoom.'
+      ? IS_MAC
+        ? 'On. First time only: in OBS, double-click "OnePieceIt picture" and pick the window "OnePieceIt Camera Output". Then in Zoom pick "OBS Virtual Camera".'
+        : 'On. In Zoom, pick "OBS Virtual Camera". Keep the OnePieceIt Camera Output window open; it can sit behind Zoom.'
       : on
         ? 'Starting OBS...'
         : 'Off';
@@ -516,6 +525,12 @@ async function renderCameraState(): Promise<void> {
     return;
   }
   $('cam-remove').hidden = !s.installed;
+  if (s.unsupported) {
+    dot.className = 'dot ok';
+    text.textContent = 'Effects are running. To use them in Zoom, start the Zoom camera (through OBS) in the panel.';
+    install.hidden = true;
+    return;
+  }
   if (!s.driverFound) {
     dot.className = 'dot bad';
     text.textContent = 'The camera driver is missing from this install. Reinstall OnePieceIt Camera.';

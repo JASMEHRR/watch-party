@@ -77,12 +77,12 @@ try {
   s = await st();
   check(`hits break pieces and score points (score ${s.score})`, s.score > 0);
 
-  await page.evaluate(() => window.opiSling.load(2));
+  await page.evaluate(() => window.opiSling.load(3));
   s = await st();
-  check('level 3 is The Keep with 5 orbs and 4 cores', s.levelName === 'The Keep' && s.shotsLeft === 5 && s.coresLeft === 4);
-  check('the level list follows', (await page.inputValue('#level')) === '2');
+  check('level 4 is The Keep with 5 orbs and 4 cores', s.levelName === 'The Keep' && s.shotsLeft === 5 && s.coresLeft === 4);
+  check('the level list follows', (await page.textContent('#level-num')) === '4/8');
   await page.click('#restart');
-  check('restart keeps the level', (await st()).level === 2);
+  check('restart keeps the level', (await st()).level === 3);
 
   // Mouse play: drag back from the orb and let go.
   await page.evaluate(() => window.opiSling.load(0));
@@ -100,7 +100,7 @@ try {
   // Phone layout: the bar fits.
   await page.setViewportSize({ width: 390, height: 844 });
   await sleep(300);
-  const fits = await page.evaluate(() => document.querySelector('.bar').getBoundingClientRect().right <= innerWidth + 1);
+  const fits = await page.evaluate(() => [...document.querySelectorAll('.hud > *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1 && e.getBoundingClientRect().bottom < 60));
   check('the top bar fits a phone screen', fits);
   check('no page errors', errors.length === 0, errors.join(' | '));
 } catch (err) {

@@ -13,12 +13,19 @@ const OUTPUT_NAME = 'opi-output';
 const OUTPUT_TITLE = 'OnePieceIt Camera Output';
 const OBS_DIRS = [process.env.OPI_OBS_DIR, 'E:\\Apps\\obs-studio', join(process.env.ProgramFiles || 'C:\\Program Files', 'obs-studio')].filter(Boolean);
 function findObs() {
+  if (MAC) {
+    const appPath = process.env.OPI_OBS_DIR || '/Applications/OBS.app';
+    return existsSync(join(appPath, 'Contents', 'MacOS', 'OBS')) ? { dir: appPath, exe: appPath, mac: true } : null;
+  }
   for (const d of OBS_DIRS) {
     const exe = join(d, 'bin', '64bit', 'obs64.exe');
     if (existsSync(exe)) return { dir: d, exe };
   }
   return null;
 }
+
+const WIN = process.platform === 'win32';
+const MAC = process.platform === 'darwin';
 
 /** Must match the class ID the driver is built with (.github/workflows/softcam.yml). */
 const CAMERA_ID = '{9F48FE74-D31D-4B68-ABE9-FF1B1F0B24D3}';
@@ -83,6 +90,8 @@ function registeredPath() {
 }
 
 async function cameraState() {
+  // The driver is Windows only; on a Mac the effects reach Zoom through OBS.
+  if (!WIN) return { installed: false, here: false, driverFound: false, inUse: false, unsupported: true };
   const path = await registeredPath();
   const here = path && normalize(path).toLowerCase() === normalize(DLL).toLowerCase();
   return {
@@ -128,9 +137,16 @@ ipcMain.handle('obs:state', () => ({ installed: !!findObs(), running: obsRunning
 ipcMain.handle('obs:start', () => {
   const obs = findObs();
   if (!obs) throw new Error('OBS is not installed');
-  require('./obs-setup.cjs').setupObs(obs.dir, OUTPUT_TITLE);
+  require('./obs-setup.cjs').setupObs(obs.dir, OUTPUT_TITLE, app.getPath('appData'), !!obs.mac);
   if (process.env.OPI_OBS_DRY) return 'dry';
   if (obsRunning()) return 'running';
+  if (obs.mac) {
+    // Not hidden on a Mac: the first time, the window has to be picked in OBS (see the app's Zoom camera note).
+    const child = require('node:child_process').spawn('open', ['-a', obs.dir, '--args', '--collection', 'OnePieceIt', '--profile', 'OnePieceIt', '--scene', 'OnePieceIt', '--startvirtualcam', '--disable-shutdown-check'], { detached: true, stdio: 'ignore' });
+    child.on('error', () => {});
+    child.unref();
+    return 'started';
+  }
   // Starts minimised to the tray with the OnePieceIt scene and the virtual camera already on.
   const child = require('node:child_process').spawn(
     obs.exe,
@@ -143,6 +159,7 @@ ipcMain.handle('obs:start', () => {
 });
 function obsRunning() {
   try {
+    if (MAC) return require('node:child_process').spawnSync('pgrep', ['-x', 'OBS']).status === 0;
     return require('node:child_process').execFileSync('tasklist', ['/FI', 'IMAGENAME eq obs64.exe', '/NH'], { encoding: 'utf8', windowsHide: true }).includes('obs64.exe');
   } catch {
     return false;

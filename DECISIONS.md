@@ -290,3 +290,8 @@
 - Smart App Control blocks the unsigned Softcam driver, so the Zoom route is OBS (signed by OBS Project, LLC; 33.0.3 installer, SHA-256 matched GitHub's published digest). Installed to E:\Apps\obs-studio (no C), portable mode so its settings stay there.
 - The desktop app opens a clean "OnePieceIt Camera Output" window (same page draws into it, no copying) and starts OBS with --collection/--profile/--scene OnePieceIt --startvirtualcam --minimize-to-tray. desktop/obs-setup.cjs writes only its own OnePieceIt profile and scene and never overwrites existing OBS settings.
 - The output window cannot be minimised because OBS cannot capture minimised windows; it can sit behind Zoom.
+
+## Pinch Shot levels and screen, desktop app on a Mac (2026-12-17)
+- 5 new levels (8 in all): The Pyramid, The Bunker, Stilts, The Wall, The Citadel (original names). Order and orb counts tuned so an aiming robot's win rate climbs down steadily (about 97% on level 1 to about 53% on level 8); tests/sling-levels.mjs checks every tower stands on its own and can be cleared.
+- Game screen: the boxed top bar became one slim line (level, orbs as dots, score, three icon buttons); the level dropdown became a level grid behind the menu button, with ticks for cleared levels (stored on the device).
+- Desktop app on a Mac: effects and the OBS route only. Hand control, workspaces and the camera driver are Windows only and hidden there. Mac OBS needs the window picked once in OBS (window ids are not known ahead). Not run on a real Mac.

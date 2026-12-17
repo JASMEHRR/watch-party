@@ -10,7 +10,7 @@
   "scripts": {
     "driver": "node get-driver.mjs",
     "build": "node ../node_modules/vite/bin/vite.js build",
-    "start": "node ../node_modules/vite/bin/vite.js build && electron .",
+    "start": "node get-driver.mjs && node ../node_modules/vite/bin/vite.js build && electron .",
     "dist": "node get-driver.mjs && node ../node_modules/vite/bin/vite.js build && electron-builder --win nsis --publish never"
   },
   "dependencies": {
