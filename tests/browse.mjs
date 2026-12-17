@@ -1,7 +1,7 @@
 // Find a movie: free films search, pick, autoplay; YouTube fallback without the server function.
 // Needs the internet (archive.org).  node tests/browse.mjs http://localhost:4173/
 import { launch, person, join, sleep, waitFor } from './helpers.mjs';
-const URL_ = process.argv[2] || URL_;
+const URL_ = process.argv[2] || 'http://localhost:4173/';
 let passed = 0, total = 0;
 const b = await launch();
 const ok = (name, v) => { total++; if (v) passed++; console.log(v ? 'ok  ' : 'FAIL', name); };
