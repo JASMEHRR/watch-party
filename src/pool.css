@@ -1,0 +1,58 @@
+/* Eight Ball: the two seats on the bar, on top of the shared Pinch Shot look (play.css). */
+.seat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  opacity: 0.6;
+}
+.seat.now {
+  opacity: 1;
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(16, 18, 26, 0.45);
+}
+.seat-name {
+  font-size: 15px;
+  white-space: nowrap;
+}
+.seat-group {
+  display: flex;
+  gap: 3px;
+  font-size: 13px;
+  color: #b4b4c0;
+}
+.seat-group i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.seat-group i.stripe {
+  background: linear-gradient(#f6f4ee 0 28%, var(--c) 28% 72%, #f6f4ee 72%);
+}
+.tools {
+  margin-left: auto;
+}
+#stage {
+  cursor: crosshair;
+}
+@media (max-width: 520px) {
+  .hud {
+    gap: 6px;
+  }
+  .seat {
+    padding: 5px 8px;
+    gap: 5px;
+  }
+  .seat-name {
+    font-size: 13px;
+  }
+  .seat-group i {
+    width: 7px;
+    height: 7px;
+  }
+}

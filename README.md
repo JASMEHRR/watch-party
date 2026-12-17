@@ -71,6 +71,8 @@ On a Mac (effects and the Zoom camera through OBS only): install Node.js LTS, cl
 - Tests: `node tests/desktop-control.mjs`, `desktop-workspaces.mjs`, `desktop-bridge.mjs`, `desktop-holding.mjs` (build `desktop/` first); `node tests/sling.mjs <site>`.
 
 ## OnePieceIt features
+- **Games** (start card footer, or More on the call bar): every game plays inside the site in one panel, nothing opens a new tab. **Pinch Shot** (slingshot, 8 levels) and **Eight Ball** (pool: you against the computer, or two players on one screen; drag back from the white ball and let go; standard groups, fouls give ball in hand, sink the eight last). Tests: `node tests/pool-engine.mjs`, `tests/pool.mjs`, `tests/games.mjs`.
+- **Vanish switch**: the top of the effects menu turns vanishing off entirely (button, G key and hand signs), remembered on this device.
 - Pick a file, paste a local link (sent ahead peer to peer), or paste a YouTube or web video link (everyone streams it directly, in sync).
 - Look: Cinema glass. On Big screen the movie fills the window and the bars float on it as clear glass; while the movie plays they slide away after 3 seconds and come back on any mouse move, tap or key. The call bar does the same in every layout (setting: Hide controls when idle).
 - Themes (start page or settings): Grand voyage, Treasure map, Night at sea. Original art drawn in CSS and SVG.

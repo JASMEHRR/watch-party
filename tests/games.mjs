@@ -1,0 +1,76 @@
+// The Games panel: opens from the start page, the room's More menu and the effects menu, plays each game inside
+// the site (no new tab), stops a game when you leave it, and fits a phone.
+import { launch, person, join, waitFor, makeChecker } from './helpers.mjs';
+
+const siteUrl = process.argv[2] || 'http://localhost:4173/';
+const { check, state } = makeChecker();
+const browser = await launch();
+const shots = 'E:/imp/scratch/watch-party/shots';
+const frameHas = (p, sel) =>
+  waitFor(async () => {
+    const f = p.frame({ url: /\/(play|pool)\.html/ });
+    return f && (await f.$(sel));
+  }, 15000);
+
+try {
+  const p = await person(browser, 'host', { viewport: { width: 1280, height: 800 }, pro: false });
+  let newTabs = 0;
+  p.context().on('page', () => newTabs++);
+  await p.goto(siteUrl);
+  await p.click('#lobby-games-btn');
+  check('Games opens from the start page', await p.isVisible('#games-sheet'));
+  const cards = await p.$$eval('.game-card b', (e) => e.map((x) => x.textContent));
+  check('it lists Pinch Shot and Eight Ball', cards.join() === 'Pinch Shot,Eight Ball', cards.join());
+  check('the game pictures load', await p.$$eval('.game-card img', (imgs) => imgs.every((i) => i.complete && i.naturalWidth > 0)));
+  await p.screenshot({ path: `${shots}/games-list.png` });
+
+  await p.click('.game-card[data-game="pool.html"]');
+  check('Eight Ball plays inside the panel', !!(await frameHas(p, '#vs-computer')));
+  check('the panel says which game', (await p.textContent('#games-title')) === 'Eight Ball');
+  const f = p.frame({ url: /pool\.html/ });
+  await f.click('#vs-computer');
+  await p.waitForTimeout(600);
+  await p.screenshot({ path: `${shots}/games-pool.png` });
+  await p.click('#games-back');
+  check('All games goes back to the list and unloads the game', (await p.isVisible('.games-list')) && !(await p.getAttribute('#games-frame', 'src')));
+  await p.keyboard.press('Escape');
+  check('Escape closes the panel', !(await p.isVisible('#games-sheet')));
+
+  // In the room: from More, and from the effects menu.
+  await join(p, 'Host', siteUrl);
+  await p.click('#more-menu > summary');
+  await p.click('#games-btn');
+  check('Games opens from the More menu in the room', await p.isVisible('#games-sheet'));
+  await p.click('.game-card[data-game="play.html"]');
+  check('Pinch Shot plays inside the panel', !!(await frameHas(p, '#card-mouse')));
+  await p.click('#games-sheet .sheet-x-form button');
+  check('closing the panel unloads the game', !(await p.getAttribute('#games-frame', 'src')));
+  await p.click('#fx-menu > summary');
+  await p.click('#fx-play-link');
+  check('the Pinch Shot link in the effects menu opens it in the panel', !!(await frameHas(p, '#card-mouse')) && (await p.textContent('#games-title')) === 'Pinch Shot');
+  check('nothing opened in a new tab', newTabs === 0, String(newTabs));
+  await p.keyboard.press('Escape');
+
+  // Phone
+  const q = await person(browser, 'phone', { viewport: { width: 390, height: 844 }, pro: false });
+  await q.goto(siteUrl);
+  const footOneLine = await q.$$eval('.lobby-foot > *', (els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().top / 10))).size <= 2);
+  check('the start card footer stays tidy on a phone', footOneLine);
+  await q.screenshot({ path: `${shots}/games-phone-lobby.png` });
+  await q.click('#lobby-games-btn');
+  await q.screenshot({ path: `${shots}/games-phone-list.png` });
+  await q.click('.game-card[data-game="pool.html"]');
+  await frameHas(q, '#vs-computer');
+  const box = await q.$eval('#games-frame', (e) => {
+    const r = e.getBoundingClientRect();
+    return r.width >= 340 && r.height >= 700 && r.right <= innerWidth;
+  });
+  check('a game fills the phone screen', box);
+  await q.screenshot({ path: `${shots}/games-phone-pool.png` });
+} catch (e) {
+  check('no crash', false, e.message);
+} finally {
+  await browser.close();
+}
+console.log(`\n${state.passed} passed, ${state.failed} failed`);
+process.exit(state.failed ? 1 : 0);

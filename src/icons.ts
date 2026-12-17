@@ -2,6 +2,7 @@
 import {
   Bookmark,
   Ellipsis,
+  Gamepad2,
   User,
   CalendarPlus,
   Mail,
@@ -141,6 +142,7 @@ export const ICONS = {
   upload: n(Upload),
   user: n(User),
   more: n(Ellipsis),
+  game: n(Gamepad2),
   users: n(Users),
   cam: n(Video),
   camOff: n(VideoOff),

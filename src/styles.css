@@ -3117,16 +3117,16 @@ body.calm .float-emoji {
 .cam-float-tiles .mini {
   background: var(--glass-bg);
   border: 1px solid rgba(255, 255, 255, 0.24);
-  backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-edge), var(--glass-drop);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
 }
 .sheet {
   background: linear-gradient(170deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.04) 40%), rgba(16, 22, 38, 0.58);
   border: 1px solid rgba(255, 255, 255, 0.26);
-  backdrop-filter: blur(30px) saturate(1.8);
   -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
   box-shadow: var(--glass-edge), 0 40px 120px rgba(0, 0, 0, 0.45);
 }
 .sheet::backdrop {
@@ -6415,4 +6415,147 @@ body[data-theme='map'] {
 body .app[data-layout] .topbar,
 body .app[data-layout] .dock {
   will-change: transform;
+}
+
+/* ---------- Vanish switch: off hides the vanish choices and says why ---------- */
+.fx-master {
+  align-items: center;
+}
+.fx-master .fx-title {
+  margin: 0;
+}
+.vanish-off-note,
+.fx-pop.vanish-off .vanish-part {
+  display: none;
+}
+.fx-pop.vanish-off .vanish-off-note {
+  display: block;
+}
+
+/* ---------- Bars as glass that still lets their menus blur the room ----------
+   A bar with its own backdrop-filter becomes a "backdrop root", and the glass menus inside it could then only
+   blur the bar. So the bar's blur lives on a layer behind its content instead of on the bar itself. */
+.app .topbar,
+.app .dock {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  isolation: isolate;
+}
+.app .topbar::before,
+.app .dock::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  pointer-events: none;
+}
+
+/* ---------- Games panel: pick a game, then it plays inside the panel ---------- */
+.games-sheet {
+  width: min(860px, calc(100vw - 24px));
+}
+.games-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.games-head h2 {
+  margin: 0;
+}
+.games-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+.games-list[hidden],
+.games-frame[hidden] {
+  display: none;
+}
+.game-card {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 10px 10px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+.game-card:hover,
+.game-card:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  transform: translateY(-2px);
+}
+.game-card img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 14px;
+  margin-bottom: 6px;
+  background: #0b1220;
+}
+.game-card b {
+  padding: 0 6px;
+  font-size: 17px;
+}
+.game-card span {
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* Playing: the panel grows to nearly the whole window and the game fills it */
+.games-sheet[open].playing {
+  width: calc(100vw - 24px);
+  height: calc(100dvh - 24px);
+  max-height: none;
+  padding: 14px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 10px;
+  overflow: hidden;
+}
+.games-sheet.playing .games-head {
+  padding-right: 52px;
+}
+.games-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 18px;
+  background: #0b0d12;
+}
+@media (max-width: 640px) {
+  .games-sheet {
+    width: 100vw;
+  }
+  .games-sheet[open].playing {
+    width: 100vw;
+    height: calc(100dvh - 8px);
+    padding: 10px 8px calc(8px + env(safe-area-inset-bottom));
+  }
+  .games-list {
+    grid-template-columns: 1fr;
+  }
+}
+/* Start page footer on a phone: theme icons on one row, the three links spread on the next */
+@media (max-width: 480px) {
+  .lobby-foot {
+    justify-content: space-around;
+  }
+  .lobby-foot .theme-pick {
+    width: 100%;
+    justify-content: center;
+  }
 }

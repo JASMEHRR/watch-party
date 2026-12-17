@@ -3920,6 +3920,37 @@ async function renderDownloads(): Promise<void> {
   syncSelected();
 }
 
+// ---------- Games: every game opens inside the site, in one panel ----------
+const gamesSheet = $<HTMLDialogElement>('games-sheet');
+const gamesFrame = $<HTMLIFrameElement>('games-frame');
+const GAME_NAMES: Record<string, string> = { 'play.html': 'Pinch Shot', 'pool.html': 'Eight Ball' };
+function showGame(game: string | null): void {
+  const playing = !!game && game in GAME_NAMES;
+  gamesSheet.classList.toggle('playing', playing);
+  $('games-list').hidden = playing;
+  $('games-back').hidden = !playing;
+  gamesFrame.hidden = !playing;
+  $('games-title').textContent = playing ? GAME_NAMES[game!] : 'Games';
+  // Leaving a game unloads it, so its camera and sound stop.
+  if (playing && gamesFrame.getAttribute('src') !== game) gamesFrame.src = game!;
+  if (!playing) gamesFrame.removeAttribute('src');
+  if (playing) gamesFrame.focus();
+}
+function openGames(game: string | null = null): void {
+  for (const id of ['settings', 'more-menu', 'fx-menu']) $<HTMLDetailsElement>(id).open = false;
+  if (!gamesSheet.open) gamesSheet.showModal();
+  showGame(game);
+}
+gamesSheet.addEventListener('close', () => showGame(null));
+$('games-back').addEventListener('click', () => showGame(null));
+gamesSheet.querySelectorAll<HTMLButtonElement>('.game-card').forEach((b) => b.addEventListener('click', () => showGame(b.dataset.game ?? null)));
+$('games-btn').addEventListener('click', () => openGames());
+$('lobby-games-btn').addEventListener('click', () => openGames());
+$('fx-play-link').addEventListener('click', (e) => {
+  e.preventDefault();
+  openGames('play.html');
+});
+
 async function openDownloads(): Promise<void> {
   $<HTMLDetailsElement>('settings').open = false;
   keepCheck.checked = keepMovies();
@@ -4327,6 +4358,7 @@ async function ensureTeleporter(cam: MediaStreamTrack): Promise<Teleporter> {
 async function toggleFx(pick?: FxId): Promise<void> {
   if (fxBusy || !party?.selfId) return;
   if (teleporter?.gone) return comeBack();
+  if (!vanishOn()) return;
   const effect = pick ?? fxChoice();
   if (!roomProOn && !FREE_FX.includes(effect)) {
     openProSheet(FX_PRO_TEXT);
@@ -4606,7 +4638,26 @@ const handCheck = $<HTMLInputElement>('fx-hand-check');
 const handSelect = $<HTMLSelectElement>('fx-hand-sign');
 for (const s of HAND_SIGNS) handSelect.add(new Option(s.name, s.id));
 
+/** The Vanish switch at the top of the effects menu. Off: no vanishing from the button, G or a hand sign. */
+function vanishOn(): boolean {
+  return localStorage.getItem('opi-vanish') !== 'off';
+}
+const vanishCheck = $<HTMLInputElement>('fx-vanish-check');
+function renderVanish(): void {
+  vanishCheck.checked = vanishOn();
+  $('fx-pop').classList.toggle('vanish-off', !vanishOn());
+}
+vanishCheck.addEventListener('change', () => {
+  localStorage.setItem('opi-vanish', vanishCheck.checked ? 'on' : 'off');
+  renderVanish();
+  // Turning it off while gone brings you back, so nobody is stuck invisible.
+  if (!vanishCheck.checked && teleporter?.gone) void comeBack();
+  void syncHandWatch();
+});
+renderVanish();
+
 function handSign(): HandSign | null {
+  if (!vanishOn()) return null;
   const v = localStorage.getItem('wp-fx-hand');
   return isHandSign(v) ? v : null;
 }

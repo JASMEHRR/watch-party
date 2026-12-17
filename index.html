@@ -81,6 +81,7 @@
             </div>
             <button class="link-btn" id="lobby-pro-btn" type="button" data-icon="ticket">Pro code</button>
             <button class="link-btn" id="lobby-downloads-btn" type="button" data-icon="download">Downloads</button>
+            <button class="link-btn" id="lobby-games-btn" type="button" data-icon="game">Games</button>
           </div>
           <details class="pun">
             <summary>Why &ldquo;OnePieceIt&rdquo;?</summary>
@@ -375,9 +376,10 @@
           <details class="react-menu fx-menu" id="fx-menu">
             <summary class="btn icon" data-icon="sparkles" aria-label="Camera effects" title="Camera effects: vanish and come back (G)"></summary>
             <div class="fx-pop" id="fx-pop">
-              <p class="fx-title">Vanish from your camera</p>
-              <div class="fx-grid" id="fx-grid"></div>
-              <button class="btn primary fx-go" id="fx-go" type="button">Vanish</button>
+              <label class="switch-line fx-master"><span class="fx-title">Vanish from your camera</span><input type="checkbox" role="switch" id="fx-vanish-check" checked aria-label="Vanish effects" /></label>
+              <p class="fx-hint vanish-off-note">Vanish is off: G and hand signs do nothing. Switch it on to pick an effect.</p>
+              <div class="fx-grid vanish-part" id="fx-grid"></div>
+              <button class="btn primary fx-go vanish-part" id="fx-go" type="button">Vanish</button>
               <div class="fx-hand">
                 <label class="switch-line"><span>Trail <b class="fx-pro-tag">Pro</b></span><input type="checkbox" role="switch" id="fx-trail-check" /></label>
                 <select class="btn select" id="fx-trail-style" aria-label="Trail look">
@@ -401,15 +403,15 @@
                 </select>
                 <p class="fx-hint" id="fx-quality-note"></p>
               </div>
-              <div class="fx-hand">
+              <div class="fx-hand vanish-part">
                 <label class="switch-line"><span>Vanish with a hand sign</span><input type="checkbox" role="switch" id="fx-hand-check" /></label>
                 <select class="btn select" id="fx-hand-sign" aria-label="Which hand sign"></select>
                 <p class="fx-hint" id="fx-hand-how"></p>
                 <p class="fx-hint" id="fx-hand-note" hidden></p>
               </div>
-              <p class="fx-hint">Everyone sees it on your camera. Press G, or hold a hand sign for half a second, to vanish or come back.</p>
+              <p class="fx-hint vanish-part">Everyone sees it on your camera. Press G, or hold a hand sign for half a second, to vanish or come back.</p>
               <p class="fx-hint"><a href="./extension.html" target="_blank" rel="noopener">Get these effects in Meet, Teams and Zoom</a></p>
-              <p class="fx-hint"><a href="./play.html" target="_blank" rel="noopener">Play Pinch Shot: a slingshot game you aim with your hand</a></p>
+              <p class="fx-hint"><a href="./play.html" id="fx-play-link" data-game="play.html">Play Pinch Shot: a slingshot game you aim with your hand</a></p>
             </div>
           </details>
           <details class="react-menu more-menu" id="more-menu">
@@ -419,6 +421,7 @@
               <button class="btn icon" id="popout-btn" type="button" data-pro data-icon="popout" aria-label="Pop out" title="Pop out: keep the movie or the call in a small window on top"></button>
               <button class="btn icon" id="hand-btn" type="button" data-icon="hand" aria-label="Raise your hand" title="Raise your hand"></button>
               <button class="btn icon" id="rec-btn" type="button" data-icon="rec" aria-label="Record the room" title="Record the room to a file on this device" aria-pressed="false"></button>
+              <button class="btn icon" id="games-btn" type="button" data-icon="game" aria-label="Games" title="Games: play right here"></button>
             </div>
           </details>
         </div>
@@ -635,6 +638,27 @@
       </div>
       <p class="pro-refund" data-icon="shield">Don't like it? Full money back in the first 7 days, no questions.</p>
       <p class="fine">Pick a plan to email me. I reply with how to pay (UPI works) and your code. Nothing is paid on this site. <span id="pro-mail-line"></span></p>
+    </dialog>
+
+    <dialog class="sheet games-sheet" id="games-sheet" aria-labelledby="games-title">
+      <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close games"></button></form>
+      <div class="sheet-head games-head">
+        <button class="btn ghost mini" id="games-back" type="button" hidden>All games</button>
+        <h2 id="games-title">Games</h2>
+      </div>
+      <div class="games-list" id="games-list">
+        <button class="game-card" type="button" data-game="play.html">
+          <img src="./games/pinch-shot.webp" alt="" width="480" height="270" loading="lazy" />
+          <b>Pinch Shot</b>
+          <span>Pull a slingshot with your hand on camera, or your mouse, and knock the glowing cores off their towers. 8 levels.</span>
+        </button>
+        <button class="game-card" type="button" data-game="pool.html">
+          <img src="./games/eight-ball.webp" alt="" width="480" height="270" loading="lazy" />
+          <b>Eight Ball</b>
+          <span>Pool against the computer, or a friend on the same screen. Sink your group, then the eight.</span>
+        </button>
+      </div>
+      <iframe class="games-frame" id="games-frame" title="Game" allow="camera; microphone; fullscreen; autoplay" hidden></iframe>
     </dialog>
 
     <dialog class="sheet downloads-sheet" id="downloads-sheet" aria-labelledby="downloads-title">
