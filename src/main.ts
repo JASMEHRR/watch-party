@@ -710,8 +710,12 @@ function wireRoom(): void {
     { replay: true },
   );
 
+  // Only a handover gets a note: whoever starts the room already knows they are the captain.
+  let lastHost = party.host.get();
   party.host.onChange(() => {
-    if (party.isHost()) toast("You're the captain now. You choose the movie and who controls it.", 'ok');
+    const h = party.host.get();
+    if (party.isHost() && lastHost && lastHost !== h) toast("You're the captain now. You choose the movie and who controls it.", 'ok');
+    lastHost = h;
     refreshClock();
     renderAll();
   });
@@ -5277,7 +5281,7 @@ function renderProUi(): void {
     : holder && !myProActive && party?.selfId && holder !== party.selfId
       ? `Pro is on, thanks to ${nameOf(holder)}`
       : 'Pro is on';
-  $('lobby-pro-btn').textContent = myProActive ? 'Pro is on for this device' : 'Have a Pro code?';
+  $('lobby-pro-btn').textContent = myProActive ? 'Pro is on' : 'Pro code';
 
   duckCheck.checked = roomProOn && localStorage.getItem('wp-duck') !== 'off';
   autoPipCheck.checked = roomProOn && localStorage.getItem('wp-autopip') !== 'off';

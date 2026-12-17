@@ -26,13 +26,8 @@
           <p class="eyebrow">Watch party &middot; peer to peer &middot; free</p>
           <h1 id="lobby-title">Gather the crew. Watch together.</h1>
           <p class="lead" id="lobby-lead">
-            One person brings the movie. Everyone sees the same moment, the captain calls play and pause, and you can see and talk to each other.
+            One person brings the movie. Everyone sees the same moment and you can see and talk to each other. Nothing is uploaded to a server.
           </p>
-          <ul class="hero-points">
-            <li data-icon="puzzle">Sent in pieces, so nobody buffers</li>
-            <li data-icon="users">Cameras, chat and reactions</li>
-            <li data-icon="lock">Nothing is uploaded to a server</li>
-          </ul>
         </section>
 
         <section class="lobby-card glass">
@@ -61,7 +56,6 @@
             </div>
             <span class="field-note" id="join-note" aria-live="polite"></span>
           </form>
-          <button class="btn ghost lobby-downloads" id="lobby-downloads-btn" type="button" data-icon="download">Downloads on this device</button>
           <button class="btn primary big" id="retry-btn" type="button" hidden>Try again</button>
           <a class="btn ghost big" id="new-room-link" href="./" hidden>Start a new room</a>
           </div>
@@ -78,14 +72,16 @@
             <p class="eyebrow">Jump back in</p>
             <ul class="recent-list" id="recent-list"></ul>
           </div>
-          <div class="theme-pick" role="group" aria-label="Theme">
-            <button type="button" data-theme-pick="voyage" data-icon="sun">Grand voyage</button>
-            <button type="button" data-theme-pick="map" data-icon="compass">Treasure map</button>
-            <button type="button" data-theme-pick="night" data-icon="moon">Night at sea</button>
-            <button type="button" data-theme-pick="straw" data-icon="shipWheel">Straw hat</button>
+          <div class="lobby-foot">
+            <div class="theme-pick" role="group" aria-label="Theme">
+              <button type="button" data-theme-pick="voyage" data-icon="sun" title="Grand voyage" aria-label="Grand voyage"></button>
+              <button type="button" data-theme-pick="map" data-icon="compass" title="Treasure map" aria-label="Treasure map"></button>
+              <button type="button" data-theme-pick="night" data-icon="moon" title="Night at sea" aria-label="Night at sea"></button>
+              <button type="button" data-theme-pick="straw" data-icon="shipWheel" title="Straw hat" aria-label="Straw hat"></button>
+            </div>
+            <button class="link-btn" id="lobby-pro-btn" type="button" data-icon="ticket">Pro code</button>
+            <button class="link-btn" id="lobby-downloads-btn" type="button" data-icon="download">Downloads</button>
           </div>
-          <button class="link-btn" id="lobby-pro-btn" type="button" data-icon="ticket">Have a Pro code?</button>
-          <p class="fine">Free and private: the movie, video and chat go straight between your browsers.</p>
           <details class="pun">
             <summary>Why &ldquo;OnePieceIt&rdquo;?</summary>
             <p>
