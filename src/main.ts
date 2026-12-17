@@ -3923,7 +3923,7 @@ async function renderDownloads(): Promise<void> {
 // ---------- Games: every game opens inside the site, in one panel ----------
 const gamesSheet = $<HTMLDialogElement>('games-sheet');
 const gamesFrame = $<HTMLIFrameElement>('games-frame');
-const GAME_NAMES: Record<string, string> = { 'play.html': 'Pinch Shot', 'pool.html': 'Eight Ball' };
+const GAME_NAMES: Record<string, string> = { 'play.html': 'Pinch Shot', 'pool.html': 'Eight Ball', 'fog.html': 'Fog Mirror' };
 function showGame(game: string | null): void {
   const playing = !!game && game in GAME_NAMES;
   gamesSheet.classList.toggle('playing', playing);

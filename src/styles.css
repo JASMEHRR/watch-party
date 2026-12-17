@@ -6366,11 +6366,9 @@ body.calm .fx-pop {
   }
 }
 
-/* Start page footer on a phone: plain words, no icons, so it stays on one line */
-@media (max-width: 480px) {
-  .lobby-foot .link-btn[data-icon]::before {
-    display: none;
-  }
+/* Start page footer: plain words, no icons, so the theme dots and the three links share one line */
+.lobby-foot .link-btn[data-icon]::before {
+  display: none;
 }
 
 /* ---------- Room: fewer buttons on show. Layout lives in Settings; share, pop out, hand and record live under More ---------- */

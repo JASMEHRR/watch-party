@@ -71,7 +71,10 @@ export function readFaces(result: FaceLandmarkerResult, at: number): FaceReading
     const score = (name: string) => shapes.find((c) => c.categoryName === name)?.score ?? 0;
     eyesClosed = (score('eyeBlinkLeft') + score('eyeBlinkRight')) / 2 > CLOSED_AT;
   }
-  return { at, faces: faces.length, eyesClosed, people };
+  // Points 13 and 14 are the inner upper and lower lip.
+  const lips = biggest >= 0 ? faces[biggest] : undefined;
+  const mouth = lips?.[13] && lips[14] ? { x: (lips[13].x + lips[14].x) / 2, y: (lips[13].y + lips[14].y) / 2 } : undefined;
+  return { at, faces: faces.length, eyesClosed, people, mouth };
 }
 
 export type WatchState = 'loading' | 'watching' | 'failed';

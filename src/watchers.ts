@@ -7,6 +7,7 @@ export interface FaceReading {
   faces: number; // faces in view
   eyesClosed: boolean | null; // your eyes (the biggest face), or null with no face in view
   people: number; // faces big enough to be someone in the room, not a poster far away
+  mouth?: { x: number; y: number }; // the biggest face's mouth, 0 to 1 across the camera picture (Fog Mirror)
 }
 
 /** Eyes open this long in a row means awake: a blink or a quick look doesn't count. */

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fog Mirror</title>
+    <meta name="description" content="Your camera as a steamed-up mirror. Blow on the mic to fog it, pinch your fingers to write in the fog." />
+    <link rel="stylesheet" href="/src/fog.css" />
+  </head>
+  <body>
+    <canvas id="stage" aria-label="Fog Mirror"></canvas>
+    <h1 class="mark" aria-label="Fog Mirror">FOG MIRROR</h1>
+    <div class="pen" id="pen" hidden></div>
+    <nav class="bar" id="bar" aria-label="Fog Mirror controls" hidden>
+      <span class="meter" id="meter" role="img" aria-label="Breath"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+      <label class="brush">BRUSH <input type="range" id="brush" min="6" max="44" value="16" aria-label="Brush size" /></label>
+      <button type="button" id="breathe" title="Hold to breathe on the mirror (or hold Space)">HOLD TO BREATHE</button>
+      <button type="button" id="wipe" title="Wipe the whole mirror clear">WIPE</button>
+      <button type="button" id="photo" class="red" title="Save a photo">PHOTO</button>
+    </nav>
+    <p class="tip" id="tip" aria-live="polite" hidden></p>
+    <div class="card" id="card">
+      <h2>Fog Mirror</h2>
+      <p>Your camera becomes a steamed-up mirror. Blow on the mic and the fog blooms around your mouth. Pinch your thumb and first finger to write in it, or draw with the mouse.</p>
+      <p class="small">Nothing leaves this device: the camera and mic stay in this page.</p>
+      <button type="button" class="go" id="start">START</button>
+    </div>
+    <script type="module" src="/src/fog.ts"></script>
+  </body>
+</html>
