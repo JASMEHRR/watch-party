@@ -285,3 +285,8 @@
 - EfficientDet-Lite0 (float16, Google's published MediaPipe model, Apache-2.0) in the existing background-thread worker, every 350 ms, 512 px frames. Knows 80 everyday COCO things only (phone, cup, bottle, book, keyboard, scissors, fruit...); anything else is "nothing I know". Fuller understanding would need sending a camera frame to an AI that sees images (Gemini via Ascend), which needs a server change: not done.
 - Held = the surest non-background object with a hand grip point inside its box (grown 15%); a name shows only after 2 of the last 4 looks. People and furniture never count.
 - The desktop app fetches the model from storage.googleapis.com the first time it is switched on (CSP connect-src widened to that one host). Off at every start.
+
+## Zoom camera through OBS (2026-12-17)
+- Smart App Control blocks the unsigned Softcam driver, so the Zoom route is OBS (signed by OBS Project, LLC; 33.0.3 installer, SHA-256 matched GitHub's published digest). Installed to E:\Apps\obs-studio (no C), portable mode so its settings stay there.
+- The desktop app opens a clean "OnePieceIt Camera Output" window (same page draws into it, no copying) and starts OBS with --collection/--profile/--scene OnePieceIt --startvirtualcam --minimize-to-tray. desktop/obs-setup.cjs writes only its own OnePieceIt profile and scene and never overwrites existing OBS settings.
+- The output window cannot be minimised because OBS cannot capture minimised windows; it can sit behind Zoom.

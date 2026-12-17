@@ -39,6 +39,8 @@ interface Bridge {
   removeCamera(): Promise<CameraState>;
   openCamera(width: number, height: number): Promise<boolean>;
   sendFrame(frame: Uint8Array): void;
+  obsState(): Promise<{ installed: boolean; running: boolean }>;
+  obsStart(): Promise<string>;
   proList(): Promise<{ codes?: Array<{ h: string; days?: number; until?: string }> }>;
   onShortcut(fn: (action: string) => void): void;
   workspaces: WorkspaceDoor;
@@ -318,6 +320,8 @@ async function bridgeCall(cmd: string, args: Record<string, unknown>): Promise<u
         holding: holding?.state.held?.label ?? null,
         workspaces: (await bridge.workspaces.list()).list.map((w) => w.name),
       };
+    case 'zoom-camera':
+      return setZoom(args.on !== false);
     case 'holding': {
       if (!holding) {
         await setHolding(true);
@@ -418,16 +422,22 @@ const frameCtx = frameCanvas.getContext('2d', { willReadFrequently: true });
 const bgr = new Uint8Array(OUT_W * OUT_H * 3);
 let cameraOpen = false;
 
-function pump(): void {
-  const t = fx;
-  if (!cameraOpen || !t || !frameCtx) return;
-  const src = (t.output as MediaStreamTrack & { canvas?: HTMLCanvasElement }).canvas;
-  if (!src || !src.width) return;
-  // Fill the frame, cropping the edges if the camera's shape differs.
+/** Draws the picture to fill a 1280 x 720 frame, cropping the edges if the camera's shape differs. */
+function fill(g: CanvasRenderingContext2D, src: HTMLCanvasElement): void {
   const scale = Math.max(OUT_W / src.width, OUT_H / src.height);
   const w = src.width * scale;
   const h = src.height * scale;
-  frameCtx.drawImage(src, (OUT_W - w) / 2, (OUT_H - h) / 2, w, h);
+  g.drawImage(src, (OUT_W - w) / 2, (OUT_H - h) / 2, w, h);
+}
+
+function pump(): void {
+  const t = fx;
+  if (!t) return;
+  const src = (t.output as MediaStreamTrack & { canvas?: HTMLCanvasElement }).canvas;
+  if (!src || !src.width) return;
+  if (outCtx && outWin && !outWin.closed) fill(outCtx, src);
+  if (!cameraOpen || !frameCtx) return;
+  fill(frameCtx, src);
   const px = frameCtx.getImageData(0, 0, OUT_W, OUT_H).data;
   for (let i = 0, j = 0; i < px.length; i += 4, j += 3) {
     bgr[j] = px[i + 2];
@@ -435,6 +445,59 @@ function pump(): void {
     bgr[j + 2] = px[i];
   }
   bridge.sendFrame(bgr);
+}
+// ---------- The clean output window, for OBS ----------
+// Windows' Smart App Control blocks the unsigned camera driver on some computers. Then OBS (signed) captures this
+// window and offers it to Zoom as "OBS Virtual Camera".
+let outWin: Window | null = null;
+let outCtx: CanvasRenderingContext2D | null = null;
+function openOutput(): boolean {
+  if (outWin && !outWin.closed) return true;
+  const w = window.open('about:blank', 'opi-output');
+  if (!w) return false;
+  const d = w.document;
+  d.title = 'OnePieceIt Camera Output';
+  d.body.style.cssText = 'margin:0;background:#000;overflow:hidden';
+  const c = d.createElement('canvas');
+  c.width = OUT_W;
+  c.height = OUT_H;
+  c.style.cssText = 'display:block;width:100vw;height:100vh;object-fit:contain';
+  d.body.append(c);
+  outWin = w;
+  outCtx = c.getContext('2d');
+  w.addEventListener('beforeunload', () => {
+    outWin = null;
+    outCtx = null;
+    void showZoom();
+  });
+  return true;
+}
+async function showZoom(): Promise<void> {
+  const s = await bridge.obsState().catch(() => ({ installed: false, running: false }));
+  const on = !!outWin && !outWin.closed;
+  $('zoom-state').textContent = !s.installed
+    ? 'OBS is not installed. Get it free from obsproject.com, then come back.'
+    : on && s.running
+      ? 'On. In Zoom, pick "OBS Virtual Camera". Keep the OnePieceIt Camera Output window open; it can sit behind Zoom.'
+      : on
+        ? 'Starting OBS...'
+        : 'Off';
+  $('zoom-start').textContent = on ? 'Stop the Zoom camera' : 'Start the Zoom camera';
+  ($('zoom-start') as HTMLButtonElement).disabled = !s.installed;
+}
+async function setZoom(on: boolean): Promise<string> {
+  if (!on) {
+    outWin?.close();
+    outWin = null;
+    outCtx = null;
+    await showZoom();
+    return 'Zoom camera off. OBS stays in the tray; quit it there if you like.';
+  }
+  if (!openOutput()) throw new Error('could not open the output window');
+  const r = await bridge.obsStart();
+  await showZoom();
+  setTimeout(() => void showZoom(), 4000);
+  return r === 'running' ? 'Zoom camera on (OBS was already open).' : 'Zoom camera on. In Zoom, pick OBS Virtual Camera.';
 }
 // A worker keeps time even when Windows hides this window behind the call.
 const tick = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33);'], { type: 'text/javascript' })));
@@ -622,6 +685,23 @@ function setup(): void {
   };
   $<HTMLInputElement>('control').addEventListener('change', (e) => setControl((e.target as HTMLInputElement).checked));
   $<HTMLInputElement>('holding').addEventListener('change', (e) => void setHolding((e.target as HTMLInputElement).checked));
+  $('zoom-start').addEventListener('click', () => {
+    setZoom(!(outWin && !outWin.closed)).catch((err: unknown) => ($('zoom-state').textContent = errorText(err)));
+  });
+  void showZoom();
+  if (localStorage.getItem('opi-test'))
+    Object.assign(window, {
+      opiZoom: {
+        on: (v: boolean) => setZoom(v),
+        open: () => !!outWin && !outWin.closed,
+        pixel: () => {
+          if (!outWin || outWin.closed) return null;
+          const c = outWin.document.querySelector('canvas');
+          const d = c?.getContext('2d')?.getImageData(640, 360, 1, 1).data;
+          return d ? [d[0], d[1], d[2]] : null;
+        },
+      },
+    });
   $('play').addEventListener('click', () => void bridge.openLink('https://onepieceit.vercel.app/play.html'));
   $('holding-ask').addEventListener('click', () => {
     const label = holding?.state.held?.label;

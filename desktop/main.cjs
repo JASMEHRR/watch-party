@@ -7,6 +7,19 @@ const { existsSync } = require('node:fs');
 const { join, normalize, sep } = require('node:path');
 const { pathToFileURL } = require('node:url');
 
+// ---------- OBS, for apps that cannot see the driver (Smart App Control blocks unsigned drivers) ----------
+const OUTPUT_NAME = 'opi-output';
+/** OBS finds the window by this exact title (tools/obs-setup.mjs writes the same one into its scene). */
+const OUTPUT_TITLE = 'OnePieceIt Camera Output';
+const OBS_DIRS = [process.env.OPI_OBS_DIR, 'E:\\Apps\\obs-studio', join(process.env.ProgramFiles || 'C:\\Program Files', 'obs-studio')].filter(Boolean);
+function findObs() {
+  for (const d of OBS_DIRS) {
+    const exe = join(d, 'bin', '64bit', 'obs64.exe');
+    if (existsSync(exe)) return { dir: d, exe };
+  }
+  return null;
+}
+
 /** Must match the class ID the driver is built with (.github/workflows/softcam.yml). */
 const CAMERA_ID = '{9F48FE74-D31D-4B68-ABE9-FF1B1F0B24D3}';
 const DIST = join(__dirname, 'dist');
@@ -111,6 +124,30 @@ ipcMain.handle('camera:open', (_e, width, height) => {
   openCamera(width, height);
   return true;
 });
+ipcMain.handle('obs:state', () => ({ installed: !!findObs(), running: obsRunning() }));
+ipcMain.handle('obs:start', () => {
+  const obs = findObs();
+  if (!obs) throw new Error('OBS is not installed');
+  require('./obs-setup.cjs').setupObs(obs.dir, OUTPUT_TITLE);
+  if (process.env.OPI_OBS_DRY) return 'dry';
+  if (obsRunning()) return 'running';
+  // Starts minimised to the tray with the OnePieceIt scene and the virtual camera already on.
+  const child = require('node:child_process').spawn(
+    obs.exe,
+    ['--collection', 'OnePieceIt', '--profile', 'OnePieceIt', '--scene', 'OnePieceIt', '--startvirtualcam', '--minimize-to-tray', '--disable-shutdown-check'],
+    { cwd: join(obs.dir, 'bin', '64bit'), detached: true, stdio: 'ignore' },
+  );
+  child.on('error', () => {});
+  child.unref();
+  return 'started';
+});
+function obsRunning() {
+  try {
+    return require('node:child_process').execFileSync('tasklist', ['/FI', 'IMAGENAME eq obs64.exe', '/NH'], { encoding: 'utf8', windowsHide: true }).includes('obs64.exe');
+  } catch {
+    return false;
+  }
+}
 ipcMain.on('camera:frame', (_e, frame) => {
   if (!cam || !camSize || !(frame instanceof Uint8Array)) return;
   if (frame.byteLength !== camSize[0] * camSize[1] * 3) return;
@@ -194,9 +231,29 @@ function createWindow() {
       backgroundThrottling: false,
     },
   });
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    // The clean picture for OBS: a blank page the window draws into itself (same page, so no copying between apps).
+    if (frameName === OUTPUT_NAME && url === 'about:blank')
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          title: OUTPUT_TITLE,
+          width: 640,
+          height: 360,
+          useContentSize: true,
+          backgroundColor: '#000000',
+          autoHideMenuBar: true,
+          // OBS cannot see a minimised window, so this one cannot be minimised; it can sit behind the call.
+          minimizable: false,
+          webPreferences: { backgroundThrottling: false },
+        },
+      };
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
+  });
+  win.webContents.on('did-create-window', (child) => {
+    child.on('page-title-updated', (e) => e.preventDefault());
+    child.setTitle(OUTPUT_TITLE);
   });
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith('app://')) e.preventDefault();

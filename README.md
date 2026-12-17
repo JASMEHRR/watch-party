@@ -64,6 +64,7 @@ Start it with `desktop/Start OnePieceIt Camera.vbs` (double-click, or pin it). E
 - **Workspaces**: arrange your windows, type a name, "Save what is open". Open puts every window back and opens its links and folders.
 - **What am I holding**: names everyday things you hold up (80 kinds); "Ask JARVIS about it" sends it to JARVIS.
 - **JARVIS**: after JARVIS restarts it can open or save workspaces, switch hand control and camera effects, and say what you are holding ("JARVIS, open my study workspace"). The two apps talk over a private link on this computer only (`desktop/bridge-link.cjs`).
+- **Zoom camera (through OBS)**: if Windows blocks the OnePieceIt Camera driver, install OBS (free, obsproject.com) and press "Start the Zoom camera". The app sets OBS up and starts its virtual camera; in Zoom pick "OBS Virtual Camera". JARVIS: "turn on my Zoom camera".
 - **Pinch Shot**: the slingshot game, also at https://onepieceit.vercel.app/play.html (works on Mac too).
 - Tests: `node tests/desktop-control.mjs`, `desktop-workspaces.mjs`, `desktop-bridge.mjs`, `desktop-holding.mjs` (build `desktop/` first); `node tests/sling.mjs <site>`.
 
