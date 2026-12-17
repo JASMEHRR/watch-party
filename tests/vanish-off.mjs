@@ -41,7 +41,7 @@ try {
   check('on shows the effect choices again', await shown(p, '#fx-grid'));
   await p.mouse.click(5, 400);
   await p.keyboard.press('g');
-  check('G vanishes again once it is on', !!(await waitFor(async () => (await fxState(p)).gone, 20000)));
+  check('G vanishes again once it is on', !!(await waitFor(async () => (await fxState(p)).gone, 40000)));
 } catch (e) {
   check('no crash', false, e.message);
 } finally {

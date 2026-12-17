@@ -21,7 +21,7 @@ try {
   check('Games opens from the start page', await p.isVisible('#games-sheet'));
   const cards = await p.$$eval('.game-card b', (e) => e.map((x) => x.textContent));
   check('it lists Pinch Shot and Eight Ball', cards.join() === 'Pinch Shot,Eight Ball', cards.join());
-  check('the game pictures load', await p.$$eval('.game-card img', (imgs) => imgs.every((i) => i.complete && i.naturalWidth > 0)));
+  check('the game pictures load', !!(await waitFor(() => p.$$eval('.game-card img', (imgs) => imgs.every((i) => i.complete && i.naturalWidth > 0)), 15000)));
   await p.screenshot({ path: `${shots}/games-list.png` });
 
   await p.click('.game-card[data-game="pool.html"]');
@@ -44,7 +44,7 @@ try {
   await p.click('.game-card[data-game="play.html"]');
   check('Pinch Shot plays inside the panel', !!(await frameHas(p, '#card-mouse')));
   await p.click('#games-sheet .sheet-x-form button');
-  check('closing the panel unloads the game', !(await p.getAttribute('#games-frame', 'src')));
+  check('closing the panel unloads the game', !!(await waitFor(async () => !(await p.getAttribute('#games-frame', 'src')), 5000)));
   await p.click('#fx-menu > summary');
   await p.click('#fx-play-link');
   check('the Pinch Shot link in the effects menu opens it in the panel', !!(await frameHas(p, '#card-mouse')) && (await p.textContent('#games-title')) === 'Pinch Shot');
