@@ -364,6 +364,12 @@ export class PinchShot {
     this.changed();
   }
 
+  /** Starts a level with the score at zero (a race with the room starts this way). */
+  fresh(level: number): void {
+    this.score = 0;
+    this.load(level);
+  }
+
   restart(): void {
     this.score = this.levelStartScore;
     this.load(this.level);

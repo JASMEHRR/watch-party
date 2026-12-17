@@ -2,6 +2,7 @@
 // thread, and the game is drawn on top. Without a camera, the mouse or a finger pulls the band.
 import { HandWatch } from './fx';
 import { LEVELS, PinchShot, WORLD_H, WORLD_W, type SlingState } from './sling';
+import { connect, type GameLink } from './gamelink';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -14,6 +15,31 @@ const g = canvas.getContext('2d', { alpha: false });
 if (!g) throw new Error('Canvas 2D is not available.');
 const params = new URLSearchParams(location.search);
 const game = new PinchShot(Math.max(0, Math.min(LEVELS.length - 1, Number(params.get('level') ?? 1) - 1 || 0)));
+
+// The race with the room (set up at the end of this file).
+type RacerState = 'playing' | 'cleared' | 'out';
+interface Racer {
+  pts: number;
+  total: number;
+  state: RacerState;
+}
+interface Race {
+  host: string;
+  ids: string[];
+  level: number;
+  /** A level is being played right now. */
+  on: boolean;
+  /** Levels started so far (0 while gathering). */
+  played: number;
+  racers: Map<string, Racer>;
+}
+let link: GameLink | null = null;
+let race: Race | null = null;
+let raceInvite: { from: string; level: number } | null = null;
+let raceJoining: { from: string; timer: number } | null = null;
+let raceCardOn = false;
+let levelStart = 0;
+let sentSig = '';
 
 // ---------- Camera ----------
 const video = document.createElement('video');
@@ -179,8 +205,12 @@ function showLevels(): void {
   $('card-text').hidden = true;
   grid.hidden = false;
 }
-$('menu').addEventListener('click', () => (card.hidden || $('levels').hidden ? showLevels() : (card.hidden = true)));
-$('restart').addEventListener('click', () => game.restart());
+$('menu').addEventListener('click', () => {
+  if (race?.on) return;
+  if (card.hidden || $('levels').hidden) showLevels();
+  else card.hidden = true;
+});
+$('restart').addEventListener('click', () => !race?.on && game.restart());
 $('sound').addEventListener('click', () => {
   game.soundOn = !game.soundOn;
   $('sound').setAttribute('aria-pressed', String(game.soundOn));
@@ -190,6 +220,8 @@ $('camera').addEventListener('click', () => (stream ? cameraOff() : void cameraO
 const card = $('card');
 let cardAction: (() => void) | null = null;
 function showCard(title: string, text: string, go: string, action: () => void, small = ''): void {
+  raceCardOn = false;
+  $('card-go').hidden = false;
   $('card-title').textContent = title;
   $('card-text').textContent = text;
   $('card-small').textContent = small;
@@ -199,6 +231,7 @@ function showCard(title: string, text: string, go: string, action: () => void, s
   $('levels').hidden = true;
   cardAction = action;
   card.hidden = false;
+  renderRaceButtons();
 }
 $('card-go').addEventListener('click', () => {
   card.hidden = true;
@@ -231,6 +264,7 @@ game.onChange = (s) => {
     orbs.dataset.left = String(s.shotsLeft);
     orbs.setAttribute('aria-label', `${s.shotsLeft} orbs left`);
   }
+  if (race) return raceChange(s);
   if (s.phase !== lastPhase) {
     if (s.phase === 'won' || s.phase === 'done') markCleared(s.level);
     if (s.phase === 'won') showCard('Tower down', `Score ${s.score}. On to the next one.`, 'Next level', () => game.next());
@@ -243,6 +277,7 @@ game.onChange = (s) => {
 game.onChange(game.state());
 
 addEventListener('keydown', (e) => {
+  if (race?.on) return;
   if (e.key === 'r' || e.key === 'R') game.restart();
   if (e.key === 'n' || e.key === 'N') game.next();
 });
@@ -254,6 +289,315 @@ if (localStorage.getItem('opi-test')) {
       hands: (h: Array<Array<{ x: number; y: number }>>, t?: number) => game.hands(h, t),
       state: () => game.state(),
       load: (n: number) => game.load(n),
+      race: () =>
+        race && { host: race.host, ids: race.ids, level: race.level, on: race.on, played: race.played, me: link?.self.id, board: [...$('race-board').children].map((li) => li.textContent) },
+      linked: () => !!link,
+      pointer: (kind: 'down' | 'move' | 'up', x: number, y: number) => game.pointer(kind, { x, y }),
     },
   });
 }
+
+// ---------- Racing the room ----------
+// One person starts a race on a level, the others join, and everyone plays that tower at the same moment. Scores
+// show live on a board. When all are done (cleared or out of orbs) the standings show and the starter takes everyone
+// on to the next level together.
+function nameOf(id: string): string {
+  return link && id === link.self.id ? 'You' : (link?.nameOf(id) ?? 'Someone');
+}
+const isRaceHost = (): boolean => !!race && !!link && race.host === link.self.id;
+const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.length <= 40 && v.every((x) => typeof x === 'string');
+const isLevel = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < LEVELS.length;
+
+function raceCard(title: string, text: string): void {
+  showCard(title, text, '', () => undefined);
+  raceCardOn = true;
+  renderRaceButtons();
+}
+
+function renderRaceButtons(): void {
+  const here = !!link && link.mates.length > 0;
+  const free = !race && !raceJoining && $('levels').hidden && !raceCardOn;
+  $('race-btn').hidden = !(free && here);
+  const join = $('race-join');
+  join.hidden = !(free && raceInvite);
+  if (raceInvite) join.textContent = `Join ${nameOf(raceInvite.from)}'s race`;
+  const start = $<HTMLButtonElement>('race-start');
+  start.hidden = !(raceCardOn && isRaceHost() && !race!.on);
+  if (race) {
+    const last = race.level >= LEVELS.length - 1;
+    start.textContent = race.played === 0 ? 'Start the race' : last ? 'Race again' : 'Next level';
+    start.disabled = race.played === 0 && race.ids.length < 2;
+  }
+  const cancel = $('race-cancel');
+  cancel.hidden = !(raceCardOn && (!!race || !!raceJoining));
+  cancel.textContent = isRaceHost() && race!.played === 0 ? 'Cancel' : 'Leave race';
+  $('card-go').hidden = raceCardOn;
+  if (raceCardOn) $('card-mouse').hidden = true;
+  renderBoard();
+}
+
+function renderBoard(): void {
+  const board = $('race-board');
+  board.hidden = !race;
+  if (!race) return;
+  const r = race;
+  const rows = r.ids
+    .map((id) => ({ id, s: r.racers.get(id) ?? { pts: 0, total: 0, state: 'playing' as RacerState } }))
+    .sort((a, b) => b.s.total - a.s.total);
+  board.replaceChildren(
+    ...rows.map(({ id, s }) => {
+      const li = document.createElement('li');
+      li.className = r.on || r.played ? s.state : '';
+      const n = document.createElement('span');
+      n.textContent = nameOf(id);
+      const b = document.createElement('b');
+      b.textContent = String(s.total);
+      li.append(n, b);
+      return li;
+    }),
+  );
+}
+
+function gatherCard(): void {
+  if (!race) return;
+  const r = race;
+  const others = r.ids.filter((id) => id !== r.host).map(nameOf);
+  const text = isRaceHost()
+    ? others.length
+      ? `${others.join(', ')} joined.`
+      : 'Waiting for someone to join…'
+    : `In ${nameOf(r.host)}'s race. Starting soon…`;
+  raceCard(`Race: ${LEVELS[r.level].name}`, text);
+}
+
+function hostRace(): void {
+  if (!link) return;
+  const me = link.self.id;
+  const level = game.state().level;
+  race = { host: me, ids: [me], level, on: false, played: 0, racers: new Map([[me, { pts: 0, total: 0, state: 'playing' }]]) };
+  raceInvite = null;
+  link.send({ t: 'invite', level });
+  gatherCard();
+}
+
+function joinRace(from: string): void {
+  if (!link) return;
+  raceInvite = null;
+  link.send({ t: 'join' }, from);
+  if (raceJoining) clearTimeout(raceJoining.timer);
+  raceJoining = {
+    from,
+    timer: window.setTimeout(() => {
+      raceJoining = null;
+      endRaceCard('Pinch Shot', 'No answer. The race may have started without you.');
+    }, 8000),
+  };
+  raceCard('Pinch Shot', `Joining ${nameOf(from)}'s race…`);
+}
+
+/** Tells the others I got up, and forgets the race. */
+function leaveRace(): void {
+  if (link && (race || raceJoining)) link.send({ t: 'leave' });
+  if (raceJoining) clearTimeout(raceJoining.timer);
+  raceJoining = null;
+  race = null;
+  renderBoard();
+}
+
+/** Back to playing alone, with a word on why. */
+function endRaceCard(title: string, text: string): void {
+  showCard(title, text, 'Play on', () => undefined);
+  renderRaceButtons();
+}
+
+function startLevel(level: number, ids: string[], first: boolean): void {
+  if (!race || !link) return;
+  if (raceJoining) clearTimeout(raceJoining.timer);
+  raceJoining = null;
+  raceInvite = null;
+  race.ids = ids;
+  race.level = level;
+  race.on = true;
+  race.played++;
+  for (const id of ids) race.racers.set(id, { pts: 0, total: first ? 0 : (race.racers.get(id)?.total ?? 0), state: 'playing' });
+  levelStart = first ? 0 : game.state().score;
+  if (first) game.fresh(level);
+  else game.load(level);
+  sentSig = '';
+  lastPhase = 'aim';
+  card.hidden = true;
+  raceCardOn = false;
+  hint(`${LEVELS[level].name}. Go!${stream ? '' : ' Drag the orb, or turn the camera on.'}`, 3000);
+  renderRaceButtons();
+  sendScore();
+}
+
+function goLevel(level: number, first: boolean): void {
+  if (!race || !link || !isRaceHost()) return;
+  link.send({ t: 'go', level, ids: race.ids, first });
+  startLevel(level, race.ids, first);
+}
+
+function myRacer(s: SlingState): Racer {
+  return {
+    pts: s.score - levelStart,
+    total: s.score,
+    state: s.phase === 'won' || s.phase === 'done' ? 'cleared' : s.phase === 'lost' ? 'out' : 'playing',
+  };
+}
+
+function sendScore(): void {
+  if (!race?.on || !link) return;
+  const r = myRacer(game.state());
+  race.racers.set(link.self.id, r);
+  const sig = `${race.level},${r.total},${r.state}`;
+  if (sig !== sentSig) {
+    sentSig = sig;
+    link.send({ t: 'score', level: race.level, pts: r.pts, total: r.total, state: r.state });
+  }
+  renderBoard();
+  checkAllDone();
+}
+
+function checkAllDone(): void {
+  if (!race?.on) return;
+  const r = race;
+  if (!r.ids.every((id) => (r.racers.get(id)?.state ?? 'playing') !== 'playing')) return;
+  r.on = false;
+  const ranked = [...r.ids].sort((a, b) => (r.racers.get(b)?.total ?? 0) - (r.racers.get(a)?.total ?? 0));
+  const lead = nameOf(ranked[0]);
+  const last = r.level >= LEVELS.length - 1;
+  const you = lead === 'You';
+  const total = (id: string) => r.racers.get(id)?.total ?? 0;
+  const tie = ranked.length > 1 && total(ranked[0]) === total(ranked[1]);
+  const text = tie
+    ? last
+      ? 'A tie!'
+      : 'All square.'
+    : last
+      ? you
+        ? 'You win the race!'
+        : `${lead} wins the race!`
+      : you
+        ? 'You lead.'
+        : `${lead} leads.`;
+  raceCard(last ? 'Race over' : `${LEVELS[r.level].name} done`, isRaceHost() ? text : `${text} ${nameOf(r.host)} starts the next one.`);
+}
+
+/** The race side of a game change: scores go out, and the card says to wait for the others. */
+function raceChange(s: SlingState): void {
+  const was = lastPhase;
+  lastPhase = s.phase;
+  if (!race?.on) return;
+  const ended = s.phase !== was && (s.phase === 'won' || s.phase === 'done' || s.phase === 'lost');
+  if (ended && s.phase !== 'lost') markCleared(s.level);
+  sendScore();
+  if (ended && race?.on) raceCard(s.phase === 'lost' ? 'Out of orbs' : 'Tower down', `${s.score - levelStart} points. Waiting for the others…`);
+}
+
+function dropRacer(id: string): void {
+  if (!race) return;
+  if (id === race.host) {
+    race = null;
+    renderBoard();
+    endRaceCard(`${nameOf(id)} left`, 'The race is over.');
+    return;
+  }
+  race.ids = race.ids.filter((x) => x !== id);
+  race.racers.delete(id);
+  if (isRaceHost() && link) link.send({ t: 'racers', ids: race.ids, level: race.level });
+  if (!race.on && raceCardOn && race.played === 0) gatherCard();
+  else renderRaceButtons();
+  checkAllDone();
+}
+
+function onRace(raw: unknown, from: string): void {
+  const m = raw as { t?: unknown; [k: string]: unknown };
+  if (!m || typeof m !== 'object' || !link) return;
+  const me = link.self.id;
+  if (m.t === 'invite') {
+    if (!isLevel(m.level) || race) return;
+    raceInvite = { from, level: m.level };
+    renderRaceButtons();
+  } else if (m.t === 'join') {
+    if (!race || !isRaceHost() || race.ids.includes(from)) return;
+    race.ids.push(from);
+    race.racers.set(from, { pts: 0, total: 0, state: 'playing' });
+    link.send({ t: 'racers', ids: race.ids, level: race.level });
+    // Joining mid-level: start the same tower now.
+    if (race.on) link.send({ t: 'go', level: race.level, ids: race.ids, first: true }, from);
+    else if (race.played === 0) gatherCard();
+    renderBoard();
+  } else if (m.t === 'racers') {
+    if (!isIds(m.ids) || !isLevel(m.level)) return;
+    if (!race && raceJoining?.from === from && m.ids.includes(me)) {
+      clearTimeout(raceJoining.timer);
+      raceJoining = null;
+      race = { host: from, ids: m.ids, level: m.level, on: false, played: 0, racers: new Map() };
+    }
+    if (!race || race.host !== from) return;
+    race.ids = m.ids;
+    for (const id of m.ids) if (!race.racers.has(id)) race.racers.set(id, { pts: 0, total: 0, state: 'playing' });
+    if (!race.on && race.played === 0) gatherCard();
+    else renderBoard();
+  } else if (m.t === 'go') {
+    if (!isLevel(m.level) || !isIds(m.ids) || !m.ids.includes(me)) return;
+    if (race && race.host !== from) return;
+    if (!race) {
+      if (raceJoining?.from !== from) return;
+      race = { host: from, ids: m.ids, level: m.level, on: false, played: 0, racers: new Map() };
+    }
+    startLevel(m.level, m.ids, m.first === true);
+  } else if (m.t === 'score') {
+    if (!race || !race.ids.includes(from) || m.level !== race.level) return;
+    const st = m.state;
+    if ((st !== 'playing' && st !== 'cleared' && st !== 'out') || !Number.isFinite(m.pts) || !Number.isFinite(m.total)) return;
+    race.racers.set(from, { pts: m.pts as number, total: m.total as number, state: st });
+    renderBoard();
+    checkAllDone();
+  } else if (m.t === 'leave') {
+    if (raceInvite?.from === from) raceInvite = null;
+    if (raceJoining?.from === from) {
+      clearTimeout(raceJoining.timer);
+      raceJoining = null;
+      endRaceCard('Pinch Shot', `${nameOf(from)} stopped the race.`);
+    }
+    if (race?.ids.includes(from)) dropRacer(from);
+    renderRaceButtons();
+  } else if (m.t === 'hi') {
+    if (race && isRaceHost() && race.played === 0) link.send({ t: 'invite', level: race.level }, from);
+  }
+}
+
+function onRaceMates(): void {
+  if (!link) return;
+  const here = new Set(link.mates.map((x) => x.id));
+  if (raceInvite && !here.has(raceInvite.from)) raceInvite = null;
+  if (race) for (const id of [...race.ids]) if (id !== link.self.id && !here.has(id)) dropRacer(id);
+  renderRaceButtons();
+}
+
+$('race-btn').addEventListener('click', hostRace);
+$('race-join').addEventListener('click', () => raceInvite && joinRace(raceInvite.from));
+$('race-start').addEventListener('click', () => {
+  if (!race) return;
+  if (race.played === 0) goLevel(race.level, true);
+  else if (race.level >= LEVELS.length - 1) goLevel(0, true);
+  else goLevel(race.level + 1, false);
+});
+$('race-cancel').addEventListener('click', () => {
+  leaveRace();
+  endRaceCard('Pinch Shot', 'You left the race.');
+});
+addEventListener('pagehide', () => leaveRace());
+
+void connect('play.html').then((l) => {
+  link = l;
+  if (!l) return;
+  l.onMessage(onRace);
+  l.onMates(onRaceMates);
+  l.send({ t: 'hi' });
+  const d = l.invite?.d as { t?: unknown } | undefined;
+  if (l.invite && d?.t === 'invite') joinRace(l.invite.from);
+  renderRaceButtons();
+});

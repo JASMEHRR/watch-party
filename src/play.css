@@ -248,3 +248,49 @@ button:focus-visible {
     height: 9px;
   }
 }
+
+/* Racing the room: everyone's score, best first. */
+.race-board {
+  position: fixed;
+  top: 60px;
+  right: 12px;
+  z-index: 2;
+  min-width: 170px;
+  margin: 0;
+  padding: 8px 12px;
+  list-style: none;
+  border-radius: 14px;
+  background: rgba(16, 18, 26, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 14px;
+}
+.race-board li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 3px 0;
+}
+.race-board span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.race-board b {
+  font-variant-numeric: tabular-nums;
+}
+.race-board li::after {
+  width: 1em;
+  text-align: center;
+  color: #b4b4c0;
+}
+.race-board li.cleared::after {
+  content: '\2713';
+  color: #ffd98a;
+}
+.race-board li.out::after {
+  content: '\2715';
+}
+.race-board li.playing::after {
+  content: '\2026';
+}

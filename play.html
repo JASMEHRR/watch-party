@@ -26,10 +26,15 @@
       <p class="small" id="card-small">No camera? Drag with the mouse.</p>
       <div class="levels" id="levels" hidden></div>
       <div class="card-btns">
+        <button type="button" class="go" id="race-join" hidden></button>
+        <button type="button" class="go" id="race-start" hidden>Start the race</button>
         <button type="button" class="go" id="card-go">Start with camera</button>
         <button type="button" id="card-mouse">Play with mouse</button>
+        <button type="button" id="race-btn" hidden>Race the room</button>
+        <button type="button" id="race-cancel" hidden>Leave race</button>
       </div>
     </div>
+    <ol class="race-board" id="race-board" aria-label="Race scores" hidden></ol>
     <p class="hint" id="hint" hidden></p>
     <script type="module" src="/src/play.ts"></script>
   </body>
