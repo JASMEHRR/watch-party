@@ -111,6 +111,8 @@
   const pen = {
     c: 0,
     ch: 0,
+    /** When 0 or more, every mark of the creature being drawn takes this colour id (one colour per creature). */
+    tint: -1,
     /** ru and rv: how far the creature reaches along and across its heading, so only cells near it are sampled. */
     shape(grid, cx, cy, heading, ru, rv, layer, fn) {
       const cos = Math.cos(heading);
@@ -153,7 +155,7 @@
           const higher = layer > grid.layer[i] && cov > 0.22;
           if (higher || (layer === grid.layer[i] && cov > grid.cov[i]) || grid.cov[i] === 0) {
             grid.cov[i] = cov;
-            grid.col[i] = bc;
+            grid.col[i] = pen.tint >= 0 ? pen.tint : bc;
             grid.ch[i] = bch;
             grid.layer[i] = layer;
           }
@@ -170,6 +172,8 @@
     },
   };
   const ch = (s) => s.charCodeAt(0);
+  /** One colour per creature (opts.tints), soft enough to read over light and dark pages. */
+  const TINTS = ['#ff8f6b', '#f5c451', '#7fd6ea', '#b9a3ff', '#8be0a4', '#ff9ec7', '#e8eef7', '#ffb86b', '#6fb7ff'];
   /** [r, g, b, a] from '#rrggbb', 'rgb(...)' or 'rgba(...)'. */
   function rgbOf(c) {
     if (c[0] === '#') {
@@ -824,6 +828,8 @@
       for (let i = 0; i < n; i++) {
         const c = Object.assign({ kind, x: 0, y: 0, heading: rand(0, TAU), turn: 0, phase: rand(0, TAU), boost: 0, bob: rand(0, TAU), leaving: false }, def.create(this.box));
         c.cruise = c.speed || 0;
+        // Its own colour, for opts.tints: next in turn, so neighbours differ.
+        c.tint = TINTS[(this.tintNext = (this.tintNext || 0) + 1) % TINTS.length];
         const b = this.box;
         if (from === 'edge') {
           // Come in from the right-hand edge of the area, a little apart.
@@ -901,21 +907,10 @@
       this.ripple(x, y, 0.8);
       this.pokes = (this.pokes || 0) + 1;
     }
-    /** A gentle stir as the pointer passes (no food): whatever is close slips out of the way. */
-    stir(x, y) {
-      x /= this.zoom;
-      y /= this.zoom;
-      for (const c of this.list) {
-        const d = Math.hypot(c.x - x, c.y - y);
-        if (d > 170) continue;
-        if (c.kind === 'jellyfish') c.boost = Math.max(c.boost, 40);
-        else if (c.kind === 'crab') {
-          c.dir = c.x < x ? -1 : 1;
-          c.boost = Math.max(c.boost, 80);
-          c.run = Math.max(c.run || 0, 0.5);
-        } else flee(c, x, y, 170, c.kind === 'koi' ? 45 : 70);
-      }
-      pen.wake(this.grid, x, y, 0.5);
+    /** Food that follows the pointer: whatever is near swims or flies towards it (for a few seconds after it last
+     * moved). Nothing is eaten and nothing is clicked: the page under them works as usual. */
+    lure(x, y) {
+      this.lureAt = { x: x / this.zoom, y: y / this.zoom, t: performance.now() };
     }
     /**
      * Sends a school of n small koi across the screen on a diagonal, from a bottom corner to the opposite top
@@ -951,6 +946,20 @@
       this.schools.push(s);
       return s;
     }
+    /** Draws a creature towards the pointer's food (see lure). */
+    follow(c, dt) {
+      const l = this.lureAt;
+      if (!l || performance.now() - l.t > 6000) return;
+      const d = Math.hypot(l.x - c.x, l.y - c.y);
+      if (d > 420) return;
+      if (c.kind === 'crab') {
+        c.dir = l.x > c.x ? 1 : -1;
+        return;
+      }
+      if (c.kind === 'jellyfish' || c.kind === 'frog') return;
+      steer(c, l.x, l.y, 4, dt);
+      if (d < 30 && Math.random() < dt * 6) pen.wake(this.grid, l.x, l.y, 0.4);
+    }
     step(dt) {
       if (this.opts.frozen) {
         // Showcase: creatures hold still and only animate (wings, fins, legs).
@@ -967,6 +976,7 @@
       for (const c of this.list) {
         const def = CREATURES[c.kind];
         def.update(c, this, dt);
+        this.follow(c, dt);
         // Jellyfish, crabs and frogs move themselves; the rest swim or fly along their heading.
         if (c.kind === 'jellyfish' || c.kind === 'crab' || c.kind === 'frog') continue;
         if (c.kind !== 'dragonfly') keepIn(c, this.box, c.kind === 'crane' ? -200 : 50, dt);
@@ -1035,7 +1045,11 @@
       }
       g.clear();
       const order = this.list.slice().sort((a, b) => CREATURES[a.kind].layer - CREATURES[b.kind].layer);
-      for (const c of order) CREATURES[c.kind].draw(c, this);
+      for (const c of order) {
+        pen.tint = this.opts.tints && c.tint ? col(c.tint) : -1;
+        CREATURES[c.kind].draw(c, this);
+      }
+      pen.tint = -1;
       if (g.fine) return this.renderFine(th);
       const CW = g.cellW;
       const CH = g.cellH;

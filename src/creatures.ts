@@ -1,7 +1,7 @@
 // ASCII creatures on the site. As a screensaver: when nobody has touched the page for a few minutes they run
 // across it, see-through, and any move, tap or key sends them away. To play with: full screen, with a bar to pick
 // the creature, how they move (across, around, or a school of koi crossing on a diagonal), how many, their colour
-// and the backdrop; the pointer makes them dart aside and a click scatters them and feeds the koi. They are drawn in
+// and the backdrop. The pointer is food they swim after, and the page under them keeps working. They are drawn in
 // fine characters, about ten times as many as the desktop pond uses. The drawing code (public/creatures/pond.js)
 // loads only the first time they appear.
 
@@ -15,7 +15,7 @@ interface PondCreature {
 }
 interface PondWorld {
   list: PondCreature[];
-  opts: { transparent: boolean; mono?: string | null; cell?: number };
+  opts: { transparent: boolean; mono?: string | null; tints?: boolean; cell?: number };
   w: number;
   h: number;
   box: { x0: number; y0: number; x1: number; y1: number };
@@ -23,14 +23,13 @@ interface PondWorld {
   start(): void;
   stop(): void;
   render(): void;
-  poke(x: number, y: number): void;
-  stir(x: number, y: number): void;
+  lure(x: number, y: number): void;
   school(n: number, fromRight: boolean): void;
 }
 interface PondLib {
   World: new (
     canvas: HTMLCanvasElement,
-    opts: { transparent: boolean; theme: string; zoom: number; region: null; cell: number; mono: string | null },
+    opts: { transparent: boolean; theme: string; zoom: number; region: null; cell: number; mono: string | null; tints: boolean },
   ) => PondWorld;
   ORDER: string[];
   CREATURES: Record<string, { label: string }>;
@@ -43,18 +42,20 @@ interface PlayChoice {
   count: number;
   clear: boolean; // see-through over the site, or dark water
   color: string; // a key of COLOURS
+  v?: number; // 2 once the colour default became 'each'
 }
 const PLAY_KEY = 'opi-creatures';
 const MOVES: Record<PlayChoice['move'], string> = { run: 'Run across', swim: 'Swim around', school: 'Koi school' };
-/** One colour for all of them, or each its own ('natural'). */
+/** Each creature in one colour of its own ('each'), all in one colour, or their natural patterns. */
 const COLOURS: Record<string, { label: string; hex: string | null }> = {
+  each: { label: 'Each its own', hex: null },
   white: { label: 'White', hex: '#e8eef7' },
   gold: { label: 'Gold', hex: '#f5c451' },
   sea: { label: 'Sea blue', hex: '#7fd6ea' },
   coral: { label: 'Coral', hex: '#ff8f6b' },
   natural: { label: 'Natural', hex: null },
 };
-const DEFAULT_CHOICE: PlayChoice = { kind: 'mixed', move: 'run', count: 16, clear: true, color: 'white' };
+const DEFAULT_CHOICE: PlayChoice = { kind: 'mixed', move: 'run', count: 16, clear: true, color: 'each', v: 2 };
 /** Character size: a third of the desktop pond's each way, so about ten times as many characters. */
 const FINE = 0.33;
 /** In a school, how far apart new schools set off (as a share of one crossing). */
@@ -64,6 +65,8 @@ function savedChoice(): PlayChoice {
   try {
     const saved = JSON.parse(localStorage.getItem(PLAY_KEY) || '{}') as Partial<PlayChoice>;
     const c = { ...DEFAULT_CHOICE, ...saved };
+    if (saved.v !== 2) c.color = 'each'; // saved before each creature had its own colour
+    c.v = 2;
     if (!(c.move in MOVES)) c.move = DEFAULT_CHOICE.move;
     if (!(c.color in COLOURS)) c.color = DEFAULT_CHOICE.color;
     c.count = Math.max(4, Math.min(60, Number(c.count) || DEFAULT_CHOICE.count));
@@ -113,7 +116,7 @@ export class Screensaver {
   private pond: PondLib | null = null;
   private bar: HTMLElement | null = null;
   private choice: PlayChoice = { ...DEFAULT_CHOICE };
-  private stirAt: [number, number] | null = null;
+  private lureAt: [number, number] | null = null;
   private wentFull = false;
   showing = false;
   /** In play mode (opened with the Creatures button) rather than as a screensaver. */
@@ -176,7 +179,7 @@ export class Screensaver {
     if (!this.showing) return; // touched while it loaded
     const world = this.setUp(pond);
     world.opts.transparent = true;
-    world.opts.mono = COLOURS[savedChoice().color]?.hex ?? null;
+    this.paint(world, savedChoice().color);
     this.parade(pond, world, 'mixed', Math.round(Math.max(0.5, Math.min(1.5, (innerWidth * innerHeight) / (1920 * 1080))) * 16));
   }
 
@@ -186,21 +189,9 @@ export class Screensaver {
       const c = document.createElement('canvas');
       c.className = 'creatures';
       c.setAttribute('aria-hidden', 'true');
-      c.addEventListener('pointerdown', (e) => this.playing && this.world?.poke(e.clientX, e.clientY));
-      // While playing they dart out of the pointer's way (once a frame at most).
-      c.addEventListener('pointermove', (e) => {
-        if (!this.playing) return;
-        if (!this.stirAt) {
-          requestAnimationFrame(() => {
-            if (this.stirAt) this.world?.stir(this.stirAt[0], this.stirAt[1]);
-            this.stirAt = null;
-          });
-        }
-        this.stirAt = [e.clientX, e.clientY];
-      });
       document.body.append(c);
       this.canvas = c;
-      this.world = new pond.World(c, { transparent: true, theme: 'dark', zoom: 1.6, region: null, cell: FINE, mono: null });
+      this.world = new pond.World(c, { transparent: true, theme: 'dark', zoom: 1.6, region: null, cell: FINE, mono: null, tints: true });
     }
     const world = this.world!;
     clearTimeout(this.hideTimer);
@@ -291,8 +282,25 @@ export class Screensaver {
     this.buildBar(pond);
     this.apply();
     addEventListener('keydown', this.onKey, true);
+    addEventListener('pointermove', this.onPointer, { passive: true });
     document.addEventListener('fullscreenchange', this.onFull);
   }
+
+  private paint(world: PondWorld, colour: string): void {
+    world.opts.mono = COLOURS[colour]?.hex ?? null;
+    world.opts.tints = colour === 'each';
+  }
+
+  /** The pointer is food: they swim after it (once a frame at most). Clicks still reach the page. */
+  private readonly onPointer = (e: PointerEvent): void => {
+    if (!this.lureAt) {
+      requestAnimationFrame(() => {
+        if (this.lureAt) this.world?.lure(this.lureAt[0], this.lureAt[1]);
+        this.lureAt = null;
+      });
+    }
+    this.lureAt = [e.clientX, e.clientY];
+  };
 
   /** Closes play mode and leaves full screen. */
   stopPlay(): void {
@@ -300,6 +308,7 @@ export class Screensaver {
     this.playing = false;
     document.body.classList.remove('creatures-play');
     removeEventListener('keydown', this.onKey, true);
+    removeEventListener('pointermove', this.onPointer);
     document.removeEventListener('fullscreenchange', this.onFull);
     if (this.bar) this.bar.hidden = true;
     if (this.wentFull && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
@@ -332,7 +341,7 @@ export class Screensaver {
     localStorage.setItem(PLAY_KEY, JSON.stringify(this.choice));
     const world = this.setUp(pond);
     world.opts.transparent = this.choice.clear;
-    world.opts.mono = COLOURS[this.choice.color]?.hex ?? null;
+    this.paint(world, this.choice.color);
     if (this.choice.move === 'run') this.parade(pond, world, this.choice.kind, this.choice.count);
     else if (this.choice.move === 'school') this.schools(world, this.choice.count);
     else this.swim(pond, world, this.choice.kind, this.choice.count);
@@ -390,8 +399,8 @@ export class Screensaver {
         this.apply();
       });
       colour.addEventListener('change', () => {
-        this.choice.color = colour.value in COLOURS ? colour.value : 'white';
-        if (this.world) this.world.opts.mono = COLOURS[this.choice.color]?.hex ?? null;
+        this.choice.color = colour.value in COLOURS ? colour.value : 'each';
+        if (this.world) this.paint(this.world, this.choice.color);
         localStorage.setItem(PLAY_KEY, JSON.stringify(this.choice));
       });
       count.addEventListener('change', () => {

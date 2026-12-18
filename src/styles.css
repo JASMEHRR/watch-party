@@ -6633,10 +6633,6 @@ canvas.creatures.on {
 }
 
 /* Creatures to play with: full screen, a click scatters them, a bar of choices on top. */
-body.creatures-play canvas.creatures {
-  pointer-events: auto;
-  cursor: pointer;
-}
 .creatures-bar {
   position: fixed;
   top: 14px;
@@ -6653,13 +6649,19 @@ body.creatures-play canvas.creatures {
   max-width: calc(100vw - 24px);
   padding: 8px;
   border-radius: 999px;
-  background: rgba(10, 14, 22, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #eef1f5;
-  backdrop-filter: blur(10px);
+  /* Glass: the page shows through */
+  background: rgba(14, 22, 38, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  color: #f4f7fb;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
 }
 .creatures-bar .btn {
   min-height: 36px;
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
 }
 .creatures-count {
   display: flex;

@@ -60,7 +60,7 @@ try {
   check('Creatures opens play mode with creatures', await p.evaluate(() => window.opiSaver.playing && window.opiSaver.count > 0));
   check('the bar of choices shows', await p.$eval('.creatures-bar', (b) => !b.hidden && b.getBoundingClientRect().width > 200));
   await p.waitForTimeout(1500);
-  check('fine characters, one colour', await p.evaluate(() => window.opiSaver.world.grid.cellW < 3 && window.opiSaver.world.opts.mono === '#e8eef7'), await p.evaluate(() => window.opiSaver.world.grid.cellW + ' ' + window.opiSaver.world.opts.mono));
+  check('fine characters, each creature its own colour', await p.evaluate(() => window.opiSaver.world.grid.cellW < 3 && window.opiSaver.world.opts.tints === true && window.opiSaver.world.opts.mono === null && new Set(window.opiSaver.world.list.map((c) => c.tint)).size > 1));
   await p.screenshot({ path: `${shots}/creatures-play-clear.png` });
   const sels = await p.$$('.creatures-bar select');
   // A school of koi: they cross on a diagonal, upwards, together.
@@ -77,11 +77,15 @@ try {
   const spread = Math.max(...s1.xy.slice(0, n).map((v) => Math.hypot(v[0] - avg(s1.xy, 0), v[1] - avg(s1.xy, 1))));
   check('a koi school crosses diagonally upwards, together', n >= 10 && s1.k.every((k) => k === 'koi') && dy < -60 && dx > 60 && spread < 260 && s1.sel, JSON.stringify({ n, dx: Math.round(dx), dy: Math.round(dy), spread: Math.round(spread) }));
   // The pointer makes the nearest dart aside.
-  const near = await p.evaluate(() => { const c = window.opiSaver.world.list[0]; return [c.x * 1.6, c.y * 1.6, c.boost]; });
-  await p.mouse.move(near[0] + 4, near[1] + 4);
-  await p.mouse.move(near[0] + 8, near[1] + 6, { steps: 3 });
-  await p.waitForTimeout(60);
-  check('moving the pointer near them makes them dart', await p.evaluate(() => window.opiSaver.world.list.some((c) => c.boost > 10)));
+  // The pointer is food: the nearest ones come to it.
+  const lure = await p.evaluate(() => { const w = window.opiSaver.world; const c = w.list.find((k) => k.x > 60 && k.x < w.w - 60 && k.y > 60 && k.y < w.h - 60) || w.list[0]; return [Math.min(1200, Math.max(80, c.x * 1.6 + 120)), Math.min(760, Math.max(120, c.y * 1.6 - 90))]; });
+  const gap = () => p.evaluate(([x, y]) => Math.min(...window.opiSaver.world.list.map((c) => Math.hypot(c.x * 1.6 - x, c.y * 1.6 - y))), lure);
+  await p.mouse.move(lure[0], lure[1], { steps: 4 });
+  const g0 = await gap();
+  for (let i = 0; i < 8; i++) { await p.mouse.move(lure[0] + (i % 2), lure[1]); await p.waitForTimeout(200); }
+  const g1 = await gap();
+  check('the pointer is food: they swim to it', g1 < 40 || g1 < g0 * 0.6, Math.round(g0) + ' -> ' + Math.round(g1));
+  check('they do not dart away from it', await p.evaluate(() => window.opiSaver.world.list.every((c) => c.boost < 30)));
   await sels[2].selectOption('natural');
   await p.waitForTimeout(200);
   check('the colour can go back to natural', await p.evaluate(() => window.opiSaver.world.opts.mono === null));
@@ -96,9 +100,7 @@ try {
   await p.waitForTimeout(400);
   const kinds = await p.evaluate(() => window.opiSaver.world.list.map((c) => c.kind));
   check('picking koi, swim around, 12 gives 12 koi', kinds.length === 12 && kinds.every((k) => k === 'koi'), kinds.join(','));
-  await p.mouse.click(640, 500);
-  await p.waitForTimeout(300);
-  check('a click feeds the koi', await p.evaluate(() => window.opiSaver.world.food.length > 0));
+  check('while playing, clicks reach the page under them', await p.evaluate(() => { const c = document.querySelector('canvas.creatures'); return getComputedStyle(c).pointerEvents === 'none' && document.elementFromPoint(640, 500) !== c; }));
   await p.click('.creatures-bar button:nth-of-type(1)');
   await p.waitForTimeout(500);
   check('the backdrop switches to dark water', await p.evaluate(() => window.opiSaver.world.opts.transparent === false));
