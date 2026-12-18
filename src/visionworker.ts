@@ -1,9 +1,14 @@
 // Runs one MediaPipe model (Apache-2.0) off the page's main thread, so finding you in the picture or reading your
 // hands never holds up the movie, the call or the buttons. The page sends a frame whenever this thread is free and
 // takes the newest answer whenever it comes back. One copy of this file runs per model.
-import { GestureRecognizer, ImageSegmenter, ObjectDetector } from '@mediapipe/tasks-vision';
+import { FaceLandmarker, GestureRecognizer, ImageSegmenter, ObjectDetector } from '@mediapipe/tasks-vision';
 
-export type VisionKind = 'seg' | 'hands' | 'objects';
+export type VisionKind = 'seg' | 'hands' | 'objects' | 'face';
+/** What the face finder sees, in the shape of MediaPipe's own result so the page reads it the same way. */
+export interface SeenFaces {
+  faceLandmarks: Array<Array<{ x: number; y: number; z: number }>>;
+  faceBlendshapes: Array<{ categories: Array<{ categoryName: string; score: number }> }>;
+}
 /** One thing the object finder sees: its name, how sure it is, and its box (0 to 1 across the picture). */
 export interface SeenObject {
   label: string;
@@ -19,6 +24,8 @@ export interface VisionInit {
   loader: string;
   wasm: string;
   model: string;
+  /** For the face finder: one face and no blink scores, when only the mouth is needed. */
+  light?: boolean;
 }
 export interface VisionFrame {
   type: 'frame';
@@ -31,6 +38,7 @@ export type VisionReply =
   | { type: 'mask'; t: number; mask: Float32Array | null }
   | { type: 'hands'; t: number; landmarks: Array<Array<{ x: number; y: number; z: number }>>; gestures: Array<Array<{ categoryName: string; score: number }>> }
   | { type: 'objects'; t: number; items: SeenObject[] }
+  | { type: 'faces'; t: number; faces: SeenFaces }
   | { type: 'failed'; t: number; message: string };
 
 const ctx = self as unknown as {
@@ -40,6 +48,7 @@ const ctx = self as unknown as {
 let seg: ImageSegmenter | null = null;
 let hands: GestureRecognizer | null = null;
 let objects: ObjectDetector | null = null;
+let face: FaceLandmarker | null = null;
 let lastT = -1;
 
 async function init(m: VisionInit): Promise<void> {
@@ -59,6 +68,13 @@ async function init(m: VisionInit): Promise<void> {
           runningMode: 'VIDEO',
           scoreThreshold: 0.3,
           maxResults: 8,
+        });
+      } else if (m.kind === 'face') {
+        face = await FaceLandmarker.createFromOptions(files, {
+          baseOptions: { modelAssetPath: m.model, delegate },
+          runningMode: 'VIDEO',
+          numFaces: m.light ? 1 : 3,
+          outputFaceBlendshapes: !m.light,
         });
       } else {
         hands = await GestureRecognizer.createFromOptions(files, {
@@ -99,6 +115,13 @@ function frame(m: VisionFrame): void {
         items.push({ label: c.categoryName, score: c.score, x: b.originX / w, y: b.originY / h, w: b.width / w, h: b.height / h });
       }
       ctx.postMessage({ type: 'objects', t: m.t, items });
+    } else if (face) {
+      const res = face.detectForVideo(m.bitmap, t);
+      const faces: SeenFaces = {
+        faceLandmarks: (res.faceLandmarks ?? []).map((f) => f.map((p) => ({ x: p.x, y: p.y, z: p.z }))),
+        faceBlendshapes: (res.faceBlendshapes ?? []).map((b) => ({ categories: b.categories.map((c) => ({ categoryName: c.categoryName, score: c.score })) })),
+      };
+      ctx.postMessage({ type: 'faces', t: m.t, faces });
     } else if (hands) {
       const res = hands.recognizeForVideo(m.bitmap, t);
       ctx.postMessage({

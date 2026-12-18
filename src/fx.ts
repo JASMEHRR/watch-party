@@ -341,14 +341,15 @@ export class OffThread<R> {
       if (m.type === 'mask') this.latest = m.mask as R | null;
       else if (m.type === 'hands') this.latest = { landmarks: m.landmarks, gestures: m.gestures } as R;
       else if (m.type === 'objects') this.latest = m.items as R;
-      if (m.type === 'mask' || m.type === 'hands' || m.type === 'objects' || m.type === 'failed') this.busy = false;
+      else if (m.type === 'faces') this.latest = m.faces as R;
+      if (m.type === 'mask' || m.type === 'hands' || m.type === 'objects' || m.type === 'faces' || m.type === 'failed') this.busy = false;
     });
     worker.addEventListener('error', () => {
       this.dead = true;
     });
   }
 
-  static async start<R>(kind: VisionKind, model: string): Promise<OffThread<R>> {
+  static async start<R>(kind: VisionKind, model: string, light = false): Promise<OffThread<R>> {
     if (__OPI_EXT__ || typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined') throw new Error('no background threads here');
     const fs = await files.fileset();
     const abs = (u: string): string => new URL(u, location.href).href;
@@ -366,7 +367,7 @@ export class OffThread<R> {
         window.clearTimeout(timer);
         reject(new Error(e.message || 'the background thread failed'));
       });
-      const init: VisionInit = { type: 'init', kind, loader: abs(fs.wasmLoaderPath), wasm: abs(fs.wasmBinaryPath), model: abs(model) };
+      const init: VisionInit = { type: 'init', kind, loader: abs(fs.wasmLoaderPath), wasm: abs(fs.wasmBinaryPath), model: abs(model), light };
       worker.postMessage(init);
     }).catch((err: unknown) => {
       worker.terminate();

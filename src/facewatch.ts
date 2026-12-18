@@ -3,6 +3,8 @@
 // only when one of the two is turned on.
 import type { FaceLandmarker, FaceLandmarkerResult } from '@mediapipe/tasks-vision';
 import type { FaceReading } from './watchers';
+import type { OffThread } from './fx';
+import type { SeenFaces } from './visionworker';
 
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
@@ -13,9 +15,10 @@ const CLOSED_AT = 0.5;
 /** A face at least this tall (share of the picture height) is someone in the room, not a far-off poster. */
 const PERSON_MIN = 0.08;
 
-let modelLoad: Promise<FaceLandmarker> | null = null;
+const modelLoads = new Map<boolean, Promise<FaceLandmarker>>();
 
-async function createModel(): Promise<FaceLandmarker> {
+/** light: one face and no blink scores, for pages that only need where the mouth is. It starts much faster. */
+async function createModel(light: boolean): Promise<FaceLandmarker> {
   const [{ FaceLandmarker }, loader, binary] = await Promise.all([
     import('@mediapipe/tasks-vision'),
     import('@mediapipe/tasks-vision/vision_wasm_internal.js?url'),
@@ -25,8 +28,8 @@ async function createModel(): Promise<FaceLandmarker> {
   const options = (delegate: 'GPU' | 'CPU') => ({
     baseOptions: { modelAssetPath: MODEL_URL, delegate },
     runningMode: 'VIDEO' as const,
-    numFaces: 3,
-    outputFaceBlendshapes: true,
+    numFaces: light ? 1 : 3,
+    outputFaceBlendshapes: !light,
   });
   try {
     return await FaceLandmarker.createFromOptions(fileset, options('GPU'));
@@ -36,13 +39,29 @@ async function createModel(): Promise<FaceLandmarker> {
   }
 }
 
+const threads = new Map<boolean, Promise<OffThread<SeenFaces>>>();
+/** The model in a background thread, one per page, kept for the next camera. Rejects where threads cannot run. */
+function thread(light: boolean): Promise<OffThread<SeenFaces>> {
+  let t = threads.get(light);
+  if (!t) {
+    t = import('./fx').then(({ OffThread }) => OffThread.start<SeenFaces>('face', MODEL_URL, light));
+    t.catch(() => threads.delete(light));
+    threads.set(light, t);
+  }
+  return t;
+}
+
 /** One model for the whole page, loaded once. A failed load can be tried again. */
-function model(): Promise<FaceLandmarker> {
-  modelLoad ??= createModel().catch((err) => {
-    modelLoad = null;
-    throw err;
-  });
-  return modelLoad;
+function model(light: boolean): Promise<FaceLandmarker> {
+  let load = modelLoads.get(light);
+  if (!load) {
+    load = createModel(light).catch((err) => {
+      modelLoads.delete(light);
+      throw err;
+    });
+    modelLoads.set(light, load);
+  }
+  return load;
 }
 
 /** Turns what the model saw into the reading the sleep timer and the guard use. */
@@ -86,11 +105,14 @@ export class FaceWatcher {
   private timer: number | null = null;
   private stopped = false;
   private lastLook = 0;
+  /** The model in a background thread, so starting it and reading faces never freezes the page. */
+  private off: OffThread<SeenFaces> | null = null;
 
   constructor(
     track: MediaStreamTrack,
     private readonly onReading: (r: FaceReading) => void,
     private readonly onState: (state: WatchState, why?: string) => void,
+    private readonly light = false,
   ) {
     this.track = track;
     this.video.muted = true;
@@ -99,11 +121,18 @@ export class FaceWatcher {
 
   async start(): Promise<void> {
     this.onState('loading');
-    let landmarker: FaceLandmarker;
+    let landmarker: FaceLandmarker | null = null;
     try {
       this.video.srcObject = new MediaStream([this.track]);
       await this.video.play();
-      landmarker = await model();
+      try {
+        this.off = await thread(this.light);
+        this.off.take(); // an answer left over from an earlier camera
+      } catch {
+        // No background threads here (the extension, an old browser): the page runs the model itself.
+        this.off = null;
+        landmarker = await model(this.light);
+      }
     } catch (err) {
       if (!this.stopped) this.onState('failed', err instanceof Error ? err.message : String(err));
       return;
@@ -113,12 +142,23 @@ export class FaceWatcher {
     this.timer = window.setInterval(() => this.look(landmarker), LOOK_EVERY_MS);
   }
 
-  private look(landmarker: FaceLandmarker): void {
+  private look(landmarker: FaceLandmarker | null): void {
     if (this.stopped || this.track.readyState !== 'live' || this.video.readyState < 2) return;
     // The model wants a later time on every call.
     const now = Math.max(performance.now(), this.lastLook + 1);
     this.lastLook = now;
     try {
+      if (this.off) {
+        if (!this.off.alive) throw new Error('the face model thread stopped');
+        // The answer to the last frame sent, then the next frame (the thread takes it only when free).
+        const seen = this.off.take();
+        if (seen) this.onReading(readFaces(seen as unknown as FaceLandmarkerResult, Date.now()));
+        const w = Math.min(640, this.video.videoWidth || 640);
+        const h = Math.round((w * (this.video.videoHeight || 360)) / (this.video.videoWidth || 640));
+        this.off.send(this.video, now, w, h);
+        return;
+      }
+      if (!landmarker) return;
       this.onReading(readFaces(landmarker.detectForVideo(this.video, now), Date.now()));
     } catch (err) {
       this.stop();
@@ -132,5 +172,6 @@ export class FaceWatcher {
     this.timer = null;
     this.video.pause();
     this.video.srcObject = null;
+    this.off = null;
   }
 }

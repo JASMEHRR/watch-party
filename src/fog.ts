@@ -127,6 +127,7 @@ async function start(): Promise<void> {
     track,
     (r) => (mirror.mouth = r.mouth ? camToView(r.mouth.x, r.mouth.y) : null),
     () => undefined,
+    true, // only the mouth is needed here, so the light model
   );
   void face.start();
 }

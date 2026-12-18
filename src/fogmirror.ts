@@ -10,6 +10,8 @@ export interface FogPoint {
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const NOISE_FLOOR_DB = -110;
+/** Seconds of real sound the breath meter spends learning the room before it listens for breath. */
+const WARM_UP = 1;
 const CLEAR_SECONDS = 30; // a full fog clears in about this long
 const STREAK_SECONDS = 40;
 
@@ -260,6 +262,8 @@ export class BreathMeter {
   private readonly bandFloor: Float32Array;
   private age = 0;
   private breathing = false;
+  /** Whether the mic is sending real sound yet. Some mics send pure silence for a few seconds while they wake up. */
+  private live = false;
   /** The last reading, for the meter and for tests. */
   last = { level: 0, broad: 0, peaky: 0, breath: 0 };
 
@@ -301,20 +305,33 @@ export class BreathMeter {
   read(dt: number): number {
     if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
     this.analyser.getFloatFrequencyData(this.freq);
-    const first = this.age === 0;
+    const f = this.freq;
+    let loudest = NOISE_FLOOR_DB;
+    for (let i = 0; i < f.length; i++) {
+      // Nothing counts below a real mic's own hiss, so digital silence does not make every sound look huge.
+      f[i] = Number.isFinite(f[i]) ? Math.max(NOISE_FLOOR_DB, f[i]) : NOISE_FLOOR_DB;
+      if (f[i] > loudest) loudest = f[i];
+    }
+    // Pure silence means the mic is not sending yet (or was muted). Learning the room from that silence would make
+    // the room itself sound like breath once the mic wakes, so wait, and learn afresh when sound comes back.
+    if (loudest <= NOISE_FLOOR_DB + 3) {
+      this.live = false;
+      this.age = 0;
+      this.breathing = false;
+      this.last = { level: 0, broad: 0, peaky: 0, breath: 0 };
+      return 0;
+    }
+    const first = !this.live;
+    this.live = true;
     this.age += dt;
     // The floor follows quiet quickly and loud slowly, and stands still while someone is breathing.
     const down = Math.min(1, dt * 4);
-    // For the first second it learns the room both ways quickly. After that it rises slowly, and slower still
-    // (but never stops, so it cannot get stuck) while someone is breathing.
-    const up = this.age < 1 ? down : Math.min(1, dt * (this.breathing ? 0.03 : 0.15));
-    const f = this.freq;
+    // For the first moments it learns the room both ways quickly (a mic's own start-up thump settles then).
+    // After that it rises slowly, and slower still (but never stops, so it cannot get stuck) while someone is breathing.
+    const up = this.age < WARM_UP ? down : Math.min(1, dt * (this.breathing ? 0.03 : 0.15));
     for (let i = 0; i < f.length; i++) {
-      // Nothing counts below a real mic's own hiss, so digital silence does not make every sound look huge.
-      const v = Number.isFinite(f[i]) ? Math.max(NOISE_FLOOR_DB, f[i]) : NOISE_FLOOR_DB;
-      f[i] = v;
-      if (first) this.floor[i] = v;
-      else this.floor[i] += (v - this.floor[i]) * (v < this.floor[i] ? down : up);
+      if (first) this.floor[i] = f[i];
+      else this.floor[i] += (f[i] - this.floor[i]) * (f[i] < this.floor[i] ? down : up);
     }
     let broad = 0;
     let level = 0;
@@ -344,7 +361,7 @@ export class BreathMeter {
       const ratio = Math.pow(10, f[i] / 20) / (near / 10 + 1e-12);
       if (ratio > peaky) peaky = ratio;
     }
-    const warm = this.age > 1; // the first second only learns the room
+    const warm = this.age > WARM_UP; // the first moments only learn the room
     const breath = warm && broad >= 0.45 && peaky < 8 ? clamp01((level - 3) / 12) : 0;
     this.breathing = breath > 0;
     this.last = { level, broad, peaky, breath };
