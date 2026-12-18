@@ -1,7 +1,9 @@
 // ASCII creatures on the site. As a screensaver: when nobody has touched the page for a few minutes they run
 // across it, see-through, and any move, tap or key sends them away. To play with: full screen, with a bar to pick
-// the creature, how they move, how many and the backdrop; a click scatters them and feeds the koi. The drawing code
-// (public/creatures/pond.js) loads only the first time they appear.
+// the creature, how they move (across, around, or a school of koi crossing on a diagonal), how many, their colour
+// and the backdrop; the pointer makes them dart aside and a click scatters them and feeds the koi. They are drawn in
+// fine characters, about ten times as many as the desktop pond uses. The drawing code (public/creatures/pond.js)
+// loads only the first time they appear.
 
 interface PondCreature {
   kind: string;
@@ -13,16 +15,23 @@ interface PondCreature {
 }
 interface PondWorld {
   list: PondCreature[];
-  opts: { transparent: boolean };
+  opts: { transparent: boolean; mono?: string | null; cell?: number };
+  w: number;
+  h: number;
   box: { x0: number; y0: number; x1: number; y1: number };
   spawn(kind: string, n: number, from?: 'edge'): void;
   start(): void;
   stop(): void;
   render(): void;
   poke(x: number, y: number): void;
+  stir(x: number, y: number): void;
+  school(n: number, fromRight: boolean): void;
 }
 interface PondLib {
-  World: new (canvas: HTMLCanvasElement, opts: { transparent: boolean; theme: string; zoom: number; region: null }) => PondWorld;
+  World: new (
+    canvas: HTMLCanvasElement,
+    opts: { transparent: boolean; theme: string; zoom: number; region: null; cell: number; mono: string | null },
+  ) => PondWorld;
   ORDER: string[];
   CREATURES: Record<string, { label: string }>;
 }
@@ -30,11 +39,39 @@ interface PondLib {
 /** What the play bar is set to; kept on this device. */
 interface PlayChoice {
   kind: string; // a creature, or 'mixed' for all seven
-  move: 'run' | 'swim';
+  move: 'run' | 'swim' | 'school';
   count: number;
   clear: boolean; // see-through over the site, or dark water
+  color: string; // a key of COLOURS
 }
 const PLAY_KEY = 'opi-creatures';
+const MOVES: Record<PlayChoice['move'], string> = { run: 'Run across', swim: 'Swim around', school: 'Koi school' };
+/** One colour for all of them, or each its own ('natural'). */
+const COLOURS: Record<string, { label: string; hex: string | null }> = {
+  white: { label: 'White', hex: '#e8eef7' },
+  gold: { label: 'Gold', hex: '#f5c451' },
+  sea: { label: 'Sea blue', hex: '#7fd6ea' },
+  coral: { label: 'Coral', hex: '#ff8f6b' },
+  natural: { label: 'Natural', hex: null },
+};
+const DEFAULT_CHOICE: PlayChoice = { kind: 'mixed', move: 'run', count: 16, clear: true, color: 'white' };
+/** Character size: a third of the desktop pond's each way, so about ten times as many characters. */
+const FINE = 0.33;
+/** In a school, how far apart new schools set off (as a share of one crossing). */
+const SCHOOL_GAP = 0.5;
+
+function savedChoice(): PlayChoice {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PLAY_KEY) || '{}') as Partial<PlayChoice>;
+    const c = { ...DEFAULT_CHOICE, ...saved };
+    if (!(c.move in MOVES)) c.move = DEFAULT_CHOICE.move;
+    if (!(c.color in COLOURS)) c.color = DEFAULT_CHOICE.color;
+    c.count = Math.max(4, Math.min(60, Number(c.count) || DEFAULT_CHOICE.count));
+    return c;
+  } catch {
+    return { ...DEFAULT_CHOICE }; // a bad saved value: the defaults stand
+  }
+}
 
 /** How long the page must sit untouched before they come. */
 const IDLE_MS = 3 * 60_000;
@@ -75,7 +112,8 @@ export class Screensaver {
   private shownAt = 0;
   private pond: PondLib | null = null;
   private bar: HTMLElement | null = null;
-  private choice: PlayChoice = { kind: 'mixed', move: 'run', count: 16, clear: true };
+  private choice: PlayChoice = { ...DEFAULT_CHOICE };
+  private stirAt: [number, number] | null = null;
   private wentFull = false;
   showing = false;
   /** In play mode (opened with the Creatures button) rather than as a screensaver. */
@@ -138,6 +176,7 @@ export class Screensaver {
     if (!this.showing) return; // touched while it loaded
     const world = this.setUp(pond);
     world.opts.transparent = true;
+    world.opts.mono = COLOURS[savedChoice().color]?.hex ?? null;
     this.parade(pond, world, 'mixed', Math.round(Math.max(0.5, Math.min(1.5, (innerWidth * innerHeight) / (1920 * 1080))) * 16));
   }
 
@@ -148,9 +187,20 @@ export class Screensaver {
       c.className = 'creatures';
       c.setAttribute('aria-hidden', 'true');
       c.addEventListener('pointerdown', (e) => this.playing && this.world?.poke(e.clientX, e.clientY));
+      // While playing they dart out of the pointer's way (once a frame at most).
+      c.addEventListener('pointermove', (e) => {
+        if (!this.playing) return;
+        if (!this.stirAt) {
+          requestAnimationFrame(() => {
+            if (this.stirAt) this.world?.stir(this.stirAt[0], this.stirAt[1]);
+            this.stirAt = null;
+          });
+        }
+        this.stirAt = [e.clientX, e.clientY];
+      });
       document.body.append(c);
       this.canvas = c;
-      this.world = new pond.World(c, { transparent: true, theme: 'dark', zoom: 1.6, region: null });
+      this.world = new pond.World(c, { transparent: true, theme: 'dark', zoom: 1.6, region: null, cell: FINE, mono: null });
     }
     const world = this.world!;
     clearTimeout(this.hideTimer);
@@ -163,8 +213,15 @@ export class Screensaver {
 
   /** Small groups set off from alternate edges and cross to the other side, up to `most` at once. */
   private parade(pond: PondLib, world: PondWorld, only: string, most: number): void {
+    let sends = 0;
     const send = (): void => {
       if (world.list.length >= most) return;
+      // Now and then a school of koi crosses on a diagonal among them.
+      if (only === 'mixed' && ++sends % 5 === 0) {
+        world.school(14, this.side > 0);
+        this.side = -this.side;
+        return;
+      }
       const kind = only !== 'mixed' ? only : pond.ORDER[Math.floor(Math.random() * pond.ORDER.length)];
       const before = world.list.length;
       world.spawn(kind, GROUP[kind] ?? 2, 'edge'); // in at the right-hand edge, heading left
@@ -187,6 +244,19 @@ export class Screensaver {
     world.start();
   }
 
+  /** Schools of small koi cross on a diagonal, bottom corner to the opposite top corner, one corner then the other. */
+  private schools(world: PondWorld, size: number): void {
+    const send = (): void => {
+      world.school(size, this.side > 0);
+      this.side = -this.side;
+    };
+    send();
+    // One crossing takes the diagonal (plus the way in and out) at about 77 a second.
+    const crossMs = ((Math.hypot(world.w, world.h) + 220) / 77) * 1000;
+    this.sendTimer = window.setInterval(send, Math.max(4000, crossMs * SCHOOL_GAP));
+    world.start();
+  }
+
   /** They swim, flutter and hop around the whole screen and stay. */
   private swim(pond: PondLib, world: PondWorld, only: string, count: number): void {
     for (let i = 0; i < count; i++) world.spawn(only === 'mixed' ? pond.ORDER[i % pond.ORDER.length] : only, 1);
@@ -204,12 +274,7 @@ export class Screensaver {
     } catch {
       return;
     }
-    try {
-      const saved = JSON.parse(localStorage.getItem(PLAY_KEY) || '{}') as Partial<PlayChoice>;
-      this.choice = { ...this.choice, ...saved };
-    } catch {
-      /* a bad saved value: the defaults stand */
-    }
+    this.choice = savedChoice();
     this.pond = pond;
     this.playing = true;
     this.showing = true;
@@ -267,7 +332,9 @@ export class Screensaver {
     localStorage.setItem(PLAY_KEY, JSON.stringify(this.choice));
     const world = this.setUp(pond);
     world.opts.transparent = this.choice.clear;
+    world.opts.mono = COLOURS[this.choice.color]?.hex ?? null;
     if (this.choice.move === 'run') this.parade(pond, world, this.choice.kind, this.choice.count);
+    else if (this.choice.move === 'school') this.schools(world, this.choice.count);
     else this.swim(pond, world, this.choice.kind, this.choice.count);
   }
 
@@ -285,15 +352,18 @@ export class Screensaver {
       const move = document.createElement('select');
       move.className = 'btn select';
       move.setAttribute('aria-label', 'How they move');
-      move.add(new Option('Run across', 'run'));
-      move.add(new Option('Swim around', 'swim'));
+      for (const [k, label] of Object.entries(MOVES)) move.add(new Option(label, k));
+      const colour = document.createElement('select');
+      colour.className = 'btn select';
+      colour.setAttribute('aria-label', 'Colour');
+      for (const [k, c] of Object.entries(COLOURS)) colour.add(new Option(c.label, k));
       const countWrap = document.createElement('label');
       countWrap.className = 'creatures-count';
       countWrap.textContent = 'How many';
       const count = document.createElement('input');
       count.type = 'range';
       count.min = '4';
-      count.max = '40';
+      count.max = '60';
       countWrap.append(count);
       const back = document.createElement('button');
       back.type = 'button';
@@ -303,7 +373,7 @@ export class Screensaver {
       close.className = 'btn';
       close.textContent = 'Close';
       close.title = 'Esc';
-      bar.append(kind, move, countWrap, back, close);
+      bar.append(kind, move, colour, countWrap, back, close);
       document.body.append(bar);
       this.bar = bar;
       const showBack = (): void => {
@@ -315,8 +385,14 @@ export class Screensaver {
         this.apply();
       });
       move.addEventListener('change', () => {
-        this.choice.move = move.value === 'swim' ? 'swim' : 'run';
+        this.choice.move = move.value in MOVES ? (move.value as PlayChoice['move']) : 'run';
+        kind.disabled = this.choice.move === 'school'; // a school is always koi
         this.apply();
+      });
+      colour.addEventListener('change', () => {
+        this.choice.color = colour.value in COLOURS ? colour.value : 'white';
+        if (this.world) this.world.opts.mono = COLOURS[this.choice.color]?.hex ?? null;
+        localStorage.setItem(PLAY_KEY, JSON.stringify(this.choice));
       });
       count.addEventListener('change', () => {
         this.choice.count = Number(count.value);
@@ -331,7 +407,9 @@ export class Screensaver {
       close.addEventListener('click', () => this.stopPlay());
       this.syncBar = () => {
         kind.value = this.choice.kind;
+        kind.disabled = this.choice.move === 'school';
         move.value = this.choice.move;
+        colour.value = this.choice.color;
         count.value = String(this.choice.count);
         showBack();
       };

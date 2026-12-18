@@ -60,8 +60,33 @@ try {
   check('Creatures opens play mode with creatures', await p.evaluate(() => window.opiSaver.playing && window.opiSaver.count > 0));
   check('the bar of choices shows', await p.$eval('.creatures-bar', (b) => !b.hidden && b.getBoundingClientRect().width > 200));
   await p.waitForTimeout(1500);
+  check('fine characters, one colour', await p.evaluate(() => window.opiSaver.world.grid.cellW < 3 && window.opiSaver.world.opts.mono === '#e8eef7'), await p.evaluate(() => window.opiSaver.world.grid.cellW + ' ' + window.opiSaver.world.opts.mono));
   await p.screenshot({ path: `${shots}/creatures-play-clear.png` });
   const sels = await p.$$('.creatures-bar select');
+  // A school of koi: they cross on a diagonal, upwards, together.
+  await sels[1].selectOption('school');
+  await p.waitForTimeout(400);
+  const s0 = await p.evaluate(() => window.opiSaver.world.list.map((c) => [c.x, c.y]));
+  await p.waitForTimeout(3500);
+  await p.screenshot({ path: `${shots}/creatures-school.png` });
+  const s1 = await p.evaluate(() => ({ k: window.opiSaver.world.list.map((c) => c.kind), xy: window.opiSaver.world.list.map((c) => [c.x, c.y]), sel: document.querySelectorAll('.creatures-bar select')[0].disabled }));
+  const n = Math.min(s0.length, s1.xy.length);
+  const avg = (a, i) => a.slice(0, n).reduce((t, v) => t + v[i], 0) / n;
+  const dx = Math.abs(avg(s1.xy, 0) - avg(s0, 0));
+  const dy = avg(s1.xy, 1) - avg(s0, 1);
+  const spread = Math.max(...s1.xy.slice(0, n).map((v) => Math.hypot(v[0] - avg(s1.xy, 0), v[1] - avg(s1.xy, 1))));
+  check('a koi school crosses diagonally upwards, together', n >= 10 && s1.k.every((k) => k === 'koi') && dy < -60 && dx > 60 && spread < 260 && s1.sel, JSON.stringify({ n, dx: Math.round(dx), dy: Math.round(dy), spread: Math.round(spread) }));
+  // The pointer makes the nearest dart aside.
+  const near = await p.evaluate(() => { const c = window.opiSaver.world.list[0]; return [c.x * 1.6, c.y * 1.6, c.boost]; });
+  await p.mouse.move(near[0] + 4, near[1] + 4);
+  await p.mouse.move(near[0] + 8, near[1] + 6, { steps: 3 });
+  await p.waitForTimeout(60);
+  check('moving the pointer near them makes them dart', await p.evaluate(() => window.opiSaver.world.list.some((c) => c.boost > 10)));
+  await sels[2].selectOption('natural');
+  await p.waitForTimeout(200);
+  check('the colour can go back to natural', await p.evaluate(() => window.opiSaver.world.opts.mono === null));
+  await sels[2].selectOption('white');
+  await sels[1].selectOption('swim');
   await sels[0].selectOption('koi');
   await sels[1].selectOption('swim');
   await p.$eval('.creatures-count input', (e) => {

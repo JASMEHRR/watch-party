@@ -80,9 +80,14 @@
   ];
 
   class Grid {
-    resize(w, h) {
-      this.cols = Math.ceil(w / CW) + 1;
-      this.rows = Math.ceil(h / CH) + 1;
+    /** cw, chh: the cell size. Below about 4 by 6 the cells are fine enough that one sample each is plenty. */
+    resize(w, h, cw = CW, chh = CH) {
+      this.cellW = cw;
+      this.cellH = chh;
+      this.fine = cw < CW * 0.6;
+      this.sub = SUB.map(([a, b]) => [(a * cw) / CW, (b * chh) / CH]);
+      this.cols = Math.ceil(w / cw) + 1;
+      this.rows = Math.ceil(h / chh) + 1;
       const n = this.cols * this.rows;
       this.cov = new Float32Array(n);
       this.col = new Uint16Array(n);
@@ -112,21 +117,25 @@
       const sin = Math.sin(heading);
       const hx = Math.abs(cos) * ru + Math.abs(sin) * rv;
       const hy = Math.abs(sin) * ru + Math.abs(cos) * rv;
-      const c0 = Math.max(0, Math.floor((cx - hx) / CW));
-      const c1 = Math.min(grid.cols - 1, Math.ceil((cx + hx) / CW));
-      const r0 = Math.max(0, Math.floor((cy - hy) / CH));
-      const r1 = Math.min(grid.rows - 1, Math.ceil((cy + hy) / CH));
+      const cw = grid.cellW;
+      const chh = grid.cellH;
+      const sub = grid.sub;
+      const samples = grid.fine ? 1 : 4;
+      const c0 = Math.max(0, Math.floor((cx - hx) / cw));
+      const c1 = Math.min(grid.cols - 1, Math.ceil((cx + hx) / cw));
+      const r0 = Math.max(0, Math.floor((cy - hy) / chh));
+      const r1 = Math.min(grid.rows - 1, Math.ceil((cy + hy) / chh));
       for (let r = r0; r <= r1; r++) {
         for (let c = c0; c <= c1; c++) {
-          const px = c * CW + CW / 2;
-          const py = r * CH + CH / 2;
+          const px = c * cw + cw / 2;
+          const py = r * chh + chh / 2;
           let sum = 0;
           let best = 0;
           let bc = 0;
           let bch = 0;
-          for (let k = 0; k < 4; k++) {
-            const dx = px + SUB[k][0] - cx;
-            const dy = py + SUB[k][1] - cy;
+          for (let k = 0; k < samples; k++) {
+            const dx = px + (samples > 1 ? sub[k][0] : 0) - cx;
+            const dy = py + (samples > 1 ? sub[k][1] : 0) - cy;
             pen.ch = 0;
             const d = fn(dx * cos + dy * sin, -dx * sin + dy * cos);
             if (d > 0) {
@@ -139,7 +148,7 @@
             }
           }
           if (sum <= 0) continue;
-          const cov = sum / 4;
+          const cov = sum / samples;
           const i = r * grid.cols + c;
           const higher = layer > grid.layer[i] && cov > 0.22;
           if (higher || (layer === grid.layer[i] && cov > grid.cov[i]) || grid.cov[i] === 0) {
@@ -153,14 +162,23 @@
     },
     /** Leaves a little disturbance in the water or air where a creature passes. */
     wake(grid, x, y, amount) {
-      const c = Math.floor(x / CW);
-      const r = Math.floor(y / CH);
+      const c = Math.floor(x / grid.cellW);
+      const r = Math.floor(y / grid.cellH);
       if (c < 0 || r < 0 || c >= grid.cols || r >= grid.rows) return;
       const i = r * grid.cols + c;
       grid.energy[i] = Math.min(1, grid.energy[i] + amount);
     },
   };
   const ch = (s) => s.charCodeAt(0);
+  /** [r, g, b, a] from '#rrggbb', 'rgb(...)' or 'rgba(...)'. */
+  function rgbOf(c) {
+    if (c[0] === '#') {
+      const n = parseInt(c.slice(1, 7), 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 1];
+    }
+    const m = c.match(/[d.]+/g) || ['255', '255', '255'];
+    return [Number(m[0]), Number(m[1]), Number(m[2]), m[3] === undefined ? 1 : Number(m[3])];
+  }
 
   // ---------- Shared movement ----------
   function steer(c, tx, ty, strength, dt) {
@@ -218,6 +236,17 @@
           const hx = c.x + Math.cos(c.heading) * c.L * 0.45;
           const hy = c.y + Math.sin(c.heading) * c.L * 0.45;
           if (Math.hypot(food.x - hx, food.y - hy) < 16) world.eat(food, hx, hy);
+        } else if (c.school) {
+          // In a school: head for its own place in the group, faster when it has fallen behind.
+          const s = c.school;
+          const cos = Math.cos(s.h);
+          const sin = Math.sin(s.h);
+          const tx = s.x + c.slotX * cos - c.slotY * sin + cos * 40;
+          const ty = s.y + c.slotX * sin + c.slotY * cos + sin * 40;
+          steer(c, tx, ty, 2.6, dt);
+          wander(c, 0.6, dt);
+          const behind = (tx - c.x) * cos + (ty - c.y) * sin - 40;
+          c.base = s.speed * clamp(1 + behind / 70, 0.6, 2.2);
         } else {
           wander(c, 1.6, dt);
           c.base = c.cruise;
@@ -745,6 +774,7 @@
       this.ctx = canvas.getContext('2d');
       this.grid = new Grid();
       this.list = [];
+      this.schools = [];
       this.food = [];
       this.rings = [];
       this.opts = opts;
@@ -765,8 +795,25 @@
       this.h = innerHeight / this.zoom;
       this.canvas.width = Math.round(innerWidth * this.dpr);
       this.canvas.height = Math.round(innerHeight * this.dpr);
-      this.grid.resize(this.w, this.h);
+      this.grid.resize(this.w, this.h, CW * this.cellNow(), CH * this.cellNow());
       this.setBox();
+    }
+    /** The character size in use: opts.cell (1 is the usual; 0.33 is about ten times as many, finer characters),
+     * or a little coarser if this device cannot keep up with it. */
+    cellNow() {
+      const want = this.opts.cell || 1;
+      if (!this.cellUsed || this.cellWanted !== want) {
+        this.cellUsed = want;
+        this.cellWanted = want;
+      }
+      return this.cellUsed;
+    }
+    /** Changes the character size (see cellNow). */
+    setCell(cell) {
+      this.opts.cell = cell;
+      this.cellWanted = 0;
+      this.cost = 0;
+      this.grid.resize(this.w, this.h, CW * this.cellNow(), CH * this.cellNow());
     }
     setBox() {
       const b = this.opts.region;
@@ -803,6 +850,7 @@
     }
     populate(choice, countOverride) {
       this.list = [];
+      this.schools = [];
       const scale = clamp((this.w * this.h) / (1440 * 900), 0.35, 1.6);
       if (choice === 'mixed') for (const k of ORDER) this.spawn(k, Math.max(1, Math.round(MIXED[k] * scale)));
       else this.spawn(choice, countOverride || Math.max(2, Math.round(PER_SCREEN[choice] * scale)));
@@ -853,11 +901,68 @@
       this.ripple(x, y, 0.8);
       this.pokes = (this.pokes || 0) + 1;
     }
+    /** A gentle stir as the pointer passes (no food): whatever is close slips out of the way. */
+    stir(x, y) {
+      x /= this.zoom;
+      y /= this.zoom;
+      for (const c of this.list) {
+        const d = Math.hypot(c.x - x, c.y - y);
+        if (d > 170) continue;
+        if (c.kind === 'jellyfish') c.boost = Math.max(c.boost, 40);
+        else if (c.kind === 'crab') {
+          c.dir = c.x < x ? -1 : 1;
+          c.boost = Math.max(c.boost, 80);
+          c.run = Math.max(c.run || 0, 0.5);
+        } else flee(c, x, y, 170, c.kind === 'koi' ? 45 : 70);
+      }
+      pen.wake(this.grid, x, y, 0.5);
+    }
+    /**
+     * Sends a school of n small koi across the screen on a diagonal, from a bottom corner to the opposite top
+     * corner (fromRight picks the corner). They keep together, scatter from a poke or the pointer, and regroup.
+     */
+    school(n, fromRight) {
+      const w = this.w;
+      const h = this.h;
+      const pad = 90;
+      const x = fromRight ? w + pad : -pad;
+      const y = h + pad;
+      const tx = fromRight ? -pad : w + pad;
+      const ty = -pad;
+      const s = { x, y, h: Math.atan2(ty - y, tx - x), h0: Math.atan2(ty - y, tx - x), speed: rand(70, 84), t: rand(0, 9), fish: n };
+      const radius = 34 + Math.sqrt(n) * 20;
+      for (let i = 0; i < n; i++) {
+        this.spawn('koi', 1);
+        const c = this.list[this.list.length - 1];
+        c.L = rand(38, 58);
+        // A rounded school, longer than it is wide, with the bigger fish nearer the front.
+        const a = Math.sqrt((i + 0.5) / n) * radius;
+        const ang = i * 2.39996;
+        c.slotX = Math.cos(ang) * a * 1.25;
+        c.slotY = Math.sin(ang) * a * 0.8;
+        c.school = s;
+        c.leaving = true;
+        c.x = x + c.slotX * Math.cos(s.h) - c.slotY * Math.sin(s.h);
+        c.y = y + c.slotX * Math.sin(s.h) + c.slotY * Math.cos(s.h);
+        c.heading = s.h + rand(-0.15, 0.15);
+        c.speed = s.speed;
+        c.cruise = s.speed;
+      }
+      this.schools.push(s);
+      return s;
+    }
     step(dt) {
       if (this.opts.frozen) {
         // Showcase: creatures hold still and only animate (wings, fins, legs).
         for (const c of this.list) c.phase += dt * (c.kind === 'dragonfly' ? 40 : c.kind === 'butterfly' ? 6 : 2.5);
         return;
+      }
+      for (const s of this.schools) {
+        // The school's path bends gently either way as it goes.
+        s.t += dt;
+        s.h = s.h0 + 0.22 * Math.sin(s.t * 0.45) + 0.08 * Math.sin(s.t * 1.3);
+        s.x += Math.cos(s.h) * s.speed * dt;
+        s.y += Math.sin(s.h) * s.speed * dt;
       }
       for (const c of this.list) {
         const def = CREATURES[c.kind];
@@ -887,7 +992,15 @@
         }
       }
       // Leaving: drop creatures once they are well off screen.
-      this.list = this.list.filter((c) => !c.leaving || (c.x > -300 && c.x < this.w + 300 && c.y > -300 && c.y < this.h + 300));
+      // A big school starts further out, so its fish get more room before they count as gone.
+      this.list = this.list.filter((c) => {
+        const m = c.school ? 560 : 300;
+        return !c.leaving || (c.x > -m && c.x < this.w + m && c.y > -m && c.y < this.h + m);
+      });
+      if (this.schools.length) {
+        const live = new Set(this.list.map((c) => c.school).filter(Boolean));
+        this.schools = this.schools.filter((s) => live.has(s));
+      }
       for (const f of this.food) {
         f.life -= dt;
         f.y += 3 * dt;
@@ -923,7 +1036,10 @@
       g.clear();
       const order = this.list.slice().sort((a, b) => CREATURES[a.kind].layer - CREATURES[b.kind].layer);
       for (const c of order) CREATURES[c.kind].draw(c, this);
-      ctx.font = FONT;
+      if (g.fine) return this.renderFine(th);
+      const CW = g.cellW;
+      const CH = g.cellH;
+      ctx.font = g.cellH === 10 ? FONT : FONT.replace('10px', g.cellH.toFixed(2) + 'px');
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const ox = CW / 2;
@@ -954,7 +1070,8 @@
       for (let b = 0; b < buckets.length; b++) {
         const bk = buckets[b];
         if (!bk.length) continue;
-        ctx.fillStyle = this.colors[b];
+        // One colour for every creature when asked (opts.mono), else each its own.
+        ctx.fillStyle = this.opts.mono || this.colors[b];
         for (let n = 0; n < bk.length; n++) {
           const i = bk[n];
           const cov = g.cov[i];
@@ -967,6 +1084,141 @@
         drawn += bk.length;
       }
       ctx.globalAlpha = 1;
+      this.drawn = drawn;
+    }
+    /**
+     * Fine characters (a few pixels each) are too many to draw as text every frame, so each character is drawn once
+     * into a small alpha mask and frames are built by writing the masks straight into one image. Only the area that
+     * had or has something in it is cleared and sent to the screen.
+     */
+    renderFine(th) {
+      const g = this.grid;
+      const ctx = this.ctx;
+      const W = this.canvas.width;
+      const H = this.canvas.height;
+      const dev = this.dpr * this.zoom;
+      const cw = g.cellW * dev;
+      const chh = g.cellH * dev;
+      const clear = !!this.opts.transparent;
+      if (!this.img || this.img.width !== W || this.img.height !== H || this.imgClear !== clear) {
+        this.img = ctx.createImageData(W, H);
+        this.px32 = new Uint32Array(this.img.data.buffer);
+        this.imgClear = clear;
+        this.dirty = [0, 0, W, H];
+      }
+      if (this.maskFor !== chh) {
+        this.masks = new Map();
+        this.maskFor = chh;
+      }
+      const px = this.px32;
+      const bgRgb = rgbOf(th.bg);
+      const bg32 = clear ? 0 : (255 << 24) | (bgRgb[2] << 16) | (bgRgb[1] << 8) | bgRgb[0];
+      // Wipe what was drawn last frame.
+      const [dx0, dy0, dx1, dy1] = this.dirty || [0, 0, W, H];
+      for (let y = dy0; y < dy1; y++) px.fill(bg32, y * W + dx0, y * W + dx1);
+      let bx0 = W;
+      let by0 = H;
+      let bx1 = 0;
+      let by1 = 0;
+      const mask = (code) => {
+        let m = this.masks.get(code);
+        if (m) return m;
+        const mw = Math.ceil(cw) + 2;
+        const mh = Math.ceil(chh) + 2;
+        const cv = document.createElement('canvas');
+        cv.width = mw;
+        cv.height = mh;
+        const x = cv.getContext('2d', { willReadFrequently: true });
+        x.font = FONT.replace('10px', (chh * 1.05).toFixed(2) + 'px');
+        x.textAlign = 'center';
+        x.textBaseline = 'middle';
+        x.fillStyle = '#fff';
+        x.fillText(String.fromCharCode(code), mw / 2, mh / 2);
+        const d = x.getImageData(0, 0, mw, mh).data;
+        // Only the lit pixels, as [offset, alpha] pairs, so drawing skips the empty ones.
+        const pts = [];
+        for (let yy = 0; yy < mh; yy++) for (let xx = 0; xx < mw; xx++) {
+          const v = d[(yy * mw + xx) * 4 + 3];
+          if (v > 8) pts.push(xx, yy, v);
+        }
+        m = { w: mw, h: mh, pts: Int16Array.from(pts) };
+        this.masks.set(code, m);
+        return m;
+      };
+      const put = (code, col, row, rgb, alpha) => {
+        const m = mask(code);
+        const x0 = Math.round(col * cw + cw / 2 - m.w / 2);
+        const y0 = Math.round(row * chh + chh / 2 - m.h / 2);
+        if (x0 < 0 || y0 < 0 || x0 + m.w > W || y0 + m.h > H) return;
+        if (x0 < bx0) bx0 = x0;
+        if (y0 < by0) by0 = y0;
+        if (x0 + m.w > bx1) bx1 = x0 + m.w;
+        if (y0 + m.h > by1) by1 = y0 + m.h;
+        const p = m.pts;
+        const r = rgb[0];
+        const gg = rgb[1];
+        const b = rgb[2];
+        for (let k = 0; k < p.length; k += 3) {
+          const o = (y0 + p[k + 1]) * W + x0 + p[k];
+          const a = (p[k + 2] * alpha) | 0;
+          if (clear) {
+            if (a > px[o] >>> 24) px[o] = (a << 24) | (b << 16) | (gg << 8) | r;
+          } else {
+            const q = px[o];
+            const f = a / 255;
+            const pr = q & 255;
+            const pg = (q >> 8) & 255;
+            const pb = (q >> 16) & 255;
+            px[o] = (255 << 24) | ((pb + (b - pb) * f) << 16) | ((pg + (gg - pg) * f) << 8) | (pr + (r - pr) * f);
+          }
+        }
+      };
+      // Disturbance in the water.
+      const dim = rgbOf(th.dim);
+      const dimA = dim[3] ?? 0.25;
+      for (let i = 0; i < g.energy.length; i++) {
+        const en = g.energy[i];
+        if (en < 0.08 || g.cov[i] > 0.05) continue;
+        put(en > 0.35 ? 126 : 46, i % g.cols, (i / g.cols) | 0, dim, Math.min(1, en * 1.6) * dimA);
+      }
+      // Creatures.
+      if (this.colorsFor !== this.theme || this.colorCount !== COLORS.length || !this.rgbs) {
+        this.colors = COLORS.map((h) => themed(h, this.theme));
+        this.rgbs = this.colors.map(rgbOf);
+        this.colorsFor = this.theme;
+        this.colorCount = COLORS.length;
+        this.buckets = COLORS.map(() => []);
+      }
+      const mono = this.opts.mono ? rgbOf(this.opts.mono) : null;
+      let drawn = 0;
+      for (let i = 0; i < g.cov.length; i++) {
+        const cov = g.cov[i];
+        if (cov < 0.07) continue;
+        const c = i % g.cols;
+        const r = (i / g.cols) | 0;
+        const code = g.ch[i] || RAMP.charCodeAt(Math.min(RAMP.length - 1, Math.floor(cov * (RAMP.length - 0.01) * (0.85 + 0.3 * hash2(c, r, 3)))));
+        put(code, c, r, mono || this.rgbs[g.col[i]], 0.35 + 0.65 * Math.min(1, cov * 1.5));
+        drawn++;
+      }
+      // Send the changed area (last frame's and this frame's) to the screen.
+      const ux0 = Math.min(dx0, bx0);
+      const uy0 = Math.min(dy0, by0);
+      const ux1 = Math.max(dx1, bx1);
+      const uy1 = Math.max(dy1, by1);
+      if (ux1 > ux0 && uy1 > uy0) ctx.putImageData(this.img, 0, 0, ux0, uy0, ux1 - ux0, uy1 - uy0);
+      this.dirty = bx1 > bx0 ? [bx0, by0, bx1, by1] : [0, 0, 0, 0];
+      // Food, on top, as ordinary text (it is wiped with the rest next frame).
+      if (this.food.length) {
+        const k = this.dpr * this.zoom;
+        ctx.setTransform(k, 0, 0, k, 0, 0);
+        ctx.font = FONT.replace('10px', Math.max(4, g.cellH * 1.6).toFixed(2) + 'px');
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = this.opts.mono || themed('#ffe7b0', this.theme);
+        for (const f of this.food) ctx.fillText('o', f.x, f.y);
+        this.dirty = [0, 0, W, H];
+      }
       this.drawn = drawn;
     }
     start() {
@@ -986,6 +1238,18 @@
         }
         this.render();
         this.frames++;
+        // Fine characters cost more: when a frame takes too long, draw slightly bigger ones until it keeps up, and go
+        // back to the finer size when there is room again.
+        const spent = performance.now() - now;
+        this.cost = this.cost ? this.cost * 0.9 + spent * 0.1 : spent;
+        if (this.frames % 30 === 0 && (this.opts.cell || 1) < 1) {
+          const used = this.cellNow();
+          const next = this.cost > 18 && used < 0.7 ? used * 1.15 : this.cost < 7 && used > this.opts.cell ? Math.max(this.opts.cell, used / 1.15) : used;
+          if (next !== used) {
+            this.cellUsed = next;
+            this.grid.resize(this.w, this.h, CW * next, CH * next);
+          }
+        }
         if (this.onFrame) this.onFrame();
         requestAnimationFrame(loop);
       };
