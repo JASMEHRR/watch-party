@@ -6394,9 +6394,16 @@ body.self-mirrored .cam-float-tiles .mini.self video {
   }
 }
 
-/* Start page footer: plain words, no icons, so the theme dots and the three links share one line */
+/* Start page footer: plain words, no icons; the theme dots on one row, the four links spread on the next */
 .lobby-foot .link-btn[data-icon]::before {
   display: none;
+}
+.lobby-foot {
+  justify-content: space-around;
+}
+.lobby-foot .theme-pick {
+  width: 100%;
+  justify-content: center;
 }
 
 /* ---------- Room: fewer buttons on show. Layout lives in Settings; share, pop out, hand and record live under More ---------- */
@@ -6607,4 +6614,66 @@ body .app[data-layout] .dock {
 }
 .toast.has-action {
   pointer-events: auto;
+}
+
+/* Screensaver: see-through, over everything, never in the way of a click. */
+canvas.creatures {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 2147483000;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 3px rgba(0, 0, 0, 0.6));
+}
+canvas.creatures.on {
+  opacity: 1;
+}
+
+/* Creatures to play with: full screen, a click scatters them, a bar of choices on top. */
+body.creatures-play canvas.creatures {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.creatures-bar {
+  position: fixed;
+  top: 14px;
+  left: 0;
+  right: 0;
+  width: max-content;
+  margin: 0 auto;
+  z-index: 2147483001;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 8px;
+  border-radius: 999px;
+  background: rgba(10, 14, 22, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #eef1f5;
+  backdrop-filter: blur(10px);
+}
+.creatures-bar .btn {
+  min-height: 36px;
+}
+.creatures-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.creatures-count input {
+  width: 110px;
+}
+@media (max-width: 600px) {
+  .creatures-bar {
+    border-radius: 18px;
+  }
 }

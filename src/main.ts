@@ -40,6 +40,7 @@ import {
   type SavedMovie,
 } from './transfer';
 import { readCaptionFile } from './captions';
+import { Screensaver } from './creatures';
 import { YTMedia, YT_ERRORS, youtubeId, youtubeTitle, type MediaLike } from './youtube';
 import {
   canPickFolder,
@@ -7289,6 +7290,29 @@ resizeCheck.addEventListener('change', () => {
   localStorage.setItem('opi-resize', resizeCheck.checked ? 'on' : 'off');
   document.body.classList.toggle('fixed-size', !resizeCheck.checked);
 });
+
+// ---------- Screensaver: ASCII creatures cross the page after a few idle minutes ----------
+// They stay away while a movie plays, while anyone else is in the call, and while a sheet or dialog is open.
+const saverCheck = $<HTMLInputElement>('saver-check');
+const saver = new Screensaver(
+  () =>
+    (!!party?.movie.get() && !media.paused) ||
+    (!!party && party.online().size > 1) ||
+    !!document.querySelector('dialog[open]'),
+  Number(localStorage.getItem('opi-test-saver-ms')) || undefined,
+);
+saverCheck.checked = localStorage.getItem('opi-saver') !== 'off';
+saver.enabled = saverCheck.checked;
+saverCheck.addEventListener('change', () => {
+  localStorage.setItem('opi-saver', saverCheck.checked ? 'on' : 'off');
+  saver.enabled = saverCheck.checked;
+});
+(window as unknown as { opiSaver: Screensaver }).opiSaver = saver;
+$('creatures-btn').addEventListener('click', () => {
+  $('more-pop').closest('details')?.removeAttribute('open');
+  void saver.play();
+});
+$('lobby-creatures-btn').addEventListener('click', () => void saver.play());
 
 // ---------- Cinema: the controls slide away while the movie plays ----------
 const autohideCheck = $<HTMLInputElement>('autohide-check');

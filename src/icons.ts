@@ -62,6 +62,7 @@ import {
   Wifi,
   X,
   Trash2,
+  Fish,
 } from 'lucide';
 
 type IconNode = [string, Record<string, string | number | undefined>][];
@@ -143,6 +144,7 @@ export const ICONS = {
   user: n(User),
   more: n(Ellipsis),
   game: n(Gamepad2),
+  fish: n(Fish),
   users: n(Users),
   cam: n(Video),
   camOff: n(VideoOff),
