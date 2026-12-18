@@ -210,6 +210,7 @@ export class Screensaver {
     } catch {
       /* a bad saved value: the defaults stand */
     }
+    this.pond = pond;
     this.playing = true;
     this.showing = true;
     document.body.classList.add('creatures-play');

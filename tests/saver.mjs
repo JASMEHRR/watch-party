@@ -1,6 +1,6 @@
 // Screensaver: after the page sits untouched, ASCII creatures cross it (see-through, clicks pass through); a
 // mouse move sends them away; the switch turns it off; an open dialog keeps them away.
-import { launch, waitFor, makeChecker } from './helpers.mjs';
+import { launch, waitFor, makeChecker, person, join } from './helpers.mjs';
 
 const siteUrl = process.argv[2] || 'http://localhost:4173/';
 const shots = 'E:/imp/scratch/watch-party/shots';
@@ -94,7 +94,20 @@ try {
     return r.left >= 0 && r.right <= innerWidth;
   });
   check('the bar fits a phone', fits);
+  check('on a fresh page, Creatures shows creatures', await q.evaluate(() => window.opiSaver.count > 0), String(await q.evaluate(() => window.opiSaver.count)));
   await q.screenshot({ path: `${shots}/creatures-phone.png` });
+
+  // In a room, from More: koi only, running across, as many as allowed.
+  const r = await person(browser, 'R', { pro: false });
+  await join(r, 'Bday', siteUrl, { cam: false, mic: false });
+  await r.evaluate(() => localStorage.setItem('opi-creatures', JSON.stringify({ kind: 'koi', move: 'run', count: 40, clear: true })));
+  await r.evaluate(() => document.querySelector('#more-pop')?.closest('details')?.setAttribute('open', ''));
+  await r.click('#creatures-btn');
+  await waitFor(() => r.evaluate(() => window.opiSaver.count > 0), 8000).catch(() => undefined);
+  await r.waitForTimeout(3000);
+  const inRoom = await r.evaluate(() => ({ n: window.opiSaver.count, onScreen: window.opiSaver.world.list.filter((c) => c.x > 0 && c.x < window.opiSaver.world.w).length }));
+  check('in a room, koi run across', inRoom.n > 0 && inRoom.onScreen > 0 && (await r.evaluate(() => window.opiSaver.world.list.every((c) => c.kind === 'koi'))), JSON.stringify(inRoom));
+  await r.screenshot({ path: `${shots}/creatures-room.png` });
   check('no page errors', errors.length === 0, errors.join(' | '));
 } catch (e) {
   check('no crash', false, e.message);
