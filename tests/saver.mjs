@@ -86,6 +86,13 @@ try {
   const g1 = await gap();
   check('the pointer is food: they swim to it', g1 < 40 || g1 < g0 * 0.6, Math.round(g0) + ' -> ' + Math.round(g1));
   check('they do not dart away from it', await p.evaluate(() => window.opiSaver.world.list.every((c) => c.boost < 30)));
+  await p.click('.creatures-follow');
+  const far = [lure[0] > 640 ? 120 : 1160, lure[1] > 400 ? 150 : 720];
+  await p.mouse.move(far[0], far[1], { steps: 4 });
+  await p.waitForTimeout(1500);
+  const offGap = await p.evaluate(([x, y]) => Math.min(...window.opiSaver.world.list.map((c) => Math.hypot(c.x * 1.6 - x, c.y * 1.6 - y))), far);
+  check('Follow cursor can be ticked off', offGap > 60 && (await p.evaluate(() => JSON.parse(localStorage.getItem('opi-creatures')).follow === false)) && (await p.$eval('.creatures-follow', (b) => b.getAttribute('aria-pressed') === 'false')), String(Math.round(offGap)));
+  await p.click('.creatures-follow');
   await sels[2].selectOption('natural');
   await p.waitForTimeout(200);
   check('the colour can go back to natural', await p.evaluate(() => window.opiSaver.world.opts.mono === null));
@@ -101,7 +108,7 @@ try {
   const kinds = await p.evaluate(() => window.opiSaver.world.list.map((c) => c.kind));
   check('picking koi, swim around, 12 gives 12 koi', kinds.length === 12 && kinds.every((k) => k === 'koi'), kinds.join(','));
   check('while playing, clicks reach the page under them', await p.evaluate(() => { const c = document.querySelector('canvas.creatures'); return getComputedStyle(c).pointerEvents === 'none' && document.elementFromPoint(640, 500) !== c; }));
-  await p.click('.creatures-bar button:nth-of-type(1)');
+  await p.click('.creatures-bar button:nth-of-type(2)');
   await p.waitForTimeout(500);
   check('the backdrop switches to dark water', await p.evaluate(() => window.opiSaver.world.opts.transparent === false));
   await p.screenshot({ path: `${shots}/creatures-play-dark.png` });

@@ -6679,3 +6679,25 @@ canvas.creatures.on {
     border-radius: 18px;
   }
 }
+/* Follow cursor: a small dot that fills when on */
+.creatures-follow {
+  gap: 8px;
+}
+.creatures-follow::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  flex: none;
+}
+.creatures-follow[aria-pressed='true'] {
+  background-color: rgba(255, 255, 255, 0.26);
+}
+.creatures-follow[aria-pressed='true']::before {
+  background: #7fe3a0;
+  border-color: #7fe3a0;
+}
+.creatures-follow[aria-pressed='false'] {
+  opacity: 0.75;
+}

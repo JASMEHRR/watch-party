@@ -42,6 +42,7 @@ interface PlayChoice {
   count: number;
   clear: boolean; // see-through over the site, or dark water
   color: string; // a key of COLOURS
+  follow: boolean; // they swim after the pointer
   v?: number; // 2 once the colour default became 'each'
 }
 const PLAY_KEY = 'opi-creatures';
@@ -55,7 +56,7 @@ const COLOURS: Record<string, { label: string; hex: string | null }> = {
   coral: { label: 'Coral', hex: '#ff8f6b' },
   natural: { label: 'Natural', hex: null },
 };
-const DEFAULT_CHOICE: PlayChoice = { kind: 'mixed', move: 'run', count: 16, clear: true, color: 'each', v: 2 };
+const DEFAULT_CHOICE: PlayChoice = { kind: 'mixed', move: 'run', count: 16, clear: true, color: 'each', follow: true, v: 2 };
 /** Character size: a third of the desktop pond's each way, so about ten times as many characters. */
 const FINE = 0.33;
 /** In a school, how far apart new schools set off (as a share of one crossing). */
@@ -293,6 +294,7 @@ export class Screensaver {
 
   /** The pointer is food: they swim after it (once a frame at most). Clicks still reach the page. */
   private readonly onPointer = (e: PointerEvent): void => {
+    if (!this.choice.follow) return;
     if (!this.lureAt) {
       requestAnimationFrame(() => {
         if (this.lureAt) this.world?.lure(this.lureAt[0], this.lureAt[1]);
@@ -382,7 +384,12 @@ export class Screensaver {
       close.className = 'btn';
       close.textContent = 'Close';
       close.title = 'Esc';
-      bar.append(kind, move, colour, countWrap, back, close);
+      const follow = document.createElement('button');
+      follow.type = 'button';
+      follow.className = 'btn creatures-follow';
+      follow.textContent = 'Follow cursor';
+      follow.title = 'They swim after your pointer';
+      bar.append(kind, move, colour, countWrap, follow, back, close);
       document.body.append(bar);
       this.bar = bar;
       const showBack = (): void => {
@@ -413,12 +420,19 @@ export class Screensaver {
         showBack();
         localStorage.setItem(PLAY_KEY, JSON.stringify(this.choice));
       });
+      follow.addEventListener('click', () => {
+        this.choice.follow = !this.choice.follow;
+        follow.setAttribute('aria-pressed', String(this.choice.follow));
+        if (!this.choice.follow) this.world?.lure(-1e5, -1e5); // the food goes away: they roam again
+        localStorage.setItem(PLAY_KEY, JSON.stringify(this.choice));
+      });
       close.addEventListener('click', () => this.stopPlay());
       this.syncBar = () => {
         kind.value = this.choice.kind;
         kind.disabled = this.choice.move === 'school';
         move.value = this.choice.move;
         colour.value = this.choice.color;
+        follow.setAttribute('aria-pressed', String(this.choice.follow));
         count.value = String(this.choice.count);
         showBack();
       };
