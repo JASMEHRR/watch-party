@@ -10,6 +10,7 @@ export interface Account {
   uid: string;
   email: string | null;
   name: string | null;
+  verified: boolean;
 }
 
 export type ClaimResult = { ok: true; since: number } | { ok: false; why: 'taken' | 'offline' | 'signin' };
@@ -49,7 +50,7 @@ function load(): Promise<Loaded> {
       const auth = authMod.getAuth(app);
       await new Promise<void>((resolve) => {
         authMod.onAuthStateChanged(auth, (u) => {
-          current = u ? { uid: u.uid, email: u.email, name: u.displayName } : null;
+          current = u ? { uid: u.uid, email: u.email, name: u.displayName, verified: u.emailVerified } : null;
           ready = true;
           listeners.forEach((fn) => fn());
           resolve();
@@ -143,6 +144,147 @@ export async function claimCode(body: string): Promise<ClaimResult> {
     if ((err as { code?: string }).code === 'permission-denied') {
       try {
         return (await read()) ?? { ok: false, why: 'taken' };
+      } catch {
+        return { ok: false, why: 'offline' };
+      }
+    }
+    return { ok: false, why: 'offline' };
+  }
+}
+
+// ---------- Gifted Pro (only the site owner makes these) ----------
+// A gift is one Firestore document named by a hash of its code, so the code itself is never stored and
+// nobody can find gifts by listing. The owner makes it; the first Google account that opens it owns it.
+// firestore.rules enforce both: the site only shows the owner's buttons, the rules are what stop others.
+
+/** The one account that can make gifts (joined here so the address is not sitting in the page as text). */
+export function ownerEmail(): string {
+  return ['jasmehr2005', 'gmail.com'].join('@');
+}
+
+export function isOwner(a: Account | null = current): boolean {
+  return !!a && a.verified && (a.email ?? '').toLowerCase() === ownerEmail();
+}
+
+const GIFT_SALT = 'onepieceit-gift-v1:';
+const GIFT_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I/L to misread
+const GIFT_LEN = 16;
+
+/** The 16 letters of a gift code from anything that contains one (PRO-XXXX-XXXX-XXXX-XXXX, a link, spaces). */
+export function giftBody(raw: string): string | null {
+  const m = raw.toUpperCase().match(/PRO[-\s]*((?:[A-Z0-9][-\s]*){16})/);
+  if (!m) return null;
+  const body = m[1].replace(/[-\s]/g, '');
+  return body.length === GIFT_LEN && [...body].every((c) => GIFT_ALPHABET.includes(c)) ? body : null;
+}
+
+export function formatGift(body: string): string {
+  return `PRO-${body.match(/.{4}/g)!.join('-')}`;
+}
+
+export function giftLink(body: string): string {
+  return `${location.origin}/#pro=${formatGift(body)}`;
+}
+
+function newGiftBody(): string {
+  // Rejection sampling keeps every letter equally likely (31 letters do not divide 256).
+  const out: string[] = [];
+  while (out.length < GIFT_LEN) {
+    for (const b of crypto.getRandomValues(new Uint8Array(32))) {
+      if (b < 248 && out.length < GIFT_LEN) out.push(GIFT_ALPHABET[b % 31]);
+    }
+  }
+  return out.join('');
+}
+
+async function giftId(body: string): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(GIFT_SALT + body));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export interface Gift {
+  id: string;
+  days: number; // 0 means for good
+  note: string;
+  at: number;
+  email: string | null; // who claimed it, once someone has
+  claimedAt: number | null;
+}
+
+type Stamp = { toMillis?: () => number } | null | undefined;
+const ms = (t: Stamp): number | null => t?.toMillis?.() ?? null;
+
+/** Makes a gift (owner only). Returns its code body; the code is shown once and never stored. */
+export async function createGift(days: number, note: string): Promise<string> {
+  const { db, storeMod } = await load();
+  if (!isOwner()) throw new Error('Only the site owner can give Pro.');
+  const body = newGiftBody();
+  await storeMod.setDoc(storeMod.doc(db, 'gifts', await giftId(body)), {
+    days: Math.max(0, Math.min(3650, Math.round(days))),
+    note: note.slice(0, 60),
+    at: storeMod.serverTimestamp(),
+    by: current!.uid,
+    uid: null,
+    email: null,
+    claimedAt: null,
+  });
+  return body;
+}
+
+/** Every gift, newest first (owner only). */
+export async function listGifts(): Promise<Gift[]> {
+  const { db, storeMod } = await load();
+  if (!isOwner()) return [];
+  const snap = await storeMod.getDocs(storeMod.collection(db, 'gifts'));
+  const out: Gift[] = [];
+  snap.forEach((d) => {
+    const g = d.data() as { days?: number; note?: string; at?: Stamp; email?: string | null; claimedAt?: Stamp };
+    out.push({ id: d.id, days: g.days ?? 0, note: g.note ?? '', at: ms(g.at) ?? 0, email: g.email ?? null, claimedAt: ms(g.claimedAt) });
+  });
+  return out.sort((a, b) => b.at - a.at);
+}
+
+/** Takes a gift back (owner only): whoever has it loses Pro at their next check. */
+export async function revokeGift(id: string): Promise<void> {
+  const { db, storeMod } = await load();
+  await storeMod.deleteDoc(storeMod.doc(db, 'gifts', id));
+}
+
+export type GiftResult =
+  | { ok: true; since: number; days: number }
+  | { ok: false; why: 'invalid' | 'taken' | 'offline' | 'signin' };
+
+/** Claims a gift for the signed-in account, or confirms it is already ours. */
+export async function claimGift(body: string): Promise<GiftResult> {
+  let loaded: Loaded;
+  try {
+    loaded = await load();
+  } catch {
+    return { ok: false, why: 'offline' };
+  }
+  const me = current;
+  if (!me) return { ok: false, why: 'signin' };
+  const { db, storeMod } = loaded;
+  const ref = storeMod.doc(db, 'gifts', await giftId(body));
+  const read = async (): Promise<GiftResult> => {
+    const snap = await storeMod.getDoc(ref);
+    if (!snap.exists()) return { ok: false, why: 'invalid' };
+    const g = snap.data() as { days?: number; uid?: string | null; claimedAt?: Stamp };
+    if (!g.uid) return { ok: false, why: 'invalid' }; // read before the claim below; not reported
+    if (g.uid !== me.uid) return { ok: false, why: 'taken' };
+    return { ok: true, since: ms(g.claimedAt) ?? Date.now(), days: g.days ?? 0 };
+  };
+  try {
+    const snap = await storeMod.getDoc(ref);
+    if (!snap.exists()) return { ok: false, why: 'invalid' };
+    if (!(snap.data() as { uid?: string | null }).uid) {
+      await storeMod.updateDoc(ref, { uid: me.uid, email: me.email, claimedAt: storeMod.serverTimestamp() });
+    }
+    return await read();
+  } catch (err) {
+    if ((err as { code?: string }).code === 'permission-denied') {
+      try {
+        return await read();
       } catch {
         return { ok: false, why: 'offline' };
       }

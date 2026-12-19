@@ -3,7 +3,7 @@
 // This is a friendly lock, not DRM: someone who edits the site in their own browser can get
 // around it. Whoever has Pro covers the whole party they are in.
 // With sign-in turned on (src/firebase-config.ts), a code also belongs to one Google account.
-import { accountsOn, claimCode } from './account';
+import { accountNow, accountsOn, claimCode, claimGift, giftBody, isOwner, onAccountChange } from './account';
 import { hashCode, normalizeCode } from './procode';
 
 export { formatCode, hashCode, normalizeCode, PRO_ITERATIONS, PRO_SALT } from './procode';
@@ -37,7 +37,18 @@ export interface ProState {
   expired: boolean;
   /** Sign-in is on and this code has not been confirmed for the signed-in account yet. */
   pending: boolean;
+  /** Where Pro comes from: a code, a gift from the owner, or being the owner. */
+  from?: 'code' | 'gift' | 'owner';
 }
+
+/** A gift the signed-in account claimed: the code body, when it was claimed, and for how many days (0: for good). */
+interface SavedGift {
+  body: string;
+  since: number;
+  days: number;
+  uid: string;
+}
+const GIFT_KEY = 'opi-pro-gift';
 
 function readJson<T>(key: string): T | null {
   try {
@@ -88,12 +99,68 @@ function endOf(terms: ProTerms, since: number): number | null {
   return null;
 }
 
+let gift: SavedGift | null = readJson<SavedGift>(GIFT_KEY);
+function setGift(g: SavedGift | null): void {
+  gift = g;
+  try {
+    if (g) localStorage.setItem(GIFT_KEY, JSON.stringify(g));
+    else localStorage.removeItem(GIFT_KEY);
+  } catch {
+    // Remembered until the tab closes.
+  }
+  listeners.forEach((fn) => fn());
+}
+
+function giftState(): ProState | null {
+  const me = accountNow();
+  if (!gift || !me || gift.uid !== me.uid) return null;
+  const until = gift.days > 0 ? gift.since + gift.days * DAY : null;
+  const expired = until !== null && until <= Date.now();
+  return { active: !expired, until, code: null, expired, pending: false, from: 'gift' };
+}
+
 export function proState(): ProState {
+  if (isOwner(accountNow())) return { active: true, until: null, code: saved?.code ?? null, expired: false, pending: false, from: 'owner' };
+  const g = giftState();
+  if (g?.active || (!saved && g)) return g!;
   if (!saved) return { active: false, until: null, code: null, expired: false, pending: false };
   const until = endOf(saved.terms, saved.since);
   const expired = until !== null && until <= Date.now();
   const pending = accountsOn() && claimed !== saved.code;
-  return { active: !expired && !pending, until, code: saved.code, expired, pending };
+  return { active: !expired && !pending, until, code: saved.code, expired, pending, from: 'code' };
+}
+
+// Signing in or out changes who is Pro (the owner, or the account a gift belongs to).
+onAccountChange(() => listeners.forEach((fn) => fn()));
+
+/** Unlocks a gift for the signed-in account. Returns a problem to show, or null. */
+export async function redeemGift(raw: string): Promise<string | null> {
+  const body = giftBody(raw);
+  if (!body) return "That doesn't look like a Pro gift code.";
+  if (!accountsOn()) return 'Gifts need Google sign-in, which is off on this copy of the site.';
+  const r = await claimGift(body);
+  if (!r.ok) {
+    if (r.why === 'signin') return 'Sign in with Google first, then your gift turns on.';
+    if (r.why === 'taken') return 'This gift already belongs to another Google account.';
+    if (r.why === 'invalid') return "That gift isn't valid, or it was taken back.";
+    return "Couldn't reach the gift check. Check your internet and try again.";
+  }
+  if (r.days > 0 && r.since + r.days * DAY <= Date.now()) return 'That gift has run out.';
+  setGift({ body, since: r.since, days: r.days, uid: accountNow()!.uid });
+  return null;
+}
+
+/** Checks the saved gift still exists and is ours: a gift the owner took back stops working. */
+export async function recheckGift(): Promise<'none' | 'ok' | 'revoked' | 'offline'> {
+  if (!gift || !accountNow()) return 'none';
+  const r = await claimGift(gift.body);
+  if (r.ok) {
+    setGift({ ...gift, since: r.since, days: r.days });
+    return 'ok';
+  }
+  if (r.why === 'offline' || r.why === 'signin') return 'offline';
+  setGift(null);
+  return 'revoked';
 }
 
 export function onProChange(fn: () => void): void {
@@ -197,6 +264,7 @@ export async function recheckCode(): Promise<'none' | 'ok' | 'revoked' | 'offlin
 }
 
 export function removeCode(): void {
+  if (gift) setGift(null);
   saved = null;
   setClaimed(null);
   persist();

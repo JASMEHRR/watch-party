@@ -355,6 +355,7 @@
             <label class="switch-line" title="New people wait on a holding screen until you let them in. Anyone already here stays."><span>Waiting room</span><input type="checkbox" role="switch" id="waiting-check" /></label>
             <label class="switch-line" title="Their layout menu locks and follows yours until you turn this off."><span>Everyone sees my layout <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="lock-check" /></label>
             <label class="switch-line" title="Anyone can pick a file, paste a link or choose a film, and they can play and pause what they added. Turn off so only you choose."><span>Everyone can add movies</span><input type="checkbox" role="switch" id="everyone-adds-check" checked /></label>
+            <label class="switch-line" title="When the movie stops playing for someone (it won't load, has no picture, or is stuck getting data), pause for everyone and play again once it works for them."><span>Pause when it isn't playing for someone</span><input type="checkbox" role="switch" id="pause-trouble-check" checked /></label>
             <label class="switch-line" title="Cleans every mic in the room on each person's own device."><span>Noise removal for everyone <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-all-check" /></label>
           </div>
         </div>
@@ -632,10 +633,27 @@
         <button class="btn" id="pro-signin-btn" type="button">Sign in with Google</button>
         <button class="btn ghost" id="pro-signout-btn" type="button" hidden>Sign out</button>
       </div>
+      <div class="pro-owner" id="pro-owner" hidden>
+        <p class="eyebrow">Only you see this</p>
+        <h3>Give Pro</h3>
+        <div class="gift-make">
+          <select id="gift-days" aria-label="How long">
+            <option value="30">30 days</option>
+            <option value="365">1 year</option>
+            <option value="0">For good</option>
+          </select>
+          <input id="gift-note" maxlength="60" placeholder="Who it's for (optional)" autocomplete="off" />
+          <button class="btn primary" id="gift-make-btn" type="button">Make a Pro link</button>
+        </div>
+        <div class="gift-out" id="gift-out" hidden></div>
+        <button class="btn ghost small" id="gift-list-btn" type="button">Your gifts</button>
+        <div class="gift-list" id="gift-list" hidden></div>
+        <p class="fine">In a call, open People and press Give Pro next to someone to send it straight to them.</p>
+      </div>
       <form class="pro-form" id="pro-form">
         <label class="field">
           <span class="field-label">Your code</span>
-          <input id="pro-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="OPI-XXXX-XXXX-XXXX" />
+          <input id="pro-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="OPI-XXXX-XXXX-XXXX or PRO-…" />
         </label>
         <p class="pro-error" id="pro-error" role="alert" hidden></p>
         <button class="btn primary big" id="pro-unlock-btn" type="submit">Unlock Pro</button>

@@ -37,6 +37,7 @@ Free rooms fit 4 people. Pro (12 people, links, screen share, pop out, more layo
 - `node tools/pro-codes.mjs list` shows your codes. `node tools/pro-codes.mjs revoke OPI-XXXX-XXXX-XXXX` takes one back.
 - One code, one Google account: once sign-in is set up (below), a code belongs to the first Google account that unlocks it, and works on that person's devices only. Someone else gets "This code already belongs to another Google account." To free a code, delete its document in the Firestore `claims` collection.
 - It is a friendly lock: someone who edits the site's code in their own browser can get around it.
+- Give Pro from the site (your own Google account only): sign in on the site, open Pro, and under Give Pro pick how long, then Make a Pro link. Send the link or the PRO- code; the first Google account to open it gets Pro on every device. In a call, People, Give Pro next to someone sends it straight to them. Your gifts lists who claimed each one, and Take back ends it. Your own account is always Pro. Gifts live in the Firestore `gifts` collection, named by a hash of the code; the rules let only your account make, list or delete them.
 
 ## Turning on Google sign-in (one time, free Spark plan)
 1. https://console.firebase.google.com: Add project, name it `onepieceit` (Google Analytics off).

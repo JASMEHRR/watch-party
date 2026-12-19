@@ -14,6 +14,40 @@ service cloud.firestore {
       // Nobody can take over or free a code from the site. JasMehr can delete a claim in the console.
       allow update, delete: if false;
     }
+    // Pro gifts: only the owner account makes, lists and takes them back. Each is named by a hash of its code.
+    // The first signed-in account to open one claims it, once; nobody can change a claimed gift.
+    function isOwner() {
+      return request.auth != null
+        && request.auth.token.email == 'jasmehr2005' + '@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    match /gifts/{giftId} {
+      allow get: if request.auth != null;
+      allow list: if isOwner();
+      allow create: if isOwner()
+        && giftId.matches('^[0-9a-f]{64}
+      allow read, write: if false;
+    }
+  }
+}
+)
+        && request.resource.data.keys().hasOnly(['days', 'note', 'at', 'by', 'uid', 'email', 'claimedAt'])
+        && request.resource.data.days is int
+        && request.resource.data.days >= 0 && request.resource.data.days <= 3650
+        && request.resource.data.note is string && request.resource.data.note.size() <= 60
+        && request.resource.data.at == request.time
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.uid == null
+        && request.resource.data.email == null
+        && request.resource.data.claimedAt == null;
+      allow update: if request.auth != null
+        && resource.data.uid == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'email', 'claimedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.claimedAt == request.time;
+      allow delete: if isOwner();
+    }
     match /{document=**} {
       allow read, write: if false;
     }

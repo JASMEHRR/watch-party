@@ -1,9 +1,10 @@
 import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/jetbrains-mono';
-import { Party, fetchTurnServers, type Playback, type Profile, type ReadyCheck, type UpNextItem } from './party';
+import { type Trouble, Party, fetchTurnServers, type Playback, type Profile, type ReadyCheck, type UpNextItem } from './party';
 import type { JsonValue } from 'trystero';
 import { ICONS, installIconStyles } from './icons';
-import { formatCode, normalizeCode, onProChange, proState, recheckCode, redeemCode, removeCode } from './pro';
+import { formatCode, normalizeCode, onProChange, proState, recheckCode, recheckGift, redeemCode, redeemGift, removeCode } from './pro';
+import { createGift, formatGift, giftBody, giftLink, isOwner, listGifts, revokeGift } from './account';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
 import { HandFigure } from './handfigure';
@@ -139,6 +140,7 @@ const hdCheck = $<HTMLInputElement>('hd-check');
 const denoiseCheck = $<HTMLInputElement>('denoise-check');
 const denoiseAllCheck = $<HTMLInputElement>('denoise-all-check');
 const everyoneAddsCheck = $<HTMLInputElement>('everyone-adds-check');
+const pauseTroubleCheck = $<HTMLInputElement>('pause-trouble-check');
 const proBtn = $<HTMLButtonElement>('pro-btn');
 const proSheet = $<HTMLDialogElement>('pro-sheet');
 const proForm = $<HTMLFormElement>('pro-form');
@@ -675,6 +677,7 @@ function wireForwarding(): void {
 function wireRoom(): void {
   const { room } = party;
   wireForwarding();
+  wireGifts();
 
   room.onPeerJoin(
     ({ peerId }) => {
@@ -946,6 +949,7 @@ function myProfile(): Profile {
     hand: handUp,
     pro: myProActive,
     tv: tvMode || undefined,
+    trouble: m && myTrouble && myTrouble.movie === m.id ? myTrouble : undefined,
     joined: seat.joined || undefined,
     seated: seat.seated,
     away: turnedAwayNow ? 'full' : undefined,
@@ -1550,6 +1554,7 @@ function bindMedia(target: MediaLike): void {
 bindMedia(player);
 player.addEventListener('error', () => {
   if (!player.dataset.movie || media !== player) return;
+  setMyTrouble('format');
   const m = party?.movie.get();
   toast(
     m?.kind === 'web'
@@ -1566,6 +1571,8 @@ let lastSessionKey = '';
 function tick(): void {
   tickCount++;
   syncViewer();
+  watchMyPlayback();
+  watchRoomTrouble();
   if (tickCount % 4 === 0) grantTvs(party);
   if (tickCount % 4 === 0) leaderDriftCheck();
   if (tickCount % 2 === 0) {
@@ -1965,7 +1972,7 @@ function personActions(userId: string, self: boolean, host: boolean, profile: Pr
   if (!self) {
     const hidden = hiddenCams.has(userId);
     actions.append(
-      actionButton(hidden ? 'Show video' : 'Hide video', hidden ? 'eye' : 'eyeOff', hidden ? 'Show this camera again' : 'Hide this camera on your screen only. Sound is not affected.', () => {
+      actionButton(hidden ? 'Show them' : 'Hide them', hidden ? 'eye' : 'eyeOff', hidden ? 'Put this person back on your screen' : 'Take this person off your screen (yours only). You still hear them.', () => {
         if (hidden) hiddenCams.delete(userId);
         else hiddenCams.add(userId);
         saveHiddenCams();
@@ -1977,6 +1984,9 @@ function personActions(userId: string, self: boolean, host: boolean, profile: Pr
     addHushButton(userId, holder);
     const hush = holder.querySelector('.hush');
     if (hush) actions.append(hush);
+  }
+  if (!self && isOwner() && !profile?.tv) {
+    actions.append(actionButton('Give Pro', 'sparkles', 'Give them Pro (only you can). It turns on when they sign in with Google.', () => giveProTo(userId), 'give-pro'));
   }
   if (host && !self) {
     const control = party.control.get();
@@ -2191,6 +2201,8 @@ function renderTiles(): void {
     }
     sub.append(left);
     t.el.classList.toggle('pinned', pinnedId === userId);
+    // Hidden means gone from your screen, not a blank box: bring them back from the People panel. Sound stays.
+    t.el.classList.toggle('gone', !self && hiddenCams.has(userId));
     sub.append(quickActions(userId, self, host, profile));
     const label = document.createElement('div');
     label.className = 'label';
@@ -2579,19 +2591,28 @@ function initFloat(): void {
     if (e.clientX > r.right - 20 && e.clientY > r.bottom - 20) return; // the resize corner
     drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moving: false, id: e.pointerId };
   });
-  camFloat.addEventListener('pointermove', (e) => {
-    if (!drag) return;
+  // Followed on the whole window: a quick drag leaves the box before it has moved far enough to start.
+  // The box itself listens too: in the popped-out movie window it lives in another window.
+  const win = camFloat.ownerDocument.defaultView ?? window;
+  const onMove = (e: PointerEvent): void => {
+    if (!drag || e.pointerId !== drag.id) return;
     if (!drag.moving) {
       if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
       drag.moving = true;
-      camFloat.setPointerCapture(drag.id);
+      try {
+        camFloat.setPointerCapture(drag.id);
+      } catch {
+        // The pointer is already up or gone; the window listeners still follow it.
+      }
       camFloat.classList.add('dragging');
     }
     const s = stage.getBoundingClientRect();
     const x = (e.clientX - drag.dx - s.left) / s.width;
     const y = (e.clientY - drag.dy - s.top) / s.height;
     placeFloat(x, y);
-  });
+  };
+  win.addEventListener('pointermove', onMove);
+  camFloat.addEventListener('pointermove', onMove);
   const end = () => {
     if (!drag) return;
     const moved = drag.moving;
@@ -2603,8 +2624,10 @@ function initFloat(): void {
     localStorage.setItem('wp-cams-pos', JSON.stringify({ x: (r.left - s.left) / s.width, y: (r.top - s.top) / s.height }));
     repaintMovie();
   };
-  camFloat.addEventListener('pointerup', end);
-  camFloat.addEventListener('pointercancel', end);
+  for (const t of ['pointerup', 'pointercancel'] as const) {
+    win.addEventListener(t, end);
+    camFloat.addEventListener(t, end);
+  }
 
   let sizeTimer: number | null = null;
   new ResizeObserver(() => {
@@ -4249,6 +4272,12 @@ duckCheck.addEventListener('change', () => {
   if (!lockedSwitch(duckCheck, 'Lowering the movie when someone talks is part of Pro.')) return;
   localStorage.setItem('wp-duck', duckCheck.checked ? 'on' : 'off');
 });
+pauseTroubleCheck.addEventListener('change', () => {
+  if (!party?.selfId || !party.isHost()) return;
+  // Remembered on this device, so rooms this captain starts later keep the choice.
+  localStorage.setItem(PAUSE_TROUBLE_KEY, pauseTroubleCheck.checked ? 'on' : 'off');
+  party.pauseForTrouble.set(pauseTroubleCheck.checked).catch((e) => toast(errorText(e), 'error'));
+});
 everyoneAddsCheck.addEventListener('change', () => {
   if (!party?.selfId || !party.isHost()) return;
   party.everyoneAdds.set(everyoneAddsCheck.checked).catch((e) => toast(errorText(e), 'error'));
@@ -5542,7 +5571,8 @@ function renderProUi(): void {
   document.body.classList.toggle('has-pro', roomProOn);
   const holder = proHolder();
   proBtn.classList.toggle('on', roomProOn);
-  $('pro-btn-label').textContent = roomProOn ? 'Pro' : 'Get Pro';
+  proBtn.classList.toggle('mine', myProActive); // your own Pro glows
+  $('pro-btn-label').textContent = myProActive ? "You're Pro" : roomProOn ? 'Pro' : 'Get Pro';
   proBtn.title = !roomProOn
     ? 'Unlock Pro with a code'
     : holder && !myProActive && party?.selfId && holder !== party.selfId
@@ -5642,7 +5672,15 @@ function renderProSheet(): void {
   const holder = proHolder();
   const box = $('pro-status');
   const text = $('pro-status-text');
-  if (mine.active && mine.code) {
+  if (mine.active && (mine.from === 'owner' || mine.from === 'gift')) {
+    const until = mine.until
+      ? `until ${new Date(mine.until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
+      : 'for good';
+    text.textContent = mine.from === 'owner' ? 'You are Pro, always: this is the owner account.' : `You are Pro ${until}: a gift, on this Google account on every device.`;
+    box.hidden = false;
+    proRemoveBtn.hidden = mine.from === 'owner';
+    proForm.hidden = true;
+  } else if (mine.active && mine.code) {
     const until = mine.until
       ? `until ${new Date(mine.until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
       : 'for good';
@@ -5664,7 +5702,137 @@ function renderProSheet(): void {
     proError.hidden = false;
   }
   renderAccount();
+  renderOwner();
   disarmRemove();
+}
+
+// ---------- Giving Pro (the owner account only) ----------
+// The buttons show for the owner; firestore.rules are what actually stop anyone else from making gifts.
+const ownerBox = $('pro-owner');
+const giftDays = $<HTMLSelectElement>('gift-days');
+const giftNote = $<HTMLInputElement>('gift-note');
+const giftOut = $('gift-out');
+const giftListEl = $('gift-list');
+giftDays.value = localStorage.getItem('opi-gift-days') ?? '30';
+giftDays.addEventListener('change', () => localStorage.setItem('opi-gift-days', giftDays.value));
+
+function daysText(days: number): string {
+  return days === 0 ? 'for good' : days === 365 ? '1 year' : `${days} days`;
+}
+
+function renderOwner(): void {
+  ownerBox.hidden = !isOwner();
+}
+
+async function makeGift(note: string): Promise<string> {
+  const days = Number(giftDays.value) || 0;
+  return createGift(days, note);
+}
+
+function showGift(body: string, note: string): void {
+  giftOut.replaceChildren();
+  const link = giftLink(body);
+  const line = (label: string, value: string): HTMLElement => {
+    const row = document.createElement('div');
+    row.className = 'gift-row';
+    const v = document.createElement('code');
+    v.textContent = value;
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'btn ghost small';
+    copy.textContent = `Copy ${label}`;
+    copy.addEventListener('click', () => {
+      void navigator.clipboard.writeText(value).then(() => toast(`${label[0].toUpperCase()}${label.slice(1)} copied.`, 'ok'), () => toast('Copy it by hand: your browser blocked copying.', 'error'));
+    });
+    row.append(v, copy);
+    return row;
+  };
+  const head = document.createElement('p');
+  head.textContent = `Pro ${daysText(Number(giftDays.value) || 0)}${note ? ` for ${note}` : ''}. Send either one; the first Google account to open it gets it.`;
+  giftOut.append(head, line('link', link), line('code', formatGift(body)));
+  giftOut.hidden = false;
+}
+
+async function renderGiftList(): Promise<void> {
+  giftListEl.replaceChildren();
+  let gifts;
+  try {
+    gifts = await listGifts();
+  } catch (err) {
+    giftListEl.textContent = `Couldn't load your gifts: ${errorText(err)}`;
+    return;
+  }
+  if (!gifts.length) {
+    giftListEl.textContent = 'No gifts yet.';
+    return;
+  }
+  for (const g of gifts.slice(0, 30)) {
+    const row = document.createElement('div');
+    row.className = 'gift-item';
+    const what = document.createElement('span');
+    const when = new Date(g.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    what.textContent = `${g.note || 'Gift'} · ${daysText(g.days)} · ${g.email ? `claimed by ${g.email}` : 'not opened yet'} · ${when}`;
+    const take = document.createElement('button');
+    take.type = 'button';
+    take.className = 'btn ghost small';
+    take.textContent = 'Take back';
+    take.addEventListener('click', () => {
+      if (!confirm(`Take back this gift${g.email ? ` from ${g.email}` : ''}? Their Pro stops at their next check.`)) return;
+      revokeGift(g.id).then(() => {
+        toast('Gift taken back.', 'ok');
+        void renderGiftList();
+      }, (err) => toast(`Couldn't take it back: ${errorText(err)}`, 'error'));
+    });
+    row.append(what, take);
+    giftListEl.append(row);
+  }
+}
+
+$('gift-make-btn').addEventListener('click', () => {
+  const note = giftNote.value.trim();
+  const btn = $<HTMLButtonElement>('gift-make-btn');
+  btn.disabled = true;
+  makeGift(note).then(
+    (body) => {
+      showGift(body, note);
+      giftNote.value = '';
+      void renderGiftList();
+    },
+    (err) => toast(`Couldn't make the gift: ${errorText(err)}`, 'error', 9000),
+  ).finally(() => (btn.disabled = false));
+});
+$('gift-list-btn').addEventListener('click', () => {
+  giftListEl.hidden = !giftListEl.hidden;
+  if (!giftListEl.hidden) void renderGiftList();
+});
+
+/** The owner gives Pro to someone in the call: a gift made for them and sent straight to their browser. */
+function giveProTo(userId: string): void {
+  const name = nameOf(userId);
+  makeGift(name).then(
+    (body) => {
+      const peers = party.peerIdsOf(userId);
+      if (!peers.length) throw new Error(`${name} is not connected right now`);
+      return party.gift.send({ code: formatGift(body) }, { target: peers }).then(() => toast(`Pro ${daysText(Number(giftDays.value) || 0)} sent to ${name}. It turns on when they sign in with Google.`, 'ok', 8000));
+    },
+  ).catch((err) => toast(`Couldn't give Pro: ${errorText(err)}`, 'error', 9000));
+}
+
+/** A gift sent to you in the call. Fake ones simply fail the check. */
+function wireGifts(): void {
+  party.gift.onMessage((msg, { userId }) => {
+    const body = typeof msg?.code === 'string' ? giftBody(msg.code) : null;
+    if (!body || userId === party.selfId) return;
+    // Nothing is said until the gift checks out, so a fake one from a peer just fails quietly.
+    if (!accountNow()) {
+      sessionStorage.setItem(PENDING_GIFT_KEY, body);
+      toast(`${nameOf(userId)} sent you Pro. Sign in with Google (top right, your profile) to turn it on.`, 'ok', 12000);
+      return;
+    }
+    void redeemGift(formatGift(body)).then((problem) => {
+      if (!problem) toast(`${nameOf(userId)} gave you Pro. It's on for this Google account on every device.`, 'ok', 9000);
+    });
+  });
 }
 
 function setProfileOpen(open: boolean): void {
@@ -5744,14 +5912,25 @@ function disarmRemove(): void {
   proRemoveBtn.textContent = 'Remove my code from this device';
 }
 
+const PENDING_GIFT_KEY = 'opi-pending-gift';
 async function tryCode(raw: string): Promise<void> {
-  if (proUnlockBtn.disabled) return;
+  const gift = giftBody(raw);
+  if (gift && !accountNow()) {
+    // Kept for this tab until they sign in, then it turns on by itself.
+    sessionStorage.setItem(PENDING_GIFT_KEY, gift);
+    proInput.value = formatGift(gift);
+    proError.textContent = 'You have a Pro gift. Sign in with Google and it turns on for that account.';
+    proError.hidden = false;
+    return;
+  }
+  if (proUnlockBtn.disabled && !gift) return;
   proUnlockBtn.disabled = true;
   proUnlockBtn.textContent = 'Checking…';
   proError.hidden = true;
   let problem: string | null;
   try {
-    problem = await redeemCode(raw);
+    problem = gift ? await redeemGift(raw) : await redeemCode(raw);
+    if (gift) sessionStorage.removeItem(PENDING_GIFT_KEY);
   } catch (err) {
     problem = `Couldn't check the code: ${errorText(err)}`;
   }
@@ -5764,7 +5943,8 @@ async function tryCode(raw: string): Promise<void> {
     return;
   }
   proInput.value = '';
-  toast(party?.selfId && !kicked ? 'Pro is on. Everyone in this room gets it too.' : 'Pro is on for this device.', 'ok');
+  if (gift) toast('Your Pro gift is on, for this Google account on every device.', 'ok', 8000);
+  else toast(party?.selfId && !kicked ? 'Pro is on. Everyone in this room gets it too.' : 'Pro is on for this device.', 'ok');
   if (turnedAwayNow) {
     toast('Getting you back in…', 'ok');
     window.setTimeout(() => location.reload(), 1200);
@@ -5806,6 +5986,12 @@ function initPro(): void {
   });
   onAccountChange(() => {
     if (proState().code) void recheckForAccount();
+    void recheckGift().then((r) => {
+      if (r === 'revoked') toast('Your Pro gift was taken back, so Pro is off.', 'error', 9000);
+    });
+    const waiting = sessionStorage.getItem(PENDING_GIFT_KEY);
+    if (waiting && accountNow()) void tryCode(formatGift(waiting));
+    renderOwner();
     if (proSheet.open) renderAccount();
     renderProfile();
   });
@@ -6179,6 +6365,7 @@ function switchOnPlay(): void {
 function renderCaptainTools(host: boolean): void {
   captainSettings.hidden = !host;
   everyoneAddsCheck.checked = party.everyoneAdds.get() !== false;
+  pauseTroubleCheck.checked = party.pauseForTrouble.get() !== false;
   renderMuteAll();
   if (lockSeen !== lockedLayout()) onLayoutLock();
   else applyLayout();
@@ -6536,6 +6723,117 @@ $('keys-btn').addEventListener('click', openKeys);
  * and some HEVC (x265) video shows no picture. Say so once per movie instead of failing silently.
  */
 let formatsCheckedFor: string | null = null;
+
+// ---------- When the movie is not playing for someone ----------
+// Each person reports their own trouble in their profile. Everyone gets a note when it starts and when it
+// clears, and the captain's browser pauses the room until it clears (unless the captain turned that off).
+let myTrouble: { movie: string; why: Trouble } | null = null;
+const PAUSE_TROUBLE_KEY = 'opi-pause-trouble';
+let stuckSince = 0;
+const STUCK_MS = 5000;
+
+function setMyTrouble(why: Trouble | null): void {
+  const id = player.dataset.movie ?? '';
+  const next = why && id ? { movie: id, why } : null;
+  if (next?.movie === myTrouble?.movie && next?.why === myTrouble?.why) return;
+  myTrouble = next;
+  publishProfileNow();
+}
+
+/** Stuck: the movie is loaded but this part has not arrived for a while, whether the room plays or waits. */
+function watchMyPlayback(): void {
+  const id = player.dataset.movie;
+  if (!id || media !== player) {
+    stuckSince = 0;
+    if (myTrouble?.why === 'stuck') setMyTrouble(null);
+    return;
+  }
+  if (myTrouble && myTrouble.movie !== id) myTrouble = null; // a new movie starts clean
+  if (myTrouble && myTrouble.why !== 'stuck') return; // can't play at all: that stays until the movie changes
+  const pb = party?.playback.get();
+  const starved = player.readyState < HTMLMediaElement.HAVE_FUTURE_DATA || (!!pb?.playing && waiting);
+  if (!starved) {
+    stuckSince = 0;
+    if (myTrouble) setMyTrouble(null);
+    return;
+  }
+  if (!stuckSince) stuckSince = Date.now();
+  if (Date.now() - stuckSince > STUCK_MS) setMyTrouble('stuck');
+}
+
+const TROUBLE_TEXT: Record<Trouble, string> = {
+  format: "their browser can't play this movie's file",
+  picture: "their browser can't show this movie's picture (often an HEVC file; MP4 with H.264 works everywhere)",
+  sound: "no sound reaches them (the movie's sound format doesn't play in their browser)",
+  stuck: "they're still getting this part of the movie",
+};
+/** When each person was last told about as still getting the movie, so a slow connection is not a stream of notes. */
+const stuckToldAt = new Map<string, number>();
+const troubleSeen = new Map<string, Trouble>();
+/** The pause this browser made for someone's trouble, so it can play again once everyone is fine. */
+let troublePause: { seq: number; clearSince: number } | null = null;
+
+function roomTrouble(m: { id: string }): string[] {
+  return [...party.online()]
+    .filter((id) => id !== party.selfId && !party.isWaiting(id))
+    .filter((id) => party.profiles.get(id)?.trouble?.movie === m.id);
+}
+
+function watchRoomTrouble(): void {
+  if (!party?.selfId) return;
+  const m = party.movie.get();
+  // Notes for everyone, once when it starts and once when it clears.
+  const now = new Map<string, Trouble>();
+  if (m) for (const id of roomTrouble(m)) now.set(id, party.profiles.get(id)!.trouble!.why);
+  for (const [id, why] of now) {
+    if (troubleSeen.get(id) === why) continue;
+    troubleSeen.set(id, why);
+    if (why === 'stuck') {
+      if (Date.now() - (stuckToldAt.get(id) ?? 0) < 60_000) continue;
+      stuckToldAt.set(id, Date.now());
+    }
+    toast(`The movie isn't playing for ${nameOf(id)}: ${TROUBLE_TEXT[why]}.`, why === 'stuck' ? 'info' : 'error', why === 'stuck' ? 6000 : 12000);
+  }
+  for (const id of [...troubleSeen.keys()]) {
+    if (now.has(id)) continue;
+    const was = troubleSeen.get(id);
+    troubleSeen.delete(id);
+    if (was !== 'stuck' && party.online().has(id)) toast(`The movie is playing for ${nameOf(id)} again.`, 'ok');
+  }
+
+  // A captain who turned pausing off before keeps it off in this room too.
+  if (party.isHost() && localStorage.getItem(PAUSE_TROUBLE_KEY) === 'off' && party.pauseForTrouble.get() !== false) {
+    party.pauseForTrouble.set(false).catch(() => undefined);
+  }
+  // The captain's browser pauses for them, and plays again once everyone is fine for a moment.
+  if (!party.isHost() || !m || !player.dataset.movie || media !== player) return;
+  const pb = party.playback.get();
+  const blocking = [...now.values()].some((why) => why !== 'sound');
+  if (party.pauseForTrouble.get() !== false && blocking && pb?.playing && !media.paused) {
+    expectOwn('pause', 1500);
+    media.pause();
+    publishPlayback();
+    troublePause = { seq: party.playback.get()?.seq ?? 0, clearSince: 0 };
+    const who = [...now.keys()].map(nameOf).join(', ');
+    toast(`Paused until the movie plays for ${who}. Turn this off in the captain's settings.`, 'info', 8000);
+    return;
+  }
+  if (!troublePause) return;
+  // Someone pressed play or pause since: their choice wins.
+  if (pb && pb.seq !== troublePause.seq) {
+    troublePause = null;
+    return;
+  }
+  if (blocking || party.pauseForTrouble.get() === false) {
+    troublePause.clearSince = 0;
+    return;
+  }
+  if (!troublePause.clearSince) troublePause.clearSince = Date.now();
+  if (Date.now() - troublePause.clearSince < 2500) return;
+  troublePause = null;
+  expectOwn('play', 3000);
+  media.play().then(() => publishPlayback(), () => undefined);
+}
 function checkFormats(): void {
   const id = player.dataset.movie ?? '';
   if (!id || formatsCheckedFor === id) return;
@@ -6549,6 +6847,7 @@ function checkFormats(): void {
     const noPicture = player.videoWidth === 0;
     const decoded = (player as HTMLVideoElement & { webkitAudioDecodedByteCount?: number }).webkitAudioDecodedByteCount;
     const noSound = typeof decoded === 'number' && decoded === 0;
+    if (noPicture || noSound) setMyTrouble(noPicture ? 'picture' : 'sound');
     if (noPicture && noSound) toast("This browser can't play this movie's picture or sound format. Convert it to MP4 (H.264 video, AAC sound), or pick another copy.", 'error', 15000);
     else if (noPicture) toast("This browser can't show this movie's picture format (often HEVC or x265). Convert it to MP4 with H.264 video, or pick another copy.", 'error', 15000);
     else if (noSound) toast("No sound is coming out of this movie. If it should have sound, its sound format (often AC3 or DTS in .mkv files) doesn't play in browsers. Convert the sound to AAC, or pick another copy.", 'error', 15000);

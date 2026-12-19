@@ -6900,3 +6900,121 @@ body:not(.tv) .tv-osd {
   letter-spacing: 0.12em;
   text-align: center;
 }
+
+/* A person you hid: off your screen entirely (People panel brings them back) */
+.tile.gone {
+  display: none !important;
+}
+
+/* ---------- Giving Pro (owner only), glass like the rest of the sheet ---------- */
+.pro-owner {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+.pro-owner[hidden],
+.gift-out[hidden],
+.gift-list[hidden] {
+  display: none;
+}
+.pro-owner h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.pro-owner .eyebrow,
+.pro-owner .fine {
+  margin: 0;
+}
+.gift-make {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gift-make input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.gift-out,
+.gift-list {
+  display: grid;
+  gap: 8px;
+}
+.gift-out p {
+  margin: 0;
+}
+.gift-row,
+.gift-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.gift-row code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 13px var(--mono);
+}
+.gift-item span {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
+/* You are Pro: the Pro button lights up */
+.btn.pro-chip.on {
+  border-color: rgba(255, 236, 170, 0.75);
+  background-color: rgba(255, 214, 110, 0.2);
+  color: #fff3c4;
+  box-shadow: 0 0 0 1px rgba(255, 226, 140, 0.35), 0 0 18px rgba(255, 206, 90, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  text-shadow: 0 0 10px rgba(255, 220, 120, 0.7);
+}
+.btn.pro-chip.on::before {
+  background-color: #ffe08a;
+}
+.btn.pro-chip.on.mine {
+  animation: pro-glow 2.8s ease-in-out infinite;
+}
+@keyframes pro-glow {
+  50% {
+    box-shadow: 0 0 0 1px rgba(255, 226, 140, 0.5), 0 0 28px rgba(255, 206, 90, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+}
+.pro-owner {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pro-owner > *,
+.gift-out > * {
+  min-width: 0;
+}
+.pro-owner #gift-list-btn {
+  justify-self: start;
+}
+.gift-make select {
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  font: inherit;
+}
+.gift-make select option {
+  color: #111;
+}
+.gift-make .btn {
+  flex: 1 1 100%;
+}
+@media (min-width: 640px) {
+  .gift-make .btn {
+    flex: 0 0 auto;
+  }
+}

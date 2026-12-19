@@ -97,6 +97,8 @@ function openMovieMenuFirst(page) {
 export async function steadyControls(ctx) {
   ctx.on('page', openMovieMenuFirst);
   await ctx.addInitScript(() => localStorage.getItem('opi-autohide') || localStorage.setItem('opi-autohide', 'off'));
+  // Older tests measure sync on their own; pausing while someone loads is covered by tests/trouble.mjs.
+  await ctx.addInitScript(() => localStorage.getItem('opi-pause-trouble') || localStorage.setItem('opi-pause-trouble', 'off'));
 }
 
 /**

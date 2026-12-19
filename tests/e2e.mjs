@@ -217,10 +217,10 @@ try {
   await openPeople(friend);
   await friend.click('#people-list .person:not(.self) .hide-cam');
   const hiddenOk = await waitFor(
-    () => friend.$$eval('#cam-float .mini', (els) => els.length === 1) && friend.$eval('.tile:not(.self) video', (v) => v.hidden),
+    async () => (await friend.$$eval('#cam-float .mini', (els) => els.length === 1)) && (await friend.$eval('#tiles .tile:not(.self)', (t) => t.classList.contains('gone') && getComputedStyle(t).display === 'none')),
     5000,
   );
-  check('friend can hide one camera', !!hiddenOk);
+  check('friend can hide one person: gone from their screen, not a blank box', !!hiddenOk);
   await openPeople(friend);
   await friend.click('#people-list .person:not(.self) .hide-cam');
   // Hide from the floating box (works in full screen), including your own camera, then bring them back

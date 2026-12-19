@@ -26,7 +26,11 @@ export interface Profile {
   marksFor?: string; // the movie those moments belong to
   rec?: boolean; // recording the room on their device
   tv?: boolean; // a TV showing the movie (joined with Send to TV), run with a remote
+  /** The movie is not playing for them: it won't load, has no picture or sound, or is stuck getting data. */
+  trouble?: { movie: string; why: Trouble };
 }
+
+export type Trouble = 'format' | 'picture' | 'sound' | 'stuck';
 
 export interface Playback {
   playing: boolean;
@@ -127,6 +131,8 @@ export class Party {
   readonly denoiseAll: SharedState<boolean>;
   /** Captain switch: anyone in the room can add a movie (on), or only the captain (off). */
   readonly everyoneAdds: SharedState<boolean>;
+  /** Pause the room while the movie is not playing for someone (the captain can turn it off). */
+  readonly pauseForTrouble: SharedState<boolean>;
   /** The captain's ready check, or null when there is none. */
   readonly readyCheck: SharedState<ReadyCheck | null>;
   /** Links that play one after another when the movie ends. */
@@ -150,6 +156,8 @@ export class Party {
   readonly forward: MessageAction<{ of: string; on: boolean }>;
   /** Moves in the games (g is the game's page, d its own message), passed between the game frames. */
   readonly game: MessageAction<{ g: string; d: JsonValue }>;
+  /** The site owner giving someone Pro in the call: a gift code, which only works if it is real. */
+  readonly gift: MessageAction<{ code: string }>;
   selfId = '';
 
   constructor(readonly roomId: string, turn?: TurnServerConfig[]) {
@@ -166,6 +174,7 @@ export class Party {
     this.layoutLock = this.room.makeState<string | null>('layout-lock', null);
     this.denoiseAll = this.room.makeState<boolean>('denoise-all', false);
     this.everyoneAdds = this.room.makeState<boolean>('everyone-adds', true);
+    this.pauseForTrouble = this.room.makeState<boolean>('pause-for-trouble', true);
     this.readyCheck = this.room.makeState<ReadyCheck | null>('ready-check', null);
     this.upNext = this.room.makeState<UpNextItem[]>('up-next', []);
     this.captions = this.room.makeState<CaptionsRef | null>('captions', null);
@@ -181,6 +190,7 @@ export class Party {
     this.react = this.room.makeAction<{ emoji: string }>('react');
     this.forward = this.room.makeAction<{ of: string; on: boolean }>('fwd');
     this.game = this.room.makeAction<{ g: string; d: JsonValue }>('game');
+    this.gift = this.room.makeAction<{ code: string }>('gift');
   }
 
   async start(): Promise<void> {
