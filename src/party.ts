@@ -25,6 +25,7 @@ export interface Profile {
   marks?: number[]; // moments they marked, in seconds into the movie
   marksFor?: string; // the movie those moments belong to
   rec?: boolean; // recording the room on their device
+  tv?: boolean; // a TV showing the movie (joined with Send to TV), run with a remote
 }
 
 export interface Playback {

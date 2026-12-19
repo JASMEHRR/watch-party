@@ -41,6 +41,8 @@ import {
 } from './transfer';
 import { readCaptionFile } from './captions';
 import { Screensaver } from './creatures';
+import { startTvMode, grantTvs } from './tvmode';
+import { cleanCode, sendToTv } from './tvpair';
 import { YTMedia, YT_ERRORS, youtubeId, youtubeTitle, type MediaLike } from './youtube';
 import {
   canPickFolder,
@@ -230,6 +232,10 @@ function roomTitle(id: string): string | null {
   return /-[a-z0-9]{3}$/.test(id) ? id.slice(0, -4).replace(/-/g, ' ') : null;
 }
 
+/** Opened from the TV page (#tv=1): the room shows only the movie and runs with a TV remote (src/tvmode.ts). */
+const tvMode = new URLSearchParams(location.hash.slice(1)).get('tv') === '1' || sessionStorage.getItem('opi-tv') === '1';
+if (tvMode) sessionStorage.setItem('opi-tv', '1');
+
 function roomFromHash(): string | null {
   const id = new URLSearchParams(location.hash.slice(1)).get('room');
   return id && isRoomId(id) ? id : null;
@@ -366,6 +372,18 @@ function initLobby(): void {
   // Delete movies left from earlier parties (the latest is kept 6 hours for rejoining).
   cleanupDone = cleanupSavedMovies().catch(() => undefined);
   nameInput.value = localStorage.getItem('wp-name') ?? '';
+  if (tvMode && room) {
+    // A TV joins by itself, without a camera or mic, and shows only the movie.
+    startTvMode({
+      media: () => media,
+      party: () => party,
+      togglePlay,
+      seekBy,
+      leave: () => party?.leave() ?? Promise.resolve(),
+    });
+    enterRoom(room, 'TV', false, false).catch((err) => toast(`Couldn't join: ${errorText(err)}`, 'error', 15000));
+    return;
+  }
   if (room) {
     $('lobby-title').textContent = roomTitle(room) ? `You're invited to ${roomTitle(room)}` : "You're invited aboard";
     $('room-name-field').hidden = true;
@@ -906,6 +924,7 @@ function myProfile(): Profile {
     screen: !!screenStream,
     hand: handUp,
     pro: myProActive,
+    tv: tvMode || undefined,
     joined: seat.joined || undefined,
     seated: seat.seated,
     away: turnedAwayNow ? 'full' : undefined,
@@ -1525,6 +1544,7 @@ let lastSessionKey = '';
 function tick(): void {
   tickCount++;
   syncViewer();
+  if (tickCount % 4 === 0) grantTvs(party);
   if (tickCount % 4 === 0) leaderDriftCheck();
   if (tickCount % 2 === 0) {
     renderMovieBar();
@@ -7313,6 +7333,37 @@ $('creatures-btn').addEventListener('click', () => {
   void saver.play();
 });
 $('lobby-creatures-btn').addEventListener('click', () => void saver.play());
+
+// ---------- Send to TV ----------
+const tvSheet = $<HTMLDialogElement>('tv-sheet');
+const tvCode = $<HTMLInputElement>('tv-code');
+const tvNote = $('tv-note');
+const tvSend = $<HTMLButtonElement>('tv-send');
+$('tv-btn').addEventListener('click', () => {
+  $('more-pop').closest('details')?.removeAttribute('open');
+  tvNote.textContent = '';
+  tvCode.value = '';
+  tvSheet.showModal();
+  tvCode.focus();
+});
+$('tv-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const code = cleanCode(tvCode.value);
+  if (!code) {
+    tvNote.textContent = 'The code is 6 numbers, like 123 456.';
+    return;
+  }
+  if (!party?.roomId) return;
+  tvSend.disabled = true;
+  tvNote.textContent = 'Looking for the TV…';
+  sendToTv(code, party.roomId)
+    .then((ok) => {
+      tvNote.textContent = ok ? 'Sent. The TV is joining your room.' : 'No TV answered. Check the code on the TV and try again.';
+      if (ok) window.setTimeout(() => tvSheet.open && tvSheet.close(), 2500);
+    })
+    .catch((err) => (tvNote.textContent = `Could not send: ${errorText(err)}`))
+    .finally(() => (tvSend.disabled = false));
+});
 
 // ---------- Cinema: the controls slide away while the movie plays ----------
 const autohideCheck = $<HTMLInputElement>('autohide-check');

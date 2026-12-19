@@ -6701,3 +6701,192 @@ canvas.creatures.on {
 .creatures-follow[aria-pressed='false'] {
   opacity: 0.75;
 }
+
+/* ---------- TV mode (joined with Send to TV): only the movie, run with a remote ---------- */
+body.tv {
+  background: #000;
+  cursor: none;
+}
+body.tv #app > *:not(.stage-col),
+body.tv .stage-col > *:not(.stage),
+body.tv .stage > *:not(video):not(.yt-host),
+body.tv .chat-fab,
+body.tv .lobby {
+  display: none !important;
+}
+body.tv .stage-col {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  margin: 0;
+  padding: 0;
+  background: #000;
+}
+body.tv .stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+  background: #000;
+}
+/* Before a movie: the sky behind the glass card, not a black screen */
+body.tv.tv-idle .stage-col,
+body.tv.tv-idle .stage {
+  background:
+    radial-gradient(60vw 40vw at 78% 18%, rgba(255, 244, 214, 0.55), transparent 60%),
+    linear-gradient(180deg, #2f86d9 0%, #6fb6ee 46%, #1d6cbc 52%, #0b3f7a 100%);
+}
+body.tv.tv-idle #player {
+  visibility: hidden;
+}
+body.tv #player {
+  background: #000;
+}
+body.tv #player,
+body.tv .yt-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* Glass: the movie shows through */
+.tv-osd {
+  position: fixed;
+  left: 4vw;
+  right: 4vw;
+  bottom: 5vh;
+  z-index: 20;
+  padding: 2.4vh 2.6vw 2.2vh;
+  border-radius: 2.6vh;
+  background: rgba(12, 20, 34, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow: 0 1.6vh 5vh rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  color: #f4f8fc;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  font-family: var(--font);
+  opacity: 0;
+  transform: translateY(2vh);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  pointer-events: none;
+}
+.tv-osd.show {
+  opacity: 1;
+  transform: none;
+}
+.tv-osd-top {
+  display: flex;
+  align-items: baseline;
+  gap: 1.6vw;
+  margin-bottom: 1.6vh;
+}
+.tv-state {
+  flex: none;
+  padding: 0.5vh 1.2vw;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 2vh;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.tv-state.paused {
+  background: #fff;
+  color: #0b2440;
+  text-shadow: none;
+}
+.tv-title {
+  font-size: 3.4vh;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv-bar {
+  height: 0.9vh;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+.tv-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: #fff;
+}
+.tv-osd-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 2vw;
+  margin-top: 1.2vh;
+  font-size: 2.2vh;
+  font-variant-numeric: tabular-nums;
+}
+.tv-hint {
+  opacity: 0.85;
+  white-space: pre;
+  text-align: center;
+}
+.tv-wait {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 20;
+  translate: -50% -50%;
+  width: min(60vw, 1000px);
+  padding: 5vh 4vw;
+  border-radius: 3vh;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  color: #f4f8fc;
+  font-family: var(--font);
+}
+body:not(.tv) .tv-wait,
+body:not(.tv) .tv-osd {
+  display: none;
+}
+.tv-wait[hidden] {
+  display: none;
+}
+.tv-wait p {
+  margin: 0;
+}
+.tv-wait-k {
+  font-size: 2vh;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.tv-wait-t {
+  margin: 1vh 0 !important;
+  font-size: 5vh;
+  font-weight: 800;
+}
+.tv-wait-s {
+  font-size: 2.6vh;
+  opacity: 0.9;
+}
+/* Send to TV, on the laptop */
+.tv-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.tv-form input {
+  flex: 1;
+  min-width: 0;
+  font: 800 22px var(--mono);
+  letter-spacing: 0.12em;
+  text-align: center;
+}

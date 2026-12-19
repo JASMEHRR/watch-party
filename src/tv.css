@@ -1,0 +1,125 @@
+/* The TV pairing page: read from across the room, run with a remote (no pointer). */
+:root {
+  --font: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, Consolas, monospace;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+body {
+  font-family: var(--font);
+  color: #f4f8fc;
+  background:
+    radial-gradient(60vw 40vw at 78% 18%, rgba(255, 244, 214, 0.55), transparent 60%),
+    linear-gradient(180deg, #2f86d9 0%, #6fb6ee 46%, #1d6cbc 52%, #0b3f7a 100%);
+  overflow: hidden;
+}
+.tvpair {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 3vh;
+  padding: 5vh 6vw;
+}
+/* Glass: the sky shows through */
+.card {
+  width: min(64vw, 1100px);
+  padding: 5vh 4.5vw;
+  border-radius: 3.4vh;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow: 0 2vh 6vh rgba(4, 30, 70, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 40, 90, 0.35);
+}
+.kicker {
+  margin: 0;
+  font-size: 2.2vh;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+h1 {
+  margin: 1vh 0 3vh;
+  font-size: 5.6vh;
+  line-height: 1.1;
+}
+.steps {
+  margin: 0 auto 3vh;
+  padding: 0;
+  list-style: none;
+  counter-reset: s;
+  display: grid;
+  gap: 1.4vh;
+  font-size: 2.8vh;
+  width: fit-content;
+  text-align: left;
+}
+.steps li {
+  counter-increment: s;
+  display: flex;
+  gap: 1.4vh;
+  align-items: center;
+}
+.steps li::before {
+  content: counter(s);
+  display: grid;
+  place-items: center;
+  width: 4vh;
+  height: 4vh;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.24);
+  font-weight: 800;
+  font-size: 2.2vh;
+  flex: none;
+}
+.code {
+  margin: 0;
+  font-family: var(--mono);
+  font-weight: 800;
+  font-size: 13vh;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+}
+.wait {
+  margin: 1vh 0 0;
+  font-size: 2.4vh;
+  opacity: 0.85;
+}
+.rejoin {
+  margin-top: 3.4vh;
+  padding: 1.6vh 3.4vh;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.18);
+  color: inherit;
+  font: 700 2.6vh var(--font);
+  cursor: pointer;
+}
+.rejoin:focus,
+.rejoin:focus-visible {
+  outline: none;
+  background: #fff;
+  color: #0b3f7a;
+  text-shadow: none;
+  box-shadow: 0 0 0 0.6vh rgba(255, 255, 255, 0.4);
+}
+.keys {
+  margin: 0;
+  font-size: 2.1vh;
+  opacity: 0.9;
+  text-shadow: 0 1px 3px rgba(0, 40, 90, 0.4);
+}
+.keys b {
+  font-weight: 800;
+}

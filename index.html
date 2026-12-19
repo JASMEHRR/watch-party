@@ -424,6 +424,7 @@
               <button class="btn icon" id="hand-btn" type="button" data-icon="hand" aria-label="Raise your hand" title="Raise your hand"></button>
               <button class="btn icon" id="rec-btn" type="button" data-icon="rec" aria-label="Record the room" title="Record the room to a file on this device" aria-pressed="false"></button>
               <button class="btn icon" id="games-btn" type="button" data-icon="game" aria-label="Games" title="Games: play right here"></button>
+              <button class="btn icon" id="tv-btn" type="button" data-icon="tv" aria-label="Send to TV" title="Send to TV: watch this room on a TV, run with its remote"></button>
               <button class="btn icon" id="creatures-btn" type="button" data-icon="fish" aria-label="Creatures" title="Creatures: ASCII animals, full screen"></button>
             </div>
           </details>
@@ -568,6 +569,19 @@
         <p class="sheet-lead">Not while you type.</p>
       </div>
       <dl class="keys-list" id="keys-list"></dl>
+    </dialog>
+
+    <dialog class="sheet tv-sheet" id="tv-sheet" aria-labelledby="tv-sheet-title">
+      <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close"></button></form>
+      <div class="sheet-head">
+        <h2 id="tv-sheet-title">Send to TV</h2>
+        <p class="sheet-lead">On the TV, open <b>onepieceit.vercel.app/tv.html</b> (or OnePieceIt in Glass Home). Type the code it shows.</p>
+      </div>
+      <form class="tv-form" id="tv-form">
+        <input id="tv-code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="123 456" aria-label="Code on the TV" required />
+        <button class="btn primary" type="submit" id="tv-send" data-icon="tv">Send</button>
+      </form>
+      <p class="sheet-lead" id="tv-note" aria-live="polite"></p>
     </dialog>
 
     <dialog class="sheet upnext-sheet" id="upnext-sheet" aria-labelledby="upnext-title">
