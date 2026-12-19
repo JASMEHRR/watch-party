@@ -6753,8 +6753,10 @@ body.tv.tv-idle .stage {
 body.tv.tv-idle #player {
   visibility: hidden;
 }
+/* Fully solid on a TV: the Fire TV web view shows no picture (sound only) when the movie is not on its own video layer. */
 body.tv #player {
   background: #000;
+  opacity: 1;
 }
 body.tv #player,
 body.tv .yt-host {
