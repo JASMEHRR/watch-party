@@ -532,7 +532,8 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   // The call always carries a video slot. While the camera is off it holds a blank picture,
   // so turning the camera on later swaps the real one in without reconnecting anyone.
   if (!localStream) localStream = new MediaStream();
-  if (!localStream.getVideoTracks().length) localStream.addTrack(blankVideoTrack());
+  // Not on a TV: it sends no camera, and a live picture in a video element crashes a Fire TV Stick's web view.
+  if (!localStream.getVideoTracks().length && !tvMode) localStream.addTrack(blankVideoTrack());
   camOn = !!liveCamTrack();
   if (camOn) camCounts.opened++;
   micOn = wantMic && setTrackEnabled(localStream, 'audio', true);
@@ -595,6 +596,12 @@ const forwarding = new Map<string, { stream: MediaStream; peerId: string }>();
 /** Cameras this browser asked someone to send on, by whose camera. */
 const askedFor = new Map<string, { helper: string; at: number; tries: number }>();
 
+/** People who joined with Send to TV, from their profile. */
+const tvsUnsent = new Set<string>();
+function isTvUser(userId: string | null | undefined): boolean {
+  return !!userId && !!party.profiles.get(userId)?.tv;
+}
+
 function directPeerOf(userId: string): string | null {
   const peers = party.room.getPeers();
   return party.peerIdsOf(userId).find((p) => peers[p]?.direct) ?? null;
@@ -613,7 +620,7 @@ function stopForward(key: string): void {
 
 /** Asks a shared neighbour for each camera that cannot reach this browser directly. */
 function askForMissingCameras(): void {
-  if (!party?.selfId) return;
+  if (!party?.selfId || tvMode) return;
   const me = party.selfId;
   const now = Date.now();
   for (const userId of party.online()) {
@@ -679,6 +686,9 @@ function wireRoom(): void {
       const wait = them && party.selfId > them ? STAGGER_MS : 0;
       const send = (): void => {
         if (!(peerId in room.getPeers())) return;
+        // A TV (Send to TV) shows only the movie: it sends no camera, and gets none. Playing live video
+        // crashes the web view on a Fire TV Stick, and it would only waste the TV's small processor.
+        if (tvMode || isTvUser(them)) return;
         if (localStream) room.addStream(localStream, { target: peerId, metadata: { kind: 'cam' } }).catch(() => undefined);
         if (screenStream) room.addStream(screenStream, { target: peerId, metadata: { kind: 'screen' } }).catch(() => undefined);
       };
@@ -706,6 +716,11 @@ function wireRoom(): void {
 
   room.onPeerStream(
     (stream, { userId, metadata }) => {
+      if (tvMode) {
+        // Never played here (see send above). Ending the tracks stops decoding them.
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const of = (metadata as { of?: unknown } | undefined)?.of;
       if (typeof of === 'string') {
         // A camera someone sends on because this browser cannot reach that person directly.
@@ -820,6 +835,13 @@ function wireRoom(): void {
 
   party.profiles.onChange((value, ctx) => {
     if (value?.name) nameCache.set(ctx.userId, value.name);
+    // A TV joined before its profile said so: take back the camera and screen this browser sent it.
+    if (value?.tv && !ctx.self && !tvMode && !tvsUnsent.has(ctx.userId)) {
+      tvsUnsent.add(ctx.userId);
+      for (const peerId of party.peerIdsOf(ctx.userId)) {
+        for (const st of [localStream, screenStream]) if (st) party.room.removeStream(st, { target: peerId });
+      }
+    }
     if (!ctx.self && value && !value.screen) screenStreams.delete(ctx.userId);
     if (!ctx.self && value?.hand && handSeen.get(ctx.userId) !== value.hand && ctx.online) {
       handSeen.set(ctx.userId, value.hand);
@@ -2132,7 +2154,7 @@ function renderTiles(): void {
     if (tilesEl.children[i] !== t.el) tilesEl.insertBefore(t.el, tilesEl.children[i] ?? null);
 
     const profile: Profile | null = self ? myProfile() : party.profiles.get(userId);
-    const stream = self ? (fxPreview ?? localStream) : (remoteStreams.get(userId) ?? null);
+    const stream = tvMode ? null : self ? (fxPreview ?? localStream) : (remoteStreams.get(userId) ?? null);
     if (t.stream !== stream) {
       t.stream = stream;
       t.video.srcObject = stream;
@@ -2478,7 +2500,7 @@ function renderFloat(): void {
       minis.set(userId, t);
     }
     if (camFloatTiles.children[i] !== t.el) camFloatTiles.insertBefore(t.el, camFloatTiles.children[i] ?? null);
-    const stream = self ? (fxPreview ?? localStream) : (remoteStreams.get(userId) ?? null);
+    const stream = tvMode ? null : self ? (fxPreview ?? localStream) : (remoteStreams.get(userId) ?? null);
     if (t.stream !== stream) {
       t.stream = stream;
       t.video.srcObject = stream;

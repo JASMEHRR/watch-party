@@ -10,10 +10,21 @@ const browser = await launch();
 const errors = [];
 try {
   const cap = await person(browser, 'Cap', { pro: false });
-  await join(cap, 'Cap', siteUrl, { cam: false, mic: false });
+  await join(cap, 'Cap', siteUrl, { cam: true, mic: true });
 
   // The TV: Fire TV size, no camera or mic.
   const tvCtx = await browser.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 2 });
+  // Every connection the TV opens, to count the video it decodes.
+  await tvCtx.addInitScript(() => {
+    const Orig = window.RTCPeerConnection;
+    window.__pcs = [];
+    window.RTCPeerConnection = function (...a) {
+      const pc = new Orig(...a);
+      window.__pcs.push(pc);
+      return pc;
+    };
+    window.RTCPeerConnection.prototype = Orig.prototype;
+  });
   const tv = await tvCtx.newPage();
   tv.on('pageerror', (e) => errors.push(e.message));
   await tv.goto(new URL('tv.html', siteUrl).href);
@@ -35,6 +46,23 @@ try {
   check('the laptop sees the TV join, by itself, as "TV"', !!seen);
   await tv.waitForTimeout(800);
   await tv.screenshot({ path: `${shots}/tv-waiting.png` });
+  const decoded = () =>
+    tv.evaluate(async () => {
+      let n = 0;
+      for (const pc of window.__pcs) {
+        if (pc.connectionState === 'closed') continue;
+        (await pc.getStats()).forEach((r) => {
+          if (r.type === 'inbound-rtp' && r.kind === 'video') n += r.framesDecoded || 0;
+        });
+      }
+      return n;
+    });
+  await tv.waitForTimeout(4000);
+  const f0 = await decoded();
+  await tv.waitForTimeout(3000);
+  const f1 = await decoded();
+  check('the TV decodes no camera video (it crashes a Fire TV Stick)', f1 === f0, `${f0} -> ${f1} frames`);
+  check('no live video stream is attached on the TV', await tv.evaluate(() => [...document.querySelectorAll('video')].every((v) => !(v.srcObject instanceof MediaStream) || !v.srcObject.getVideoTracks().some((t) => t.readyState === 'live'))));
   check('before a movie, the TV says to pick one on the laptop', await tv.$eval('.tv-wait', (e) => !e.hidden && e.textContent.includes('Pick a movie')));
 
   // A movie: the TV shows only it.
