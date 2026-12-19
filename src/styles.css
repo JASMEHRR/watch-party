@@ -716,7 +716,10 @@ body.resizing {
 }
 #player::cue {
   font-size: 1.15em; /* overridden by the size picker (#cue-size style) */
-  background: rgba(0, 0, 0, 0.7);
+  /* No box behind the words: a dark outline keeps them readable on bright scenes. */
+  background: transparent;
+  color: #fff;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000, -1px -1px 2px #000, 0 2px 6px rgba(0, 0, 0, 0.8);
 }
 .stage:fullscreen {
   border: 0;
