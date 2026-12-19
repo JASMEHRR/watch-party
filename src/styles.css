@@ -1479,6 +1479,16 @@ label.option:hover {
   touch-action: none;
   user-select: none;
 }
+/* The whole camera box drags (main.ts initFloat) */
+.cam-float {
+  cursor: grab;
+  touch-action: none;
+}
+.cam-float.dragging,
+.cam-float.dragging * {
+  cursor: grabbing;
+  user-select: none;
+}
 .cam-float-bar:active {
   cursor: grabbing;
 }
