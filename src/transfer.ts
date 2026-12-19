@@ -203,8 +203,17 @@ function decodeBits(text: string, length: number): Uint8Array | null {
   }
 }
 
+/** Pieces a memory-only store (a TV) keeps: this many behind the playing spot, the rest ahead. */
+export const WINDOW_CHUNKS = 96;
+const WINDOW_BEHIND = 24;
+
 export class ChunkStore {
   readonly count: number;
+  /** Memory-only: nothing goes to disk, and only a window around the playing spot is kept (a Fire TV Stick
+   *  has about 1.5 GB free, too little for a whole movie). Null for the normal saved-to-disk store. */
+  private mem: Map<number, ArrayBuffer> | null = null;
+  /** The piece being played, set by the downloader; the memory window keeps the pieces around it. */
+  focus = 0;
   private bits: Uint8Array;
   private haveCount = 0;
   private saveTimer: number | null = null;
@@ -218,8 +227,12 @@ export class ChunkStore {
     this.bits = new Uint8Array(Math.ceil(this.count / 8));
   }
 
-  static async open(meta: MovieMeta, room: string): Promise<ChunkStore> {
+  static async open(meta: MovieMeta, room: string, memoryOnly = false): Promise<ChunkStore> {
     const store = new ChunkStore(meta, room);
+    if (memoryOnly) {
+      store.mem = new Map();
+      return store;
+    }
     markSaved(meta, room);
     const keep = keepMovies();
     if (!keep) await storage.call({ op: 'prune', keep: meta.id });
@@ -246,6 +259,16 @@ export class ChunkStore {
     return (this.bits[i >> 3] & (1 << (i & 7))) !== 0;
   }
 
+  get memoryOnly(): boolean {
+    return this.mem !== null;
+  }
+
+  /** Whether piece i is one the memory window wants (always true when saving to disk). */
+  wants(i: number): boolean {
+    if (!this.mem) return true;
+    return i >= this.focus - WINDOW_BEHIND && i < this.focus + WINDOW_CHUNKS - WINDOW_BEHIND;
+  }
+
   get complete(): boolean {
     return this.haveCount === this.count;
   }
@@ -257,6 +280,13 @@ export class ChunkStore {
   async put(i: number, data: ArrayBuffer): Promise<void> {
     if (this.closed || this.has(i)) return;
     if (data.byteLength !== this.chunkLength(i)) throw new Error(`Piece ${i} has the wrong size`);
+    if (this.mem) {
+      this.mem.set(i, data);
+      this.bits[i >> 3] |= 1 << (i & 7);
+      this.haveCount++;
+      this.trim();
+      return;
+    }
     await storage.call({ op: 'write', offset: i * this.meta.chunkSize, data }, [data]);
     if (this.closed || this.has(i)) return;
     this.bits[i >> 3] |= 1 << (i & 7);
@@ -264,8 +294,42 @@ export class ChunkStore {
     this.scheduleSave();
   }
 
+  /** Drops the pieces furthest from the playing spot until the memory window fits. */
+  private trim(): void {
+    const mem = this.mem;
+    if (!mem || mem.size <= WINDOW_CHUNKS) return;
+    const order = [...mem.keys()].sort((a, b) => this.distance(b) - this.distance(a));
+    for (const i of order) {
+      if (mem.size <= WINDOW_CHUNKS) break;
+      mem.delete(i);
+      this.bits[i >> 3] &= ~(1 << (i & 7));
+      this.haveCount--;
+    }
+  }
+
+  /** How far piece i is from the window: ahead counts less than behind, so read-ahead is kept longest. */
+  private distance(i: number): number {
+    return i < this.focus ? (this.focus - i) * 3 : i - this.focus;
+  }
+
   /** Reads bytes that are already saved. Caller makes sure the pieces are present. */
   read(offset: number, length: number): Promise<ArrayBuffer> {
+    if (this.mem) {
+      const cs = this.meta.chunkSize;
+      const out = new Uint8Array(length);
+      let at = 0;
+      while (at < length) {
+        const pos = offset + at;
+        const i = Math.floor(pos / cs);
+        const piece = this.mem.get(i);
+        if (!piece) return Promise.reject(new Error(`Piece ${i} is no longer here`));
+        const from = pos - i * cs;
+        const n = Math.min(length - at, piece.byteLength - from);
+        out.set(new Uint8Array(piece, from, n), at);
+        at += n;
+      }
+      return Promise.resolve(out.buffer);
+    }
     return storage.call<ArrayBuffer>({ op: 'read', offset, length });
   }
 
@@ -300,7 +364,7 @@ export class ChunkStore {
   }
 
   saveNow(): void {
-    if (this.closed) return;
+    if (this.closed || this.mem) return;
     markSaved(this.meta, this.room);
     try {
       localStorage.setItem(bitsKey(this.meta.id), encodeBits(this.bits));
@@ -314,6 +378,10 @@ export class ChunkStore {
     this.saveNow();
     this.closed = true;
     if (this.saveTimer !== null) clearTimeout(this.saveTimer);
+    if (this.mem) {
+      this.mem.clear();
+      return;
+    }
     await storage.call({ op: 'close' }).catch(() => undefined);
   }
 }
@@ -376,6 +444,7 @@ export class Downloader {
     const first = Math.floor(offset / cs);
     const last = Math.floor((offset + length - 1) / cs);
     this.cursor = first;
+    this.store.focus = first;
     const need: Promise<void>[] = [];
     for (let i = last; i >= first; i--) need.push(this.ensure(i));
     await Promise.all(need);
@@ -409,6 +478,8 @@ export class Downloader {
     const n = this.store.count;
     for (let k = 0; k < n && out.length < 96; k++) {
       const i = (this.cursor + k) % n;
+      // A memory-only store reads ahead only as far as its window, and never wraps to the start.
+      if (this.store.memoryOnly && (i < this.cursor || !this.store.wants(i))) break;
       if (!this.store.has(i) && !out.includes(i)) out.push(i);
     }
     return out;

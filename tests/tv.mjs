@@ -94,6 +94,29 @@ try {
   await tv.waitForTimeout(600);
   const t2 = await tv.evaluate(() => document.querySelector('#player').currentTime);
   check('left skips back 10 seconds', t1 - t2 > 8 || t2 < 1, `${t1.toFixed(1)} -> ${t2.toFixed(1)}`);
+  // A TV keeps the movie in memory only (a Fire TV Stick has too little space to save one).
+  const onDisk = await tv.evaluate(async () => {
+    try {
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('movies');
+      let total = 0;
+      for await (const h of dir.values()) if (h.kind === 'file') total += (await h.getFile()).size;
+      return total;
+    } catch {
+      return 0;
+    }
+  });
+  check('the TV saves nothing to its storage', onDisk === 0, `${onDisk} bytes`);
+  // A jump far ahead: the TV fetches that part and plays on.
+  const dur = await cap.evaluate(() => document.querySelector('#player').duration);
+  await cap.evaluate((d) => { const v = document.querySelector('#player'); v.currentTime = d * 0.85; v.play(); }, dur);
+  await tv.keyboard.press('MediaPlayPause');
+  const far = await waitFor(async () => {
+    const st = await tv.evaluate(() => { const v = document.querySelector('#player'); return { t: v.currentTime, p: v.paused, r: v.readyState }; });
+    return st.t > dur * 0.8 && !st.p && st.r >= 3;
+  }, 40000).catch(() => false);
+  check('after a jump near the end, the TV plays from there', !!far, `${(await tv.evaluate(() => document.querySelector('#player').currentTime)).toFixed(1)} of ${dur.toFixed(0)} s`);
+  await cap.evaluate(() => document.querySelector('#player').pause());
+  await tv.waitForTimeout(800);
   await tv.keyboard.press('MediaPlayPause');
   const again = await waitFor(() => cap.evaluate(() => !document.querySelector('#player').paused), 10000).catch(() => false);
   check('Play/Pause on the remote plays it again', !!again);

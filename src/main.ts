@@ -107,7 +107,6 @@ const chatForm = $<HTMLFormElement>('chat-form');
 const chatInput = $<HTMLInputElement>('chat-input');
 const toastsEl = $('toasts');
 const camFloat = $('cam-float');
-const camFloatBar = $('cam-float-bar');
 const camFloatTiles = $('cam-float-tiles');
 const camsBtn = $<HTMLButtonElement>('cams-btn');
 const ccBtn = $<HTMLButtonElement>('cc-btn');
@@ -1051,13 +1050,14 @@ async function applyMovie(m: MovieMeta | null): Promise<void> {
     if (!store || store.meta.id !== m.id) {
       await stopDownload();
       await cleanupDone;
-      const s = await ChunkStore.open(m, party.roomId);
+      // A TV keeps only a window of the movie in memory: a Fire TV Stick has too little space to save it.
+      const s = await ChunkStore.open(m, party.roomId, tvMode);
       if (party.movie.get()?.id !== m.id) {
         await s.close();
         return;
       }
       store = s;
-      await warnIfLowSpace(s);
+      if (!s.memoryOnly) await warnIfLowSpace(s);
       const d = new Downloader(s, holders, (peerId, index) =>
         party.piece
           .request({ movieId: m!.id, index }, { target: peerId, timeoutMs: 60000 })
@@ -1065,7 +1065,7 @@ async function applyMovie(m: MovieMeta | null): Promise<void> {
       );
       d.onProgress = () => {
         publishProfile();
-        if (s.complete) {
+        if (s.complete && !s.memoryOnly) {
           toast('The whole movie is saved on this device. No more buffering.', 'ok');
           void copyToFolder(s.meta.id, s.meta.name, false);
           publishProfileNow();
@@ -2570,15 +2570,23 @@ function initFloat(): void {
     // default position
   }
 
-  let drag: { dx: number; dy: number } | null = null;
-  camFloatBar.addEventListener('pointerdown', (e) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+  // The whole box drags, not only its top bar: people grab the camera picture. Buttons and the resize
+  // corner keep working, and it only starts moving after a few pixels, so a click is still a click.
+  let drag: { dx: number; dy: number; x0: number; y0: number; moving: boolean; id: number } | null = null;
+  camFloat.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button, a, input, select')) return;
     const r = camFloat.getBoundingClientRect();
-    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
-    camFloatBar.setPointerCapture(e.pointerId);
+    if (e.clientX > r.right - 20 && e.clientY > r.bottom - 20) return; // the resize corner
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moving: false, id: e.pointerId };
   });
-  camFloatBar.addEventListener('pointermove', (e) => {
+  camFloat.addEventListener('pointermove', (e) => {
     if (!drag) return;
+    if (!drag.moving) {
+      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
+      drag.moving = true;
+      camFloat.setPointerCapture(drag.id);
+      camFloat.classList.add('dragging');
+    }
     const s = stage.getBoundingClientRect();
     const x = (e.clientX - drag.dx - s.left) / s.width;
     const y = (e.clientY - drag.dy - s.top) / s.height;
@@ -2586,14 +2594,17 @@ function initFloat(): void {
   });
   const end = () => {
     if (!drag) return;
+    const moved = drag.moving;
     drag = null;
+    camFloat.classList.remove('dragging');
+    if (!moved) return;
     const s = stage.getBoundingClientRect();
     const r = camFloat.getBoundingClientRect();
     localStorage.setItem('wp-cams-pos', JSON.stringify({ x: (r.left - s.left) / s.width, y: (r.top - s.top) / s.height }));
     repaintMovie();
   };
-  camFloatBar.addEventListener('pointerup', end);
-  camFloatBar.addEventListener('pointercancel', end);
+  camFloat.addEventListener('pointerup', end);
+  camFloat.addEventListener('pointercancel', end);
 
   let sizeTimer: number | null = null;
   new ResizeObserver(() => {
