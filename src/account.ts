@@ -321,3 +321,28 @@ export async function accountTrialStart(): Promise<number | null> {
     return null;
   }
 }
+
+// ---------- Paid Pro (Razorpay), one record per Google account ----------
+/** The signed-in person's Firebase ID token, for the payment routes. Null when signed out. */
+export async function accountToken(): Promise<string | null> {
+  if (!current) return null;
+  try {
+    const { auth } = await load();
+    return (await auth.currentUser?.getIdToken()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Until when this account has paid Pro (ms), 0 for none, null when signed out or offline. Written only by the server. */
+export async function accountPaidUntil(): Promise<number | null> {
+  const me = current;
+  if (!me) return null;
+  try {
+    const { db, storeMod } = await load();
+    const snap = await storeMod.getDoc(storeMod.doc(db, 'paid', me.uid));
+    return snap.exists() ? ((snap.data() as { until?: { toMillis?: () => number } }).until?.toMillis?.() ?? 0) : 0;
+  } catch {
+    return null;
+  }
+}

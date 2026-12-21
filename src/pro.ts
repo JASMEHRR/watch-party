@@ -3,7 +3,7 @@
 // This is a friendly lock, not DRM: someone who edits the site in their own browser can get
 // around it. Whoever has Pro covers the whole party they are in.
 // With sign-in turned on (src/firebase-config.ts), a code also belongs to one Google account.
-import { accountNow, accountsOn, accountTrialStart, claimCode, claimGift, giftBody, isOwner, onAccountChange } from './account';
+import { accountNow, accountPaidUntil, accountsOn, accountTrialStart, claimCode, claimGift, giftBody, isOwner, onAccountChange } from './account';
 import { hashCode, normalizeCode } from './procode';
 
 export { formatCode, hashCode, normalizeCode, PRO_ITERATIONS, PRO_SALT } from './procode';
@@ -38,7 +38,7 @@ export interface ProState {
   /** Sign-in is on and this code has not been confirmed for the signed-in account yet. */
   pending: boolean;
   /** Where Pro comes from: a code, a gift from the owner, or being the owner. */
-  from?: 'code' | 'gift' | 'owner' | 'trial';
+  from?: 'code' | 'gift' | 'owner' | 'trial' | 'paid';
 }
 
 /** A gift the signed-in account claimed: the code body, when it was claimed, and for how many days (0: for good). */
@@ -151,6 +151,36 @@ export async function syncAccountTrial(): Promise<void> {
   if (at !== null && at < trialStart) saveTrial(at);
 }
 
+// ---------- Paid Pro (Razorpay) ----------
+// Kept on the account by the server (paid/{uid}); remembered here per account so it shows at once offline.
+const PAID_KEY = 'opi-paid';
+let paid: { uid: string; until: number } | null = readJson<{ uid: string; until: number }>(PAID_KEY);
+
+/** Reads the account's paid Pro again (after signing in, after a payment). */
+export async function recheckPaid(): Promise<void> {
+  const me = accountNow();
+  if (!me) return;
+  const until = await accountPaidUntil();
+  if (until === null) return;
+  const next = until > 0 ? { uid: me.uid, until } : null;
+  if (JSON.stringify(next) === JSON.stringify(paid?.uid === me.uid ? paid : null)) return;
+  paid = next;
+  try {
+    if (next) localStorage.setItem(PAID_KEY, JSON.stringify(next));
+    else localStorage.removeItem(PAID_KEY);
+  } catch {
+    // Kept until the tab closes.
+  }
+  listeners.forEach((fn) => fn());
+}
+
+function paidState(): ProState | null {
+  const me = accountNow();
+  if (!paid || !me || paid.uid !== me.uid) return null;
+  const expired = paid.until <= Date.now();
+  return { active: !expired, until: paid.until, code: null, expired, pending: false, from: 'paid' };
+}
+
 function trialState(): ProState | null {
   if (trialStart === null) return null;
   const until = trialStart + TRIAL_DAYS * DAY;
@@ -160,6 +190,8 @@ function trialState(): ProState | null {
 
 export function proState(): ProState {
   if (isOwner(accountNow())) return { active: true, until: null, code: saved?.code ?? null, expired: false, pending: false, from: 'owner' };
+  const p = paidState();
+  if (p?.active) return p;
   const g = giftState();
   if (g?.active || (!saved && g)) return g!;
   // A paid code or gift wins; the trial covers only people who have neither.
@@ -175,6 +207,7 @@ export function proState(): ProState {
 onAccountChange(() => {
   listeners.forEach((fn) => fn());
   void syncAccountTrial();
+  void recheckPaid();
 });
 
 /** Unlocks a gift for the signed-in account. Returns a problem to show, or null. */

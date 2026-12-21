@@ -3,6 +3,7 @@ import '@fontsource-variable/jetbrains-mono';
 import { type Trouble, Party, fetchTurnServers, type Playback, type Profile, type ReadyCheck, type UpNextItem } from './party';
 import type { JsonValue } from 'trystero';
 import { ICONS, installIconStyles } from './icons';
+import { buy, paymentsLive, type Plan } from './pay';
 import { TRIAL_DAYS, formatCode, normalizeCode, onProChange, proState, recheckCode, recheckGift, redeemCode, redeemGift, removeCode, startTrialIfNew } from './pro';
 import { createGift, formatGift, giftBody, giftLink, isOwner, listGifts, revokeGift } from './account';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
@@ -5718,6 +5719,33 @@ for (const el of document.querySelectorAll<HTMLAnchorElement>('.pro-plan')) {
   const subject = `OnePieceIt Pro, ${plan.label} (${plan.price})`;
   const body = `Hi JasMehr,\n\nI'd like OnePieceIt Pro for ${plan.label} (${plan.price}).\nPlease send me the payment details and my code.\n\nThanks`;
   el.href = `mailto:${proEmail()}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  // With Razorpay switched on, a plan opens checkout; otherwise the email link above stays.
+  el.addEventListener('click', (e) => {
+    if (!payOn) return;
+    e.preventDefault();
+    void payFor(el.dataset.plan as Plan);
+  });
+}
+let payOn = false;
+let paying = false;
+void paymentsLive().then((on) => {
+  payOn = on;
+  if (on) $('pro-pay-line').textContent = 'Pay with UPI, card or netbanking through Razorpay. Pro is saved to your Google account, on every device. It does not renew by itself.';
+});
+async function payFor(plan: Plan): Promise<void> {
+  if (paying) return;
+  paying = true;
+  proError.hidden = true;
+  try {
+    const until = await buy(plan);
+    if (until) toast(`Thank you. You're Pro until ${new Date(until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}.`, 'ok');
+  } catch (err) {
+    proError.textContent = (err as Error).message;
+    proError.hidden = false;
+  } finally {
+    paying = false;
+    renderProSheet();
+  }
 }
 $('pro-mail-line').textContent = `Or write to ${proEmail()}.`;
 
@@ -5737,7 +5765,13 @@ function renderProSheet(): void {
   const holder = proHolder();
   const box = $('pro-status');
   const text = $('pro-status-text');
-  if (mine.active && (mine.from === 'owner' || mine.from === 'gift')) {
+  if (mine.active && mine.from === 'paid') {
+    const until = new Date(mine.until ?? 0).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    text.textContent = `You are Pro until ${until}: paid, on this Google account on every device. Buying again adds on.`;
+    box.hidden = false;
+    proRemoveBtn.hidden = true;
+    proForm.hidden = true;
+  } else if (mine.active && (mine.from === 'owner' || mine.from === 'gift')) {
     const until = mine.until
       ? `until ${new Date(mine.until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
       : 'for good';

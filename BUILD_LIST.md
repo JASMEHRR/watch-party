@@ -9,8 +9,8 @@ Status: todo / doing / done (commit) / blocked (what is needed)
 5. done  Why people drop out and rejoin, and why joining fails sometimes: find out and fix what can be fixed.
 6. done  8-ball pool by camera: steadier hand tracking.
 7. done  3-day free Pro trial for new people.
-8. doing Razorpay payments that turn on Pro.
-9. todo  Loophole check on Pro, trial, gifts and payments.
+8. done  Razorpay payments that turn on Pro.
+9. doing Loophole check on Pro, trial, gifts and payments.
    Note: tests/movie-start.mjs has 2 old failures (friend frames stall at 9, bar seek) that also fail on the live site before this change.
    Note: tests/e2e.mjs now crashes the test browser right after "friend presses play" on every version, including the one from before 21 Dec, so it is the test machine, not the site.
 
