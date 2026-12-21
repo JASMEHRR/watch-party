@@ -4999,6 +4999,7 @@ function vanishOn(): boolean {
 const vanishCheck = $<HTMLInputElement>('fx-vanish-check');
 function renderVanish(): void {
   vanishCheck.checked = vanishOn();
+  ($('ai-vanish-check') as HTMLInputElement).checked = vanishOn();
   $('fx-pop').classList.toggle('vanish-off', !vanishOn());
 }
 vanishCheck.addEventListener('change', () => {
@@ -8108,3 +8109,68 @@ initFloat();
 initSplitter();
 initPro();
 initLobby();
+
+// ---------- Settings: tabs, and one switch for every AI feature ----------
+const settingsTabs = document.querySelectorAll<HTMLButtonElement>('.settings-tab');
+function showSettingsSection(key: string): void {
+  for (const t of settingsTabs) {
+    const on = t.dataset.sec === key;
+    t.classList.toggle('on', on);
+    t.setAttribute('aria-selected', String(on));
+  }
+  for (const sec of document.querySelectorAll<HTMLElement>('.settings-sec')) sec.hidden = sec.dataset.sec !== key;
+}
+for (const t of settingsTabs) t.addEventListener('click', () => showSettingsSection(t.dataset.sec ?? 'layout'));
+
+// The settings-menu Vanish switch is the same setting as the one in the effects menu.
+const aiVanishCheck = $<HTMLInputElement>('ai-vanish-check');
+aiVanishCheck.checked = vanishOn();
+aiVanishCheck.addEventListener('change', () => {
+  vanishCheck.checked = aiVanishCheck.checked;
+  vanishCheck.dispatchEvent(new Event('change'));
+});
+
+/**
+ * AI features off: privacy guard (walk-in), falling-asleep timer, AI noise removal and the Vanish hand sign all go
+ * off together. What each was is kept (opi-ai-prev), so switching AI back on restores it.
+ */
+const aiCheck = $<HTMLInputElement>('ai-check');
+type AiControl = { el: HTMLInputElement | HTMLSelectElement; off: string };
+const aiControls = (): AiControl[] => [
+  { el: $<HTMLInputElement>('guard-check'), off: 'false' },
+  { el: $<HTMLSelectElement>('sleep-select'), off: 'off' },
+  { el: $<HTMLInputElement>('denoise-check'), off: 'false' },
+  { el: aiVanishCheck, off: 'false' },
+];
+const readCtl = (el: HTMLInputElement | HTMLSelectElement) => (el instanceof HTMLInputElement && el.type === 'checkbox' ? String(el.checked) : el.value);
+function writeCtl(el: HTMLInputElement | HTMLSelectElement, v: string): void {
+  if (readCtl(el) === v) return;
+  if (el instanceof HTMLInputElement && el.type === 'checkbox') el.checked = v === 'true';
+  else el.value = v;
+  el.dispatchEvent(new Event('change'));
+}
+function renderAi(): void {
+  const on = localStorage.getItem('opi-ai') !== 'off';
+  aiCheck.checked = on;
+  document.querySelector('.settings-sec[data-sec="ai"]')?.classList.toggle('ai-off', !on);
+}
+aiCheck.addEventListener('change', () => {
+  const ctls = aiControls();
+  if (!aiCheck.checked) {
+    localStorage.setItem('opi-ai-prev', JSON.stringify(ctls.map((c) => readCtl(c.el))));
+    for (const c of ctls) writeCtl(c.el, c.off);
+    localStorage.setItem('opi-ai', 'off');
+    toast('All AI features are off. Nothing looks at your camera or mic.');
+  } else {
+    localStorage.removeItem('opi-ai');
+    let prev: string[] = [];
+    try {
+      prev = JSON.parse(localStorage.getItem('opi-ai-prev') || '[]');
+    } catch {
+      prev = [];
+    }
+    ctls.forEach((c, i) => typeof prev[i] === 'string' && writeCtl(c.el, prev[i]));
+  }
+  renderAi();
+});
+renderAi();

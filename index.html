@@ -107,21 +107,30 @@
           <details class="settings" id="settings">
             <summary class="btn icon" data-icon="settings" aria-label="Settings and layout" title="Settings and layout"></summary>
             <div class="settings-menu">
-              <p class="eyebrow">Layout</p>
+              <nav class="settings-tabs" role="tablist" aria-label="Settings sections"><button type="button" role="tab" class="settings-tab on" data-sec="layout" aria-selected="true">Layout</button><button type="button" role="tab" class="settings-tab" data-sec="movie" aria-selected="false">Movie</button><button type="button" role="tab" class="settings-tab" data-sec="room" aria-selected="false">Room</button><button type="button" role="tab" class="settings-tab" data-sec="camera" aria-selected="false">Camera and mic</button><button type="button" role="tab" class="settings-tab" data-sec="ai" aria-selected="false">AI features</button><button type="button" role="tab" class="settings-tab" data-sec="look" aria-selected="false">Look</button></nav>
+              <div class="settings-body">
+              <section class="settings-sec" data-sec="layout" aria-label="Layout">
+                <p class="eyebrow">Layout</p>
               <select class="btn select" id="layout-select" aria-label="Layout" title="Layout">
                 <option value="big">Big screen</option>
                 <option value="classic">Movie and side panel</option>
                 <option value="split">Side by side</option>
                 <option value="meet">Cameras only (call)</option>
               </select>
-              <p class="eyebrow">Movie</p>
+              
+              <label class="switch-line"><span>Pop out when I switch tabs <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="autopip-check" checked /></label>
+              <p class="hint" id="autopip-hint" title="Chrome does it by itself while your mic or camera is on. Otherwise allow Automatic picture-in-picture in the site settings.">Chrome or Edge on a computer.</p>
+              </section>
+              <section class="settings-sec" data-sec="movie" hidden aria-label="Movie">
+                <p class="eyebrow">Movie</p>
               <label class="switch-line"><span>Lower the movie when someone talks <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="duck-check" checked /></label>
               <label class="switch-line"><span>Delete the movie from this device when it ends</span><input type="checkbox" role="switch" id="autodelete-check" checked /></label>
               <button class="btn ghost settings-link" id="downloads-btn" type="button" data-icon="download">Downloads on this device</button>
-              <p class="eyebrow">Pop out</p>
-              <label class="switch-line"><span>Pop out when I switch tabs <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="autopip-check" checked /></label>
-              <p class="hint" id="autopip-hint" title="Chrome does it by itself while your mic or camera is on. Otherwise allow Automatic picture-in-picture in the site settings.">Chrome or Edge on a computer.</p>
-              <p class="eyebrow">Room</p>
+              <button class="btn" id="delete-now-btn" type="button" disabled>Delete the movie from this device now</button>
+              <p class="hint">Leaving the room deletes it too.</p>
+              </section>
+              <section class="settings-sec" data-sec="room" hidden aria-label="Room">
+                <p class="eyebrow">Room</p>
               <label class="field-row">
                 <span>Leave the room automatically <span class="pro-tag">Pro</span></span>
                 <select class="btn select" id="autoleave-select">
@@ -142,11 +151,19 @@
                   <option value="split">Switch to Side by side</option>
                 </select>
               </label>
-              <p class="eyebrow">Camera</p>
+              </section>
+              <section class="settings-sec" data-sec="camera" hidden aria-label="Camera and mic">
+                <p class="eyebrow">Camera and mic</p>
               <label class="switch-line"><span>HD camera (720p) <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="hd-check" /></label>
               <label class="switch-line" title="Takes fans, traffic, typing and other background noise out of your mic"><span>AI noise removal <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-check" /></label>
               <p class="hint" id="denoise-all-note" hidden>The captain turned this on for everyone.</p>
-              <label class="switch-line" title="Counts the faces in your camera, on this device only. If someone else stays in view for about a second, it hides the screen or warns you. Nothing it sees leaves your computer."><span>Privacy guard <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="guard-check" /></label>
+              </section>
+              <section class="settings-sec" data-sec="ai" hidden aria-label="AI features">
+                <p class="eyebrow">AI features</p>
+              <label class="switch-line ai-master" title="One switch for every feature that looks at your camera or mic with AI. Turning it on again brings back what you had."><span><b>AI features</b></span><input type="checkbox" role="switch" id="ai-check" checked /></label>
+              <p class="hint">Everything below runs on this device only. Nothing is recorded or sent.</p>
+              <label class="switch-line" title="Hold your hand sign to the camera to vanish or come back. Also in the effects menu."><span>Vanish with a hand sign</span><input type="checkbox" role="switch" id="ai-vanish-check" /></label>
+<label class="switch-line" title="Counts the faces in your camera, on this device only. If someone else stays in view for about a second, it hides the screen or warns you. Nothing it sees leaves your computer."><span>Privacy guard <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="guard-check" /></label>
               <label class="field-row" title="What the privacy guard does when someone walks in behind you">
                 <span>When someone walks in</span>
                 <select class="btn select" id="guard-mode">
@@ -167,7 +184,9 @@
                 </select>
               </label>
               <p class="hint" id="face-hint">Both look at your camera on this device only. Nothing is recorded or sent.</p>
-              <p class="eyebrow">Look</p>
+              </section>
+              <section class="settings-sec" data-sec="look" hidden aria-label="Look">
+                <p class="eyebrow">Look</p>
               <label class="switch-line"><span>Calm motion</span><input type="checkbox" role="switch" id="calm-check" /></label>
               <label class="switch-line" title="After 3 minutes untouched, ASCII creatures run across the page. Move the mouse or press a key and they go. Never during a movie or a call with others."><span>Screensaver</span><input type="checkbox" role="switch" id="saver-check" checked /></label>
               <label class="switch-line"><span>Hide controls when idle</span><input type="checkbox" role="switch" id="autohide-check" /></label>
@@ -181,9 +200,9 @@
                 </select>
               </label>
               <label class="switch-line" title="The movie's colors glow softly around it."><span>Ambient light <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="ambient-check" /></label>
-              <button class="btn" id="delete-now-btn" type="button" disabled>Delete the movie from this device now</button>
-              <p class="hint">Leaving the room deletes it too.</p>
               <button class="link-btn keys-link" id="keys-btn" type="button" data-icon="keyboard">Keyboard shortcuts</button>
+              </section>
+              </div>
             </div>
           </details>
           <div class="profile-wrap" id="profile-wrap" hidden>
