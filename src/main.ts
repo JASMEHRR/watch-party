@@ -15,6 +15,7 @@ import { canDenoise, denoiseTrack, type Denoised } from './denoise';
 import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
 import { FaceWatcher, type WatchState } from './facewatch';
 import { GuardWatch, SleepWatch, type FaceReading } from './watchers';
+import { measureNet, netText, type NetReading } from './netwatch';
 import { encode } from 'uqr';
 import { cameraConstraints, getLocalMedia, setTrackEnabled } from './call';
 import {
@@ -960,7 +961,44 @@ function myProfile(): Profile {
     marks: m && myMarksFor === m.id && myMarks.length ? myMarks : undefined,
     marksFor: m && myMarksFor === m.id && myMarks.length ? m.id : undefined,
     rec: recorder ? true : undefined,
+    net: myNet ?? undefined,
   };
+}
+
+// ---------- Connection strength ----------
+let myNet: NetReading | null = null;
+let netBusy = false;
+/** Measures this person's connection every few seconds and shares it, so everyone sees whose is weak. */
+async function checkMyNet(): Promise<void> {
+  if (netBusy || !party?.selfId) return;
+  netBusy = true;
+  try {
+    const conns = Object.values(party.room.getPeers())
+      .map((p) => p.connection)
+      .filter((c): c is RTCPeerConnection => !!c);
+    const next = await measureNet(conns);
+    const changed = !myNet !== !next || (!!myNet && !!next && (myNet.grade !== next.grade || Math.abs(myNet.rtt - next.rtt) > 40 || myNet.relay !== next.relay));
+    myNet = next;
+    if (changed) {
+      publishProfileNow();
+      renderPeople();
+    }
+  } finally {
+    netBusy = false;
+  }
+}
+window.setInterval(() => void checkMyNet(), 5000);
+
+/** Three bars for the People list; empty for someone not measured yet. */
+function netBars(net: NetReading | undefined): HTMLElement | null {
+  if (!net) return null;
+  const el = document.createElement('span');
+  el.className = `net-bars ${net.grade}`;
+  el.title = netText(net);
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', el.title);
+  for (let i = 0; i < 3; i++) el.append(document.createElement('i'));
+  return el;
 }
 
 let profileTimer: number | null = null;
@@ -2111,6 +2149,8 @@ function renderPeople(): void {
       name.className = 'person-name';
       name.textContent = self ? `${myName} (you)` : nameOf(userId);
       head.append(avatar, name);
+      const bars = netBars(profile?.net);
+      if (bars) head.append(bars);
       const tags: string[] = [];
       if (userId === hostId) tags.push('Captain');
       if (profile?.pro) tags.push('Pro');

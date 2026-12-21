@@ -7023,3 +7023,37 @@ body:not(.tv) .tv-osd {
     flex: 0 0 auto;
   }
 }
+
+/* Connection strength in the People list: three bars, lit by how good the line is. */
+.net-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+  margin-left: 6px;
+  flex: none;
+  cursor: help;
+}
+.net-bars i {
+  width: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.net-bars i:nth-child(1) {
+  height: 5px;
+}
+.net-bars i:nth-child(2) {
+  height: 9px;
+}
+.net-bars i:nth-child(3) {
+  height: 14px;
+}
+.net-bars.good i {
+  background: #6ee7a8;
+}
+.net-bars.ok i:nth-child(-n + 2) {
+  background: #ffd36e;
+}
+.net-bars.weak i:nth-child(1) {
+  background: #ff7a6e;
+}

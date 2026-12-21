@@ -28,6 +28,8 @@ export interface Profile {
   tv?: boolean; // a TV showing the movie (joined with Send to TV), run with a remote
   /** The movie is not playing for them: it won't load, has no picture or sound, or is stuck getting data. */
   trouble?: { movie: string; why: Trouble };
+  /** How good their connection is (measured on their side, see netwatch.ts). */
+  net?: { rtt: number; up: number; relay: boolean; grade: 'good' | 'ok' | 'weak' };
 }
 
 export type Trouble = 'format' | 'picture' | 'sound' | 'stuck';
