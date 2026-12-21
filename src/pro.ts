@@ -3,7 +3,7 @@
 // This is a friendly lock, not DRM: someone who edits the site in their own browser can get
 // around it. Whoever has Pro covers the whole party they are in.
 // With sign-in turned on (src/firebase-config.ts), a code also belongs to one Google account.
-import { accountNow, accountsOn, claimCode, claimGift, giftBody, isOwner, onAccountChange } from './account';
+import { accountNow, accountsOn, accountTrialStart, claimCode, claimGift, giftBody, isOwner, onAccountChange } from './account';
 import { hashCode, normalizeCode } from './procode';
 
 export { formatCode, hashCode, normalizeCode, PRO_ITERATIONS, PRO_SALT } from './procode';
@@ -38,7 +38,7 @@ export interface ProState {
   /** Sign-in is on and this code has not been confirmed for the signed-in account yet. */
   pending: boolean;
   /** Where Pro comes from: a code, a gift from the owner, or being the owner. */
-  from?: 'code' | 'gift' | 'owner';
+  from?: 'code' | 'gift' | 'owner' | 'trial';
 }
 
 /** A gift the signed-in account claimed: the code body, when it was claimed, and for how many days (0: for good). */
@@ -119,11 +119,52 @@ function giftState(): ProState | null {
   return { active: !expired, until, code: null, expired, pending: false, from: 'gift' };
 }
 
+// ---------- 3-day free trial ----------
+// Starts the first time this device joins a room. Signed in, the account's own start (one per Google account,
+// kept in Firestore) wins when it is earlier, so a new device does not start a fresh trial for the same account.
+export const TRIAL_DAYS = 3;
+const TRIAL_KEY = 'opi-trial';
+let trialStart: number | null = readJson<{ start: number }>(TRIAL_KEY)?.start ?? null;
+
+function saveTrial(start: number): void {
+  trialStart = start;
+  try {
+    localStorage.setItem(TRIAL_KEY, JSON.stringify({ start }));
+  } catch {
+    // Kept until the tab closes.
+  }
+  listeners.forEach((fn) => fn());
+}
+
+/** Starts the trial if this device never had one. Returns true when it just started. */
+export function startTrialIfNew(): boolean {
+  if (trialStart !== null) return false;
+  saveTrial(Date.now());
+  void syncAccountTrial();
+  return true;
+}
+
+/** Signed in: line the trial up with the account's, so it is one trial per Google account. */
+export async function syncAccountTrial(): Promise<void> {
+  if (trialStart === null || !accountNow()) return;
+  const at = await accountTrialStart();
+  if (at !== null && at < trialStart) saveTrial(at);
+}
+
+function trialState(): ProState | null {
+  if (trialStart === null) return null;
+  const until = trialStart + TRIAL_DAYS * DAY;
+  const expired = until <= Date.now();
+  return { active: !expired, until, code: null, expired, pending: false, from: 'trial' };
+}
+
 export function proState(): ProState {
   if (isOwner(accountNow())) return { active: true, until: null, code: saved?.code ?? null, expired: false, pending: false, from: 'owner' };
   const g = giftState();
   if (g?.active || (!saved && g)) return g!;
-  if (!saved) return { active: false, until: null, code: null, expired: false, pending: false };
+  // A paid code or gift wins; the trial covers only people who have neither.
+  const t = trialState();
+  if (!saved) return t?.active ? t : { active: false, until: null, code: null, expired: false, pending: false };
   const until = endOf(saved.terms, saved.since);
   const expired = until !== null && until <= Date.now();
   const pending = accountsOn() && claimed !== saved.code;
@@ -131,7 +172,10 @@ export function proState(): ProState {
 }
 
 // Signing in or out changes who is Pro (the owner, or the account a gift belongs to).
-onAccountChange(() => listeners.forEach((fn) => fn()));
+onAccountChange(() => {
+  listeners.forEach((fn) => fn());
+  void syncAccountTrial();
+});
 
 /** Unlocks a gift for the signed-in account. Returns a problem to show, or null. */
 export async function redeemGift(raw: string): Promise<string | null> {

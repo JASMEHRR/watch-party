@@ -292,3 +292,32 @@ export async function claimGift(body: string): Promise<GiftResult> {
     return { ok: false, why: 'offline' };
   }
 }
+
+// ---------- Free trial, one per Google account ----------
+/**
+ * When this account's free trial began (ms), recording now as its start if it never had one.
+ * One document per account (trials/{uid}); firestore.rules let it be written once, stamped by the server.
+ * Null when signed out or offline.
+ */
+export async function accountTrialStart(): Promise<number | null> {
+  const me = current;
+  if (!me) return null;
+  let loaded: Loaded;
+  try {
+    loaded = await load();
+  } catch {
+    return null;
+  }
+  const { db, storeMod } = loaded;
+  const ref = storeMod.doc(db, 'trials', me.uid);
+  try {
+    const snap = await storeMod.getDoc(ref);
+    const at = snap.exists() ? (snap.data() as { at?: { toMillis?: () => number } }).at?.toMillis?.() : undefined;
+    if (at) return at;
+    await storeMod.setDoc(ref, { at: storeMod.serverTimestamp() });
+    const again = await storeMod.getDoc(ref);
+    return (again.data() as { at?: { toMillis?: () => number } } | undefined)?.at?.toMillis?.() ?? Date.now();
+  } catch {
+    return null;
+  }
+}

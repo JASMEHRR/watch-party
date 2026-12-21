@@ -21,6 +21,14 @@ service cloud.firestore {
         && request.auth.token.email == 'jasmehr2005' + '@gmail.com'
         && request.auth.token.email_verified == true;
     }
+    // Free trial start, one per Google account: written once with the server's clock, never changed or removed.
+    match /trials/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['at'])
+        && request.resource.data.at == request.time;
+      allow update, delete, list: if false;
+    }
     match /gifts/{giftId} {
       allow get: if request.auth != null;
       allow list: if isOwner();

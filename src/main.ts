@@ -3,7 +3,7 @@ import '@fontsource-variable/jetbrains-mono';
 import { type Trouble, Party, fetchTurnServers, type Playback, type Profile, type ReadyCheck, type UpNextItem } from './party';
 import type { JsonValue } from 'trystero';
 import { ICONS, installIconStyles } from './icons';
-import { formatCode, normalizeCode, onProChange, proState, recheckCode, recheckGift, redeemCode, redeemGift, removeCode } from './pro';
+import { TRIAL_DAYS, formatCode, normalizeCode, onProChange, proState, recheckCode, recheckGift, redeemCode, redeemGift, removeCode, startTrialIfNew } from './pro';
 import { createGift, formatGift, giftBody, giftLink, isOwner, listGifts, revokeGift } from './account';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
@@ -520,6 +520,8 @@ function listenToServiceWorker(): void {
 // ---------- Room ----------
 async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic: boolean): Promise<void> {
   myName = name;
+  // First time this device joins a room: a free Pro trial starts.
+  if (startTrialIfNew()) toast(`Your free ${TRIAL_DAYS}-day Pro trial has started. Enjoy everything Pro has.`);
   lobby.hidden = true;
   app.hidden = false;
   statusEl.textContent = 'Connecting…';
@@ -960,7 +962,8 @@ function myProfile(): Profile {
     mic: micOn,
     screen: !!screenStream,
     hand: handUp,
-    pro: myProActive,
+    // A free trial is Pro for you only: it does not switch Pro on for the room.
+    pro: myProActive && proState().from !== 'trial',
     tv: tvMode || undefined,
     trouble: m && myTrouble && myTrouble.movie === m.id ? myTrouble : undefined,
     joined: seat.joined || undefined,
@@ -5742,6 +5745,12 @@ function renderProSheet(): void {
     box.hidden = false;
     proRemoveBtn.hidden = mine.from === 'owner';
     proForm.hidden = true;
+  } else if (mine.active && mine.from === 'trial') {
+    const left = Math.max(1, Math.ceil(((mine.until ?? Date.now()) - Date.now()) / 3_600_000));
+    text.textContent = left > 24 ? `Free trial: ${Math.ceil(left / 24)} days of Pro left. Add a code to keep it.` : `Free trial: ${left} hours of Pro left. Add a code to keep it.`;
+    box.hidden = false;
+    proRemoveBtn.hidden = true;
+    proForm.hidden = false;
   } else if (mine.active && mine.code) {
     const until = mine.until
       ? `until ${new Date(mine.until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
@@ -5914,7 +5923,9 @@ function renderProfile(): void {
   const initial = me ? label.trim().slice(0, 1).toUpperCase() : '?';
   const pro = proState();
   const proLine = pro.active
-    ? pro.until
+    ? pro.from === 'trial'
+      ? `Free Pro trial until ${new Date(pro.until ?? 0).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.`
+      : pro.until
       ? `Pro is on until ${new Date(pro.until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}.`
       : 'Pro is on.'
     : pro.pending
