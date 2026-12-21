@@ -4,6 +4,7 @@ import { type Trouble, Party, fetchTurnServers, type Playback, type Profile, typ
 import type { JsonValue } from 'trystero';
 import { ICONS, installIconStyles } from './icons';
 import { buy, paymentsLive, recoverPayment, type Plan } from './pay';
+import { initPreview, stopPreview } from './preview';
 import { TRIAL_DAYS, formatCode, normalizeCode, onProChange, proState, recheckCode, recheckGift, redeemCode, redeemGift, removeCode, startTrialIfNew } from './pro';
 import { createGift, formatGift, giftBody, giftLink, isOwner, listGifts, revokeGift } from './account';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
@@ -542,6 +543,8 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   waitingRestored = false;
   peekStop?.();
   await peekGone;
+  // Let go of the camera check so the call can open the camera and mic.
+  stopPreview();
   $('peek').hidden = true;
   // First time this device joins a room: a free Pro trial starts.
   if (startTrialIfNew()) toast(`Your free ${TRIAL_DAYS}-day Pro trial has started. Enjoy everything Pro has.`);
@@ -8316,3 +8319,5 @@ aiCheck.addEventListener('change', () => {
   renderAi();
 });
 renderAi();
+
+initPreview();

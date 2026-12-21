@@ -51,6 +51,14 @@
               <label class="switch-line"><span class="switch-text" data-icon="cam">Camera</span><input type="checkbox" role="switch" id="cam-check" checked /></label>
               <label class="switch-line"><span class="switch-text" data-icon="mic">Mic</span><input type="checkbox" role="switch" id="mic-check" checked /></label>
             </div>
+            <button class="btn ghost preview-btn" id="preview-btn" type="button" data-icon="cam">Check camera and mic</button>
+            <div class="preview" id="preview" hidden>
+              <div class="preview-frame"><video id="preview-video" muted playsinline autoplay></video><span class="preview-off">Camera off</span></div>
+              <div class="preview-mic" aria-hidden="true"><span class="preview-level" id="preview-level"></span></div>
+              <p class="hint" id="preview-note" aria-live="polite"></p>
+              <label class="field-row" hidden><span>Camera</span><select class="btn select" id="cam-device" aria-label="Which camera"></select></label>
+              <label class="field-row" hidden><span>Mic</span><select class="btn select" id="mic-device" aria-label="Which mic"></select></label>
+            </div>
             <button class="btn primary big" id="lobby-btn" type="submit">Set sail: create a room</button>
           </form>
           <form class="join-form" id="join-form" autocomplete="off">

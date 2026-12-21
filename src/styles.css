@@ -7207,3 +7207,33 @@ body:not(.tv) .tv-osd {
 .room-name-edit input {
   width: 100%;
 }
+/* Keep the check inside the card: a playing video otherwise widens the form to its own pixel size. */
+.preview,
+.preview > *,
+.preview-frame {
+  min-width: 0;
+  max-width: 100%;
+}
+.preview-frame video {
+  display: block;
+  max-width: 100%;
+}
+.preview .preview-frame .preview-off {
+  display: none;
+}
+.preview.cam-off .preview-frame .preview-off {
+  display: grid;
+}
+.preview .field-row select {
+  min-width: 0;
+  max-width: 62%;
+}
+.preview-mic {
+  height: 10px;
+  background: rgba(8, 24, 48, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.preview-frame {
+  border-radius: 18px;
+  isolation: isolate;
+}

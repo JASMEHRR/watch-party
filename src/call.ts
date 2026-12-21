@@ -1,4 +1,15 @@
 // Camera and mic for the video call.
+import { CAM_DEVICE_KEY, MIC_DEVICE_KEY } from './preview';
+
+/** The camera or mic picked in the check on the start page, if any. */
+function picked(key: string): MediaTrackConstraints {
+  try {
+    const id = localStorage.getItem(key);
+    return id ? { deviceId: { ideal: id } } : {};
+  } catch {
+    return {};
+  }
+}
 
 export interface LocalMedia {
   stream: MediaStream | null;
@@ -17,10 +28,10 @@ export async function getLocalMedia(wantCam: boolean, hd = false): Promise<Local
   if (!navigator.mediaDevices?.getUserMedia) {
     return { stream: null, note: 'This browser cannot use a camera or mic here.' };
   }
-  const audio: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const audio: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...picked(MIC_DEVICE_KEY) };
   try {
     return {
-      stream: await navigator.mediaDevices.getUserMedia({ video: wantCam ? cameraConstraints(hd) : false, audio }),
+      stream: await navigator.mediaDevices.getUserMedia({ video: wantCam ? { ...cameraConstraints(hd), ...picked(CAM_DEVICE_KEY) } : false, audio }),
       note: null,
     };
   } catch (first) {
