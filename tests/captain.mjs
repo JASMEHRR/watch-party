@@ -37,11 +37,11 @@ try {
   check('locking the layout needs Pro', (await sheetOpen(free)) && !(await free.isChecked('#lock-check')));
   await free.evaluate(() => document.getElementById('pro-sheet').close());
   await openSettings(free);
-  check('switching to Big screen when the movie starts is on by default, for free', (await free.$eval('#onplay-select', (e) => e.value)) === 'big');
+  check('when the movie starts, the layout stays as it is by default', (await free.$eval('#onplay-select', (e) => e.value)) === 'off');
   await free.selectOption('#onplay-select', 'split');
   check(
     'switching to a Pro layout when the movie starts needs Pro',
-    (await sheetOpen(free)) && (await free.$eval('#onplay-select', (e) => e.value)) === 'big',
+    (await sheetOpen(free)) && (await free.$eval('#onplay-select', (e) => e.value)) === 'off',
   );
   await free.context().close();
 

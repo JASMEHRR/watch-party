@@ -4194,7 +4194,17 @@ const LAYOUTS = ['big', 'classic', 'split', 'meet'] as const;
 type Layout = (typeof LAYOUTS)[number];
 
 function setLayout(layout: Layout, remember = true): void {
+  const was = app.dataset.layout;
   app.dataset.layout = layout;
+  // Big screen always opens with the camera box on the movie. People you hid stay out of it.
+  if (layout === 'big' && was !== 'big' && !floatOn) {
+    floatOn = true;
+    localStorage.setItem('wp-cams-float', 'on');
+    if (party?.selfId) {
+      renderFloat();
+      renderControls();
+    }
+  }
   layoutSelect.value = layout;
   if (remember) localStorage.setItem('wp-layout', layout);
   app.classList.remove('crew-open', 'chat-open');
@@ -5622,11 +5632,11 @@ function renderProUi(): void {
   const sleep = roomProOn ? localStorage.getItem('opi-sleep') || 'off' : 'off';
   if (sleepSelect.value !== sleep) sleepSelect.value = sleep;
   if (!sleepSelect.value) sleepSelect.value = 'off';
-  // Switching to Big screen is free and the default; the other layouts are Pro.
-  const savedOnPlay = localStorage.getItem('opi-onplay') || 'big';
-  const onPlay = savedOnPlay === 'big' || savedOnPlay === 'off' || roomProOn ? savedOnPlay : 'big';
+  // By default the layout stays as you left it when the movie starts; switching to Big screen is free, the others are Pro.
+  const savedOnPlay = localStorage.getItem('opi-onplay') || 'off';
+  const onPlay = savedOnPlay === 'big' || savedOnPlay === 'off' || roomProOn ? savedOnPlay : 'off';
   if (onPlaySelect.value !== onPlay) onPlaySelect.value = onPlay;
-  if (!onPlaySelect.value) onPlaySelect.value = 'big';
+  if (!onPlaySelect.value) onPlaySelect.value = 'off';
   if (party?.selfId) onLayoutLock();
   void syncFaceWatch();
 }
@@ -6424,7 +6434,7 @@ lockCheck.addEventListener('change', () => {
 });
 onPlaySelect.addEventListener('change', () => {
   if (!roomProOn && onPlaySelect.value !== 'off' && onPlaySelect.value !== 'big') {
-    onPlaySelect.value = 'big';
+    onPlaySelect.value = 'off';
     openProSheet('Switching the layout when the movie starts is part of Pro.');
     return;
   }

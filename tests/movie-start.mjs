@@ -47,7 +47,10 @@ try {
   await host.hover('#stage');
   await host.click('#mc-play');
   check('the bar plays the movie', !!(await waitFor(async () => !(await media(host)).paused, 8000)));
-  check('the friend in Cameras only is moved to the movie', !!(await waitFor(() => friend.evaluate(() => document.getElementById('app').dataset.layout === 'big'), 10000)));
+  await sleep(1500);
+  check('the friend in Cameras only stays there when the movie starts (no automatic switch)', await friend.evaluate(() => document.getElementById('app').dataset.layout === 'meet'));
+  // The friend moves to the movie themselves, as they would now.
+  await friend.selectOption('#layout-select', 'big');
   const t1 = (await media(friend)).t;
   await sleep(2500);
   const f = await friend.evaluate(() => {
