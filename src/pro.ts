@@ -3,7 +3,7 @@
 // This is a friendly lock, not DRM: someone who edits the site in their own browser can get
 // around it. Whoever has Pro covers the whole party they are in.
 // With sign-in turned on (src/firebase-config.ts), a code also belongs to one Google account.
-import { accountNow, accountPaidUntil, accountsOn, accountTrialStart, claimCode, claimGift, giftBody, isOwner, onAccountChange } from './account';
+import { accountNow, accountReceipt, accountsOn, accountTrialStart, claimCode, claimGift, giftBody, isOwner, onAccountChange, saveAccountReceipt } from './account';
 import { hashCode, normalizeCode } from './procode';
 
 export { formatCode, hashCode, normalizeCode, PRO_ITERATIONS, PRO_SALT } from './procode';
@@ -152,27 +152,111 @@ export async function syncAccountTrial(): Promise<void> {
 }
 
 // ---------- Paid Pro (Razorpay) ----------
-// Kept on the account by the server (paid/{uid}); remembered here per account so it shows at once offline.
-const PAID_KEY = 'opi-paid';
-let paid: { uid: string; until: number } | null = readJson<{ uid: string; until: number }>(PAID_KEY);
+// The server signs a receipt { uid, until, pays } after a payment (api/_pay.js). It is kept on this device and on
+// the Google account (Firestore paid/{uid}), and checked here with the public key, so it cannot be changed.
+const PAID_KEY = 'opi-paid-r';
+const PAID_CHECKED_KEY = 'opi-paid-checked';
+const RECEIPT_PUBLIC_KEY =
+  'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEARexMSbuvGddM5S3eP2V45L68eCSLBG3bmpDQMsxbE/ShQDUExZzof+/1ouFJ0DDsENTcmQ0M9gOwQQg0BdFbg==';
+export interface Receipt {
+  uid: string;
+  until: number;
+  pays: { id: string; plan: string }[];
+  raw: string;
+}
+let paid: Receipt | null = null;
+let publicKey: Promise<CryptoKey> | null = null;
 
-/** Reads the account's paid Pro again (after signing in, after a payment). */
-export async function recheckPaid(): Promise<void> {
-  const me = accountNow();
-  if (!me) return;
-  const until = await accountPaidUntil();
-  if (until === null) return;
-  const next = until > 0 ? { uid: me.uid, until } : null;
-  if (JSON.stringify(next) === JSON.stringify(paid?.uid === me.uid ? paid : null)) return;
-  paid = next;
+const fromB64url = (s: string): Uint8Array<ArrayBuffer> => {
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+};
+
+/** Checks a receipt's signature. Returns its data, or null if it is not a real one. */
+export async function readReceipt(raw: string | null | undefined): Promise<Receipt | null> {
+  const m = /^([\w-]{10,4000})\.([\w-]{40,200})$/.exec(raw ?? '');
+  if (!m || !globalThis.crypto?.subtle) return null;
   try {
-    if (next) localStorage.setItem(PAID_KEY, JSON.stringify(next));
+    publicKey ??= crypto.subtle.importKey('spki', fromB64url(RECEIPT_PUBLIC_KEY.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, await publicKey, fromB64url(m[2]), new TextEncoder().encode(m[1]));
+    if (!ok) return null;
+    const d = JSON.parse(new TextDecoder().decode(fromB64url(m[1]))) as Partial<Receipt>;
+    if (typeof d.uid !== 'string' || typeof d.until !== 'number' || !Array.isArray(d.pays)) return null;
+    return { uid: d.uid, until: d.until, pays: d.pays, raw: raw! };
+  } catch {
+    return null;
+  }
+}
+
+function keepReceipt(r: Receipt | null): void {
+  if (paid?.raw === r?.raw) return;
+  paid = r;
+  try {
+    if (r) localStorage.setItem(PAID_KEY, r.raw);
     else localStorage.removeItem(PAID_KEY);
   } catch {
     // Kept until the tab closes.
   }
   listeners.forEach((fn) => fn());
 }
+
+/** The receipt this device holds for the signed-in account, for adding a new payment to it. */
+export function currentReceipt(): string | null {
+  const me = accountNow();
+  return paid && me && paid.uid === me.uid ? paid.raw : null;
+}
+
+/** Takes a receipt from the server (after a payment or a check) and saves it on the account too. */
+export async function useReceipt(raw: string, replace = false): Promise<boolean> {
+  const r = await readReceipt(raw);
+  const me = accountNow();
+  if (!r || !me || r.uid !== me.uid) return false;
+  if (!replace && paid && paid.uid === r.uid && paid.until > r.until) return false;
+  keepReceipt(r);
+  await saveAccountReceipt(r.raw);
+  return true;
+}
+
+/** Lines up this device and the account (after signing in, on load), and asks about refunds once a day. */
+export async function recheckPaid(): Promise<void> {
+  const me = accountNow();
+  if (!me) return;
+  let local = await readReceipt(readLocal(PAID_KEY));
+  if (local && local.uid !== me.uid) local = null;
+  const remoteRaw = await accountReceipt();
+  let remote = remoteRaw === null ? null : await readReceipt(remoteRaw);
+  if (remote && remote.uid !== me.uid) remote = null;
+  const best = [local, remote].filter((r): r is Receipt => !!r).sort((x, y) => y.until - x.until)[0] ?? null;
+  if (best) keepReceipt(best);
+  if (best && remoteRaw !== null && best.raw !== remoteRaw) await saveAccountReceipt(best.raw);
+  if (!best || best.until <= Date.now()) return;
+  const last = Number(readLocal(PAID_CHECKED_KEY) || 0);
+  if (Date.now() - last < 86_400_000) return;
+  try {
+    const r = await fetch('/api/pro-check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ receipt: best.raw }) });
+    if (!r.ok) return;
+    const j = (await r.json()) as { receipt?: string; changed?: boolean };
+    localStorage.setItem(PAID_CHECKED_KEY, String(Date.now()));
+    if (j.changed && j.receipt) await useReceipt(j.receipt, true);
+  } catch {
+    // Asked again next time.
+  }
+}
+
+function readLocal(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+void readReceipt(readLocal(PAID_KEY)).then((r) => {
+  if (r && !paid) {
+    paid = r;
+    listeners.forEach((fn) => fn());
+  }
+});
 
 function paidState(): ProState | null {
   const me = accountNow();

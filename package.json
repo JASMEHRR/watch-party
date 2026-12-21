@@ -21,7 +21,6 @@
     "@sapphi-red/web-noise-suppressor": "0.4.2",
     "@types/matter-js": "^0.20.2",
     "firebase": "^12.19.0",
-    "firebase-admin": "^13.10.0",
     "lucide": "^1.91.0",
     "matter-js": "^0.20.0",
     "trystero": "^0.27.0",

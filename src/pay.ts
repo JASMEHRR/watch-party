@@ -1,8 +1,11 @@
 // Paying for Pro with Razorpay Checkout (UPI, cards, netbanking). The server routes in api/ make the order at the
-// plan's set price, check Razorpay's signature and save Pro on the Google account. Until the keys are set in
+// plan's set price, read the payment back from Razorpay and answer with a signed receipt, kept on the account.
+// An order whose tab closed mid-payment is remembered and picked up next time (recoverPayment). Until the keys are set in
 // Vercel, paymentsLive() is false and the plans fall back to email.
 import { accountNow, accountToken, signIn } from './account';
-import { recheckPaid } from './pro';
+import { currentReceipt, useReceipt } from './pro';
+
+const PENDING_KEY = 'opi-pending-order';
 
 export type Plan = 'month' | 'year';
 
@@ -70,6 +73,11 @@ export async function buy(plan: Plan): Promise<number | null> {
     loadCheckout(),
   ]);
   if (!window.Razorpay) throw new Error('Razorpay did not load. Try again.');
+  try {
+    localStorage.setItem(PENDING_KEY, order.orderId);
+  } catch {
+    // Without storage a closed tab is not picked up later; the payment still works.
+  }
   return new Promise<number | null>((resolve, reject) => {
     const rzp = new window.Razorpay!({
       key: order.keyId,
@@ -83,12 +91,9 @@ export async function buy(plan: Plan): Promise<number | null> {
       handler: (resp: RazorpayResponse) => {
         void (async () => {
           try {
-            const fresh = (await accountToken()) ?? token;
-            const done = await post<{ until: number }>('/api/razorpay-verify', fresh, resp);
-            await recheckPaid();
-            resolve(done.until);
+            resolve(await confirm(resp.razorpay_order_id));
           } catch (err) {
-            reject(new Error(`Paid, but confirming it failed: ${(err as Error).message} Your Pro will still switch on within a few minutes.`));
+            reject(new Error(`Paid, but confirming it failed: ${(err as Error).message} Open OnePieceIt again later and your Pro switches on by itself.`));
           }
         })();
       },
@@ -97,4 +102,45 @@ export async function buy(plan: Plan): Promise<number | null> {
     rzp.on('payment.failed', (r) => reject(new Error(r.error?.description || 'The payment did not go through. Nothing was charged.')));
     rzp.open();
   });
+}
+
+/** Asks the server for the receipt of a paid order and keeps it. Returns the new end date. */
+async function confirm(orderId: string): Promise<number> {
+  const token = await accountToken();
+  if (!token) throw new Error('Sign in with Google first.');
+  const done = await post<{ receipt: string; until: number }>('/api/razorpay-verify', token, { orderId, receipt: currentReceipt() });
+  await useReceipt(done.receipt);
+  try {
+    if (localStorage.getItem(PENDING_KEY) === orderId) localStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Nothing to clear.
+  }
+  return done.until;
+}
+
+/**
+ * A payment started on this device whose tab closed before it was confirmed: confirms it now (on load and after
+ * signing in). Orders that were never paid are dropped. Returns the new end date when Pro was switched on.
+ */
+export async function recoverPayment(): Promise<number | null> {
+  let orderId: string | null = null;
+  try {
+    orderId = localStorage.getItem(PENDING_KEY);
+  } catch {
+    return null;
+  }
+  if (!orderId || !accountNow() || !(await paymentsLive())) return null;
+  try {
+    return await confirm(orderId);
+  } catch (err) {
+    // Not paid (closed checkout) or from another account: forget it. Offline: try again next time.
+    if (!/internet|Failed to fetch|NetworkError|answered 5|Try again/i.test((err as Error).message)) {
+      try {
+        localStorage.removeItem(PENDING_KEY);
+      } catch {
+        // Nothing to clear.
+      }
+    }
+    return null;
+  }
 }

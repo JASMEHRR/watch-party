@@ -29,10 +29,15 @@ service cloud.firestore {
         && request.resource.data.at == request.time;
       allow update, delete, list: if false;
     }
-    // Paid Pro: written only by the server (Razorpay routes, Admin SDK). You can read your own.
+    // Paid Pro: a receipt signed by the server (api/_pay.js). You keep your own here so every device has it.
+    // Writing a fake one gets nothing: the page checks the signature, which only the server can make.
     match /paid/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
-      allow list, write: if false;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['r'])
+        && request.resource.data.r is string
+        && request.resource.data.r.size() < 3000;
+      allow list, delete: if false;
     }
     match /gifts/{giftId} {
       allow get: if request.auth != null;

@@ -17,7 +17,7 @@ Status: todo / doing / done (commit) / blocked (what is needed)
 ## Blocked on JasMehr
 - Relay server for calls (fixes "can't join" on strict Wi-Fi and mobile data): free Metered account at metered.ca (no card, 20 GB a month). In Vercel, set METERED_DOMAIN (like yourname.metered.live) and METERED_API_KEY. api/turn.js already uses them.
 - Pro gifts: republish firestore.rules in the Firebase console.
-- Razorpay: keys and webhook secret in Vercel (see chat).
+- Razorpay: all keys are in Vercel. Do one real month payment and refund it to test.
 
 ## Loophole check (21 Dec)
 Fixed:

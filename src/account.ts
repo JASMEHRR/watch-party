@@ -334,15 +334,29 @@ export async function accountToken(): Promise<string | null> {
   }
 }
 
-/** Until when this account has paid Pro (ms), 0 for none, null when signed out or offline. Written only by the server. */
-export async function accountPaidUntil(): Promise<number | null> {
+/** This account's signed Pro receipt from Firestore (paid/{uid}.r), '' for none, null when signed out or offline. */
+export async function accountReceipt(): Promise<string | null> {
   const me = current;
   if (!me) return null;
   try {
     const { db, storeMod } = await load();
     const snap = await storeMod.getDoc(storeMod.doc(db, 'paid', me.uid));
-    return snap.exists() ? ((snap.data() as { until?: { toMillis?: () => number } }).until?.toMillis?.() ?? 0) : 0;
+    const r = snap.exists() ? (snap.data() as { r?: unknown }).r : '';
+    return typeof r === 'string' ? r : '';
   } catch {
     return null;
+  }
+}
+
+/** Saves this account's Pro receipt to Firestore, so every device signed in to it has Pro. */
+export async function saveAccountReceipt(receipt: string): Promise<boolean> {
+  const me = current;
+  if (!me) return false;
+  try {
+    const { db, storeMod } = await load();
+    await storeMod.setDoc(storeMod.doc(db, 'paid', me.uid), { r: receipt });
+    return true;
+  } catch {
+    return false;
   }
 }

@@ -3,7 +3,7 @@ import '@fontsource-variable/jetbrains-mono';
 import { type Trouble, Party, fetchTurnServers, type Playback, type Profile, type ReadyCheck, type UpNextItem } from './party';
 import type { JsonValue } from 'trystero';
 import { ICONS, installIconStyles } from './icons';
-import { buy, paymentsLive, type Plan } from './pay';
+import { buy, paymentsLive, recoverPayment, type Plan } from './pay';
 import { TRIAL_DAYS, formatCode, normalizeCode, onProChange, proState, recheckCode, recheckGift, redeemCode, redeemGift, removeCode, startTrialIfNew } from './pro';
 import { createGift, formatGift, giftBody, giftLink, isOwner, listGifts, revokeGift } from './account';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
@@ -5757,8 +5757,15 @@ for (const el of document.querySelectorAll<HTMLAnchorElement>('.pro-plan')) {
 }
 let payOn = false;
 let paying = false;
+/** A payment whose tab closed before it was confirmed switches Pro on here, once signed in. */
+async function pickUpPayment(): Promise<void> {
+  const until = await recoverPayment();
+  if (until) toast(`Your payment went through. You're Pro until ${new Date(until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}.`, 'ok');
+}
+onAccountChange(() => void pickUpPayment());
 void paymentsLive().then((on) => {
   payOn = on;
+  if (on) void pickUpPayment();
   if (on) $('pro-pay-line').textContent = 'Pay with UPI, card or netbanking through Razorpay. Pro is saved to your Google account, on every device. It does not renew by itself.';
 });
 async function payFor(plan: Plan): Promise<void> {
