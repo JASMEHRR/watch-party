@@ -67,23 +67,30 @@ export class SleepWatch {
   }
 }
 
-/** Someone else in view for this long in a row sets off the guard: one odd frame doesn't. */
+/** How many recent looks the guard weighs, and how many of them must show a second person. */
+export const GUARD_WINDOW = 6;
+export const GUARD_NEEDED = 4;
+/** Looks older than this are dropped from the window (a paused camera does not count stale looks). */
+export const GUARD_MAX_AGE_MS = 1400;
+/** Kept for the tests and older callers: the shortest time a walk-in can take to be noticed. */
 export const GUARD_HOLD_MS = 800;
 
-/** Notices a second person in view. */
+/**
+ * Notices a second person in view. One missed look (a head turned away) does not start the count again,
+ * and one odd frame does not set it off: a second person must show in GUARD_NEEDED of the last GUARD_WINDOW looks.
+ * It fires once, then waits until the room has been clear for a whole window.
+ */
 export class GuardWatch {
-  private since: number | null = null;
+  private looks: { at: number; two: boolean }[] = [];
   private fired = false;
 
-  /** Returns true once, when a second person has been in view for GUARD_HOLD_MS. */
+  /** Returns true once, when someone else has clearly walked into view. */
   update(r: FaceReading): boolean {
-    if (r.people < 2) {
-      this.since = null;
-      this.fired = false;
-      return false;
-    }
-    this.since ??= r.at;
-    if (!this.fired && r.at - this.since >= GUARD_HOLD_MS) {
+    this.looks.push({ at: r.at, two: r.people >= 2 });
+    this.looks = this.looks.filter((l) => r.at - l.at <= GUARD_MAX_AGE_MS).slice(-GUARD_WINDOW);
+    const seen = this.looks.filter((l) => l.two).length;
+    if (seen === 0 && this.looks.length >= GUARD_WINDOW) this.fired = false;
+    if (!this.fired && seen >= GUARD_NEEDED && r.at - this.looks[0].at >= GUARD_HOLD_MS) {
       this.fired = true;
       return true;
     }
@@ -91,7 +98,7 @@ export class GuardWatch {
   }
 
   reset(): void {
-    this.since = null;
+    this.looks = [];
     this.fired = false;
   }
 }

@@ -63,10 +63,20 @@ function run(watch, from, to, eyes, step = 250, people) {
   const hits = [];
   for (let t = 0; t <= 3000; t += 250) if (g2.update(look(t, false, 2))) hits.push(t);
   check('the guard goes off after about 0.8 s, once', hits.length === 1 && hits[0] >= 800 && hits[0] <= 1000, JSON.stringify(hits));
-  g2.update(look(3250, false, 1));
+  run(g2, 3250, 4750, false, 250, 1);
   const again = [];
-  for (let t = 3500; t <= 5000; t += 250) if (g2.update(look(t, false, 2))) again.push(t);
+  for (let t = 5000; t <= 6500; t += 250) if (g2.update(look(t, false, 2))) again.push(t);
   check('it can go off again after the person left view', again.length === 1, JSON.stringify(again));
+  // A head turning away for one look should not start the count over.
+  const g3 = new GuardWatch();
+  const seq = [2, 2, 1, 2, 2, 2];
+  const fired = seq.map((p, i) => g3.update(look(i * 250, false, p)));
+  check('one missed look does not start the count again', fired.includes(true), JSON.stringify(fired));
+  // Faces that flicker in and out (a poster or reflection the model half sees) do not set it off.
+  const g4 = new GuardWatch();
+  const flicker = [];
+  for (let i = 0; i < 20; i++) if (g4.update(look(i * 250, false, i % 2 ? 2 : 1))) flicker.push(i);
+  check('a face that flickers every other look does nothing', flicker.length === 0, JSON.stringify(flicker));
 }
 console.log(`\n${state.passed}/${state.passed + state.failed} passed`);
 process.exit(state.failed ? 1 : 0);

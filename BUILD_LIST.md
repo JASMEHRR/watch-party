@@ -3,8 +3,8 @@
 Status: todo / doing / done (commit) / blocked (what is needed)
 
 1. done  Privacy check: is anyone recorded, where does video go, what the AI watches. Then a privacy page on the site.
-2. todo  Walk-in guard: explain how it works, make it steadier and less jumpy, clear on/off.
-3. todo  Big picture mode: no automatic switch, cameras on by default, hidden people stay hidden.
+2. done  Walk-in guard: explain how it works, make it steadier and less jumpy, clear on/off.
+3. doing Big picture mode: no automatic switch, cameras on by default, hidden people stay hidden.
 4. todo  Wi-Fi strength of each person, visible to everyone.
 5. todo  Why people drop out and rejoin, and why joining fails sometimes: find out and fix what can be fixed.
 6. todo  8-ball pool by camera: steadier hand tracking.

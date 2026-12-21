@@ -69,6 +69,15 @@ try {
   await guard.click('#shield-btn');
   check('Show the screen brings it back', await guard.evaluate(() => document.getElementById('shield').hidden && !document.body.classList.contains('shielded')));
   check('the camera stays off after', await guard.evaluate(() => document.getElementById('cam-btn').classList.contains('off')));
+  // Only warn me: a note, nothing turns off or hides.
+  await openSettings(guard);
+  await guard.selectOption('#guard-mode', 'warn');
+  await feed(guard, 2000, { people: 1, eyesClosed: false });
+  await feed(guard, 1500, { people: 2, eyesClosed: false });
+  const walkNote = await waitFor(() => guard.evaluate(() => [...document.querySelectorAll('.toast')].some((e) => e.textContent.includes('walked into your camera view'))), 3000);
+  check('Only warn me: a note says someone walked in', !!walkNote);
+  check('Only warn me: the screen is not hidden', await guard.$eval('#shield', (e) => e.hidden));
+  await guard.selectOption('#guard-mode', 'hide');
   await guard.click('#guard-check').catch(() => undefined);
 
   // ----- Falling asleep -----

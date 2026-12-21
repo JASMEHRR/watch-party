@@ -149,6 +149,9 @@ const proError = $('pro-error');
 const proUnlockBtn = $<HTMLButtonElement>('pro-unlock-btn');
 const proRemoveBtn = $<HTMLButtonElement>('pro-remove-btn');
 const guardCheck = $<HTMLInputElement>('guard-check');
+const guardMode = $<HTMLSelectElement>('guard-mode');
+guardMode.value = localStorage.getItem('opi-guard-mode') === 'warn' ? 'warn' : 'hide';
+guardMode.addEventListener('change', () => localStorage.setItem('opi-guard-mode', guardMode.value));
 const sleepSelect = $<HTMLSelectElement>('sleep-select');
 const faceHint = $('face-hint');
 const onPlaySelect = $<HTMLSelectElement>('onplay-select');
@@ -6211,6 +6214,11 @@ function onFaceReading(r: FaceReading): void {
   if (fog) fog.mouth = r.mouth ? { x: 1 - r.mouth.x, y: r.mouth.y } : null;
   if (!roomProOn || shieldUp || kicked) return;
   if (guardCheck.checked && guardWatch.update(r)) {
+    if (guardMode.value === 'warn') {
+      // Warn only: nothing turns off, a note says someone is in view.
+      toast('Someone walked into your camera view. Your camera is still on.', 'info', 6000);
+      return;
+    }
     raiseShield();
     return;
   }

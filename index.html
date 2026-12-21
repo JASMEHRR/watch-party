@@ -146,7 +146,14 @@
               <label class="switch-line"><span>HD camera (720p) <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="hd-check" /></label>
               <label class="switch-line" title="Takes fans, traffic, typing and other background noise out of your mic"><span>AI noise removal <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-check" /></label>
               <p class="hint" id="denoise-all-note" hidden>The captain turned this on for everyone.</p>
-              <label class="switch-line" title="If someone walks in behind you, your camera and mic turn off, the sound stops and the screen hides."><span>Privacy guard <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="guard-check" /></label>
+              <label class="switch-line" title="Counts the faces in your camera, on this device only. If someone else stays in view for about a second, it hides the screen or warns you. Nothing it sees leaves your computer."><span>Privacy guard <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="guard-check" /></label>
+              <label class="field-row" title="What the privacy guard does when someone walks in behind you">
+                <span>When someone walks in</span>
+                <select class="btn select" id="guard-mode">
+                  <option value="hide">Hide everything</option>
+                  <option value="warn">Only warn me</option>
+                </select>
+              </label>
               <label class="field-row">
                 <span>Leave when I fall asleep <span class="pro-tag">Pro</span></span>
                 <select class="btn select" id="sleep-select">
