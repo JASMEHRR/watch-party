@@ -3,6 +3,8 @@
 // the exact strike, and when the balls stop the shooter's table is the one everyone keeps.
 import { Game, W, H, R, HEAD_X, POCKETS, firstContact, choosePlan, groupOf, rng, MAX_SPEED, type Ball, type Player, type Phase, type Group } from './pool-engine';
 import { connect, type GameLink } from './gamelink';
+import { Glide, OneEuro } from './handfilter.ts';
+import type { HandWatch } from './fx';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('stage');
@@ -182,42 +184,49 @@ function aimFrom(px: number, py: number): { angle: number; pull: number } {
   return { angle: Math.atan2(cue.y - w.y, cue.x - w.x), pull: Math.hypot(cue.x - w.x, cue.y - w.y) };
 }
 
-canvas.addEventListener('pointerdown', (e) => {
+/** Press, move and let go, in screen pixels: the mouse, a finger and the camera hand all come through these. */
+function pressAt(px: number, py: number): void {
   if (!myTurn()) return;
-  canvas.setPointerCapture(e.pointerId);
-  const w = toWorld(e.clientX, e.clientY);
+  const w = toWorld(px, py);
   const cue = game!.cue;
   if (game!.ballInHand && Math.hypot(w.x - cue.x, w.y - cue.y) < R * 2.6) {
     drag = { kind: 'place' };
     return;
   }
-  const a = aimFrom(e.clientX, e.clientY);
+  const a = aimFrom(px, py);
   drag = { kind: 'aim', startPull: a.pull };
   aim = { angle: a.angle, power: 0 };
-});
-canvas.addEventListener('pointermove', (e) => {
+}
+function moveTo(px: number, py: number, hover: boolean): void {
   if (!drag || !game) {
     // Hovering shows where a shot would go.
-    if (myTurn() && e.pointerType === 'mouse') {
-      const a = aimFrom(e.clientX, e.clientY);
+    if (myTurn() && hover) {
+      const a = aimFrom(px, py);
       aim = { angle: a.angle, power: 0 };
     }
     return;
   }
   if (drag.kind === 'place') {
-    const w = toWorld(e.clientX, e.clientY);
+    const w = toWorld(px, py);
     const maxX = game.ballInHand === 'kitchen' ? HEAD_X : W - R;
     game.placeCue(Math.max(R, Math.min(maxX, w.x)), Math.max(R, Math.min(H - R, w.y)));
     return;
   }
-  const a = aimFrom(e.clientX, e.clientY);
+  const a = aimFrom(px, py);
   // Power is how far you pulled back past where you pressed.
   aim = { angle: a.angle, power: Math.max(0, Math.min(1, (a.pull - drag.startPull) / 300)) };
-});
-canvas.addEventListener('pointerup', () => {
+}
+function releaseAt(): void {
   if (drag?.kind === 'aim' && aim && aim.power > 0.03 && game) takeShot(aim.angle, aim.power);
   drag = null;
+}
+canvas.addEventListener('pointerdown', (e) => {
+  if (!myTurn()) return;
+  canvas.setPointerCapture(e.pointerId);
+  pressAt(e.clientX, e.clientY);
 });
+canvas.addEventListener('pointermove', (e) => moveTo(e.clientX, e.clientY, e.pointerType === 'mouse'));
+canvas.addEventListener('pointerup', releaseAt);
 
 /** Strikes the cue ball, and in a room tells the others exactly how. */
 function takeShot(angle: number, power: number): void {
@@ -458,6 +467,7 @@ let lastRails = 0;
 let last = performance.now();
 let wasPhase = '';
 function frame(now: number): void {
+  drawHand(now);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (game) {
@@ -867,6 +877,115 @@ const demoBalls = new Game([
 ]).balls;
 
 addEventListener('resize', layout);
+// ---------- Playing with your hand on the camera ----------
+// Point at the table to aim, pinch thumb and first finger to take the cue, pull back for power, open to shoot.
+const PINCH_ON = 0.33;
+const PINCH_OFF = 0.5;
+/** The middle of the camera picture reaches the whole screen, so you need not stretch to the edges. */
+const REACH = 0.15;
+const handDot = $('hand-dot');
+const camPreview = $<HTMLVideoElement>('cam-preview');
+const handEuro = new OneEuro();
+const handGlide = new Glide();
+let handAt: { x: number; y: number } | null = null;
+let handPinched = false;
+let handLast = 0;
+let camStream: MediaStream | null = null;
+let camWatch: HandWatch | null = null;
+
+function handToScreen(p: { x: number; y: number }): { x: number; y: number } {
+  const fit = (v: number) => Math.max(0, Math.min(1, (v - REACH) / (1 - REACH * 2)));
+  // The camera is shown like a mirror, so left on the picture is right on the screen.
+  return { x: fit(1 - p.x) * innerWidth, y: fit(p.y) * innerHeight };
+}
+
+function onHands(hands: ReadonlyArray<ReadonlyArray<{ x: number; y: number }>>, now = performance.now()): void {
+  const h = hands[0];
+  if (!h || h.length < 21) {
+    if (handPinched) drag = null; // hand gone mid-pull: no shot
+    handPinched = false;
+    handAt = null;
+    handEuro.reset();
+    return;
+  }
+  const size = Math.hypot(h[0].x - h[9].x, h[0].y - h[9].y) || 0.1;
+  const gap = Math.hypot(h[4].x - h[8].x, h[4].y - h[8].y) / size;
+  const raw = handToScreen({ x: (h[4].x + h[8].x) / 2, y: (h[4].y + h[8].y) / 2 });
+  // Steadied in screen pixels (handfilter.ts tunes for 0 to 1, so filter in those units).
+  const f = handEuro.filter({ x: raw.x / innerWidth, y: raw.y / innerHeight }, now);
+  handAt = { x: f.x * innerWidth, y: f.y * innerHeight };
+  if (!handPinched && gap < PINCH_ON) {
+    handPinched = true;
+    pressAt(handAt.x, handAt.y);
+  } else if (handPinched && gap > PINCH_OFF) {
+    handPinched = false;
+    moveTo(raw.x, raw.y, false); // the shot goes by where the hand really was
+    releaseAt();
+  } else moveTo(handAt.x, handAt.y, true);
+}
+
+/** Moves the hand marker smoothly every drawn frame. */
+function drawHand(now: number): void {
+  const p = handGlide.step(handAt, handLast ? now - handLast : 16);
+  handLast = now;
+  handDot.hidden = !p;
+  if (!p) return;
+  handDot.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  handDot.classList.toggle('pinched', handPinched);
+}
+
+async function cameraOn(): Promise<void> {
+  if (camStream) return;
+  const btn = $('camera');
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 30 } }, audio: false });
+  } catch (err) {
+    camStream = null;
+    showTip(err instanceof DOMException && err.name === 'NotAllowedError' ? 'Camera blocked. Allow it in the address bar, or play with the mouse.' : 'No camera found. Play with the mouse.');
+    return;
+  }
+  camPreview.srcObject = camStream;
+  camPreview.hidden = false;
+  void camPreview.play().catch(() => undefined);
+  btn.setAttribute('aria-pressed', 'true');
+  showTip('Loading the hand model...');
+  try {
+    const { HandWatch } = await import('./fx');
+    const watch = await HandWatch.create(camStream.getVideoTracks()[0], null, () => undefined);
+    if (!camStream) {
+      watch.stop();
+      return;
+    }
+    camWatch = watch;
+    watch.onHands = (hands) => onHands(hands);
+    showTip('Point at the table to aim. Pinch to take the cue, pull back, open your fingers to shoot.', 6000);
+  } catch (err) {
+    console.error('hand model failed', err);
+    showTip('The hand model did not load. You can still play with the mouse.');
+  }
+}
+
+function cameraOff(): void {
+  camWatch?.stop();
+  camWatch = null;
+  camStream?.getTracks().forEach((t) => t.stop());
+  camStream = null;
+  camPreview.srcObject = null;
+  camPreview.hidden = true;
+  onHands([]);
+  $('camera').setAttribute('aria-pressed', 'false');
+}
+$('camera').addEventListener('click', () => (camStream ? cameraOff() : void cameraOn()));
+
+let tipTimer = 0;
+function showTip(text: string, ms = 4000): void {
+  const el = $('cam-tip');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(tipTimer);
+  tipTimer = window.setTimeout(() => (el.hidden = true), ms);
+}
+
 layout();
 requestAnimationFrame(frame);
 renderSound();
@@ -891,6 +1010,7 @@ renderSound();
     },
   room: () => ({ linked: !!link, mates: link?.mates.length ?? 0, offer: !$('join-room').hidden, watch: !$('watch-room').hidden }),
   shoot: (angle: number, power: number) => (myTurn() ? (takeShot(angle, power), true) : false),
+  hands: (h: Array<Array<{ x: number; y: number }>>, t?: number) => onHands(h, t),
   toScreen: (x: number, y: number) => (view.rot ? { x: view.ox + (H - y) * view.s, y: view.oy + x * view.s } : { x: view.ox + x * view.s, y: view.oy + y * view.s }),
   groupOf,
 };

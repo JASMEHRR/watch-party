@@ -2,6 +2,8 @@
 // band, pull back, let go to launch. Knock the glowing cores off their towers. Physics by matter-js (MIT).
 // The game knows nothing about cameras: it is handed hand points (0 to 1 across the picture) or a mouse.
 import Matter from 'matter-js';
+// With its .ts ending so tests/sling-levels.mjs can run this file directly in Node.
+import { Glide, OneEuro } from './handfilter.ts';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
 
@@ -293,6 +295,13 @@ export class PinchShot {
   private pinched = false;
   private hand: Pt[] | null = null;
   private handPoint: Pt | null = null;
+  /** The filtered hand (world units); handPoint glides toward it every drawn frame. */
+  private handTarget: Pt | null = null;
+  private readonly euro = new OneEuro();
+  private readonly glide = new Glide();
+  private glideAt = 0;
+  /** Where the pinch really was on the last pinched reading (unfiltered), for the shot itself. */
+  private rawPinch: Pt | null = null;
   private flyingSince = 0;
   private quietUntil = 0;
   private settleUntil = 0;
@@ -385,18 +394,32 @@ export class PinchShot {
     if (!h || h.length < 21) {
       this.hand = null;
       this.handPoint = null;
+      this.handTarget = null;
+      this.euro.reset();
+      this.glide.reset();
       if (this.pinched) this.release(now);
       return;
     }
     this.hand = h.map((p) => this.toWorld(p));
     const size = Math.hypot(h[0].x - h[9].x, h[0].y - h[9].y) || 0.1;
     const gap = Math.hypot(h[4].x - h[8].x, h[4].y - h[8].y) / size;
-    const mid = this.toWorld({ x: (h[4].x + h[8].x) / 2, y: (h[4].y + h[8].y) / 2 });
-    // Smooth the hand a little: camera points jitter by a few pixels.
-    this.handPoint = this.handPoint ? { x: this.handPoint.x * 0.35 + mid.x * 0.65, y: this.handPoint.y * 0.35 + mid.y * 0.65 } : mid;
-    if (!this.pinched && gap < PINCH_ON) this.press(this.handPoint, now);
-    else if (this.pinched && gap > PINCH_OFF) this.release(now);
-    else if (this.pinched) this.drag(this.handPoint);
+    // Steadied (handfilter.ts): still while the hand is still, quick when it moves fast.
+    const raw = { x: (h[4].x + h[8].x) / 2, y: (h[4].y + h[8].y) / 2 };
+    const mid = this.toWorld(this.euro.filter(raw, now));
+    this.handTarget = mid;
+    this.handPoint ??= mid;
+    if (!this.pinched && gap < PINCH_ON) {
+      // Grab where the hand is now, so the band does not jump by what the glide had not caught up yet.
+      this.glide.reset();
+      this.handPoint = this.glide.step(mid, 0);
+      this.press(mid, now);
+    }
+    else if (this.pinched && gap > PINCH_OFF) {
+      // The shot goes by where the hand really was, not where the smoothed band had got to.
+      if (this.rawPinch) this.drag(this.rawPinch);
+      this.release(now);
+    } else if (this.pinched) this.drag(this.handPoint);
+    this.rawPinch = this.pinched ? this.toWorld(raw) : null;
   }
 
   /** Mouse or touch: down, move, up, in world units. */
@@ -509,6 +532,12 @@ export class PinchShot {
 
   /** Advance the world to `now` in fixed steps, then decide what happens next. */
   update(now = performance.now()): void {
+    // Between camera readings, glide the hand (and the band it holds) so it moves at the drawing rate.
+    if (this.handTarget) {
+      this.handPoint = this.glide.step(this.handTarget, this.glideAt ? now - this.glideAt : 16);
+      if (this.pinched && this.handPoint) this.drag(this.handPoint);
+    }
+    this.glideAt = now;
     if (!this.last) this.last = now;
     this.acc += Math.min(100, now - this.last);
     this.last = now;
