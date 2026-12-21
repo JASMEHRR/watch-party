@@ -163,7 +163,7 @@ export class Party {
   /** Moves in the games (g is the game's page, d its own message), passed between the game frames. */
   readonly game: MessageAction<{ g: string; d: JsonValue }>;
   /** The site owner giving someone Pro in the call: a gift code, which only works if it is real. */
-  readonly gift: MessageAction<{ code: string }>;
+  readonly gift: MessageAction<{ code: string; revoke?: boolean }>;
   selfId = '';
 
   constructor(readonly roomId: string, turn?: TurnServerConfig[]) {
@@ -200,7 +200,7 @@ export class Party {
     this.shot = this.room.makeAction<{ how: string }>('shot');
     this.forward = this.room.makeAction<{ of: string; on: boolean }>('fwd');
     this.game = this.room.makeAction<{ g: string; d: JsonValue }>('game');
-    this.gift = this.room.makeAction<{ code: string }>('gift');
+    this.gift = this.room.makeAction<{ code: string; revoke?: boolean }>('gift');
   }
 
   async start(): Promise<void> {

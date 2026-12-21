@@ -197,7 +197,7 @@ function newGiftBody(): string {
   return out.join('');
 }
 
-async function giftId(body: string): Promise<string> {
+export async function giftId(body: string): Promise<string> {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(GIFT_SALT + body));
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 }

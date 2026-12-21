@@ -6,7 +6,7 @@ import { ICONS, installIconStyles } from './icons';
 import { buy, paymentsLive, recoverPayment, type Plan } from './pay';
 import { initPreview, stopPreview } from './preview';
 import { TRIAL_DAYS, formatCode, normalizeCode, onProChange, proState, recheckCode, recheckGift, redeemCode, redeemGift, removeCode, startTrialIfNew } from './pro';
-import { createGift, formatGift, giftBody, giftLink, isOwner, listGifts, revokeGift } from './account';
+import { createGift, formatGift, giftBody, giftId, giftLink, isOwner, listGifts, revokeGift } from './account';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
 import { HandFigure } from './handfigure';
@@ -2198,7 +2198,20 @@ function personActions(userId: string, self: boolean, host: boolean, profile: Pr
     if (hush) actions.append(hush);
   }
   if (!self && isOwner() && !profile?.tv) {
-    actions.append(actionButton('Give Pro', 'sparkles', 'Give them Pro (only you can). It turns on when they sign in with Google.', () => giveProTo(userId), 'give-pro'));
+    // Pro switch for this person (only the owner sees it): on gives them a gift, off takes it back.
+    const given = givenPro()[userId];
+    if (!given && profile?.pro) {
+      const own = document.createElement('span');
+      own.className = 'pro-own';
+      own.textContent = 'Has Pro';
+      own.title = 'They have Pro of their own (a code or a payment), which only they can remove.';
+      actions.append(own);
+    } else {
+      const b = actionButton(given ? 'Pro on' : 'Pro off', 'sparkles', given ? 'Pro is on for them, from you. Press to take it back.' : 'Give them Pro (only you can). It turns on when they sign in with Google.', () => (given ? takeProFrom(userId) : giveProTo(userId)), `give-pro${given ? ' on' : ''}`);
+      b.setAttribute('role', 'switch');
+      b.setAttribute('aria-checked', String(!!given));
+      actions.append(b);
+    }
   }
   if (host && !self) {
     const control = party.control.get();
@@ -6127,21 +6140,62 @@ $('gift-list-btn').addEventListener('click', () => {
   if (!giftListEl.hidden) void renderGiftList();
 });
 
+// Who the owner switched Pro on for, from this device: userId -> the gift's id, so it can be taken back.
+const GIVEN_KEY = 'opi-given-pro';
+function givenPro(): Record<string, { id: string; name: string }> {
+  try {
+    const v = JSON.parse(localStorage.getItem(GIVEN_KEY) || '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
+}
+function setGiven(userId: string, v: { id: string; name: string } | null): void {
+  const all = givenPro();
+  if (v) all[userId] = v;
+  else delete all[userId];
+  localStorage.setItem(GIVEN_KEY, JSON.stringify(all));
+  renderPeople();
+}
+
 /** The owner gives Pro to someone in the call: a gift made for them and sent straight to their browser. */
 function giveProTo(userId: string): void {
   const name = nameOf(userId);
   makeGift(name).then(
-    (body) => {
+    async (body) => {
       const peers = party.peerIdsOf(userId);
       if (!peers.length) throw new Error(`${name} is not connected right now`);
+      setGiven(userId, { id: await giftId(body), name });
       return party.gift.send({ code: formatGift(body) }, { target: peers }).then(() => toast(`Pro ${daysText(Number(giftDays.value) || 0)} sent to ${name}. It turns on when they sign in with Google.`, 'ok', 8000));
     },
   ).catch((err) => toast(`Couldn't give Pro: ${errorText(err)}`, 'error', 9000));
 }
 
+/** Switching Pro off: the gift is cancelled on the server, and their browser is told to check again now. */
+function takeProFrom(userId: string): void {
+  const given = givenPro()[userId];
+  if (!given) return;
+  const name = nameOf(userId);
+  if (!confirm(`Take Pro back from ${name}? It switches off for them straight away.`)) return;
+  revokeGift(given.id)
+    .then(() => {
+      setGiven(userId, null);
+      const peers = party.peerIdsOf(userId);
+      if (peers.length) void party.gift.send({ code: '', revoke: true }, { target: peers }).catch(() => undefined);
+      toast(`Pro is off for ${name}.`, 'ok');
+    })
+    .catch((err) => toast(`Couldn't take Pro back: ${errorText(err)}`, 'error', 9000));
+}
+
 /** A gift sent to you in the call. Fake ones simply fail the check. */
 function wireGifts(): void {
   party.gift.onMessage((msg, { userId }) => {
+    // Taken back: check the gift again (the server says whether it still exists; a fake message changes nothing).
+    if (msg?.revoke === true && userId !== party.selfId) {
+      sessionStorage.removeItem(PENDING_GIFT_KEY);
+      void recheckGift().then((r) => r === 'revoked' && toast(`${nameOf(userId)} switched your Pro gift off.`, 'info', 9000));
+      return;
+    }
     const body = typeof msg?.code === 'string' ? giftBody(msg.code) : null;
     if (!body || userId === party.selfId) return;
     // Nothing is said until the gift checks out, so a fake one from a peer just fails quietly.

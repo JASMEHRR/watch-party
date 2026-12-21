@@ -4,8 +4,8 @@
 2. done  Waiting room (captain lets in, let-in people come back, stays on until turned off)
 3. done  Room names by the captain, clearer pinned rooms, see who is inside before joining
 4. done  Recording shown to every member
-5. doing Pro on/off per person (owner only)
-6. todo  Landing page at /
+5. done, check signed in Pro on/off per person (owner only)
+6. doing Landing page at /
 7. todo  Animated themes
 8. todo  Earthrise visualizer (room audio + optional Spotify)
 9. todo  In-room TV screen (Glass Home style launcher)

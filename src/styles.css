@@ -7269,3 +7269,20 @@ body:not(.tv) .tv-osd {
     padding: 6px;
   }
 }
+
+/* People panel, owner only: Pro switch per person (on is lit), and a plain label for people with their own Pro. */
+.give-pro.on {
+  border-color: rgba(255, 210, 122, 0.7);
+  background: linear-gradient(135deg, rgba(255, 210, 122, 0.35), rgba(242, 158, 76, 0.25));
+  color: #fff4d6;
+}
+.pro-own {
+  align-self: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 210, 122, 0.5);
+  background: rgba(255, 210, 122, 0.12);
+  color: #fff4d6;
+  font-size: 12px;
+  font-weight: 700;
+}
