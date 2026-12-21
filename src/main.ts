@@ -2771,6 +2771,9 @@ function fillPip(w: Window, mode: 'movie' | 'call'): void {
   body.querySelector('.pip-bar')?.remove();
   pipFilled = mode;
   if (mode === 'call') {
+    // The cameras move to the pop-out; here only a Bring back button stays, so they are not shown twice.
+    showPipPlaceholder(tilesEl, 'The cameras are in the pop-out window.');
+    tilesEl.hidden = true;
     pipCall = w.document.createElement('div');
     pipCall.className = 'pip-call';
     body.append(pipCall);
@@ -2779,15 +2782,30 @@ function fillPip(w: Window, mode: 'movie' | 'call'): void {
     return;
   }
   const before = yt?.snapshot();
-  pipPlaceholder = document.createElement('div');
-  pipPlaceholder.className = 'pip-placeholder';
-  pipPlaceholder.textContent = 'Playing in the pop-out window. Close it to bring the movie back here.';
-  stage.before(pipPlaceholder);
+  showPipPlaceholder(stage, 'The movie is playing in the pop-out window.');
   body.append(stage);
   addPipBar(w, 'movie');
   if (yt && before) yt.rebuild(before); // YouTube has to be rebuilt in the new window
   applyCaptionSize();
   resumeMedia();
+}
+
+/** Stands in for what moved to the pop-out: a short line and one Bring back to screen button. */
+function showPipPlaceholder(before: HTMLElement, line: string): void {
+  pipPlaceholder?.remove();
+  const box = document.createElement('div');
+  box.className = 'pip-placeholder';
+  const text = document.createElement('p');
+  text.textContent = line;
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'btn primary';
+  back.id = 'pip-bring-back';
+  back.textContent = 'Bring back to screen';
+  back.addEventListener('click', () => pipWindow?.close());
+  box.append(text, back);
+  before.before(box);
+  pipPlaceholder = box;
 }
 
 function bringStageBack(): void {
@@ -2804,6 +2822,9 @@ window.setInterval(() => {
   pipCall?.remove();
   pipCall = null;
   pipCallItems.clear();
+  pipPlaceholder?.remove();
+  pipPlaceholder = null;
+  tilesEl.hidden = false;
   fillPip(pipWindow, 'movie');
   renderControls();
 }, 1000);
@@ -2844,6 +2865,9 @@ async function togglePip(auto = false): Promise<void> {
     w.addEventListener('pagehide', () => {
       pipBar = null;
       if (pipFilled === 'call') {
+        pipPlaceholder?.remove();
+        pipPlaceholder = null;
+        tilesEl.hidden = false;
         pipCall = null;
         pipCallItems.clear();
       } else if (pipFilled === 'movie') bringStageBack();
@@ -7746,7 +7770,7 @@ let ambientWanted = localStorage.getItem('opi-ambient') !== 'off';
 /** Paints a tiny copy of the frame behind the movie; the page blurs it. YouTube frames can't be read, so no glow there. */
 let ambientBox = '';
 function drawAmbient(): void {
-  const stage = $('stage');
+  // The stage element itself (not looked up by id): while popped out it lives in the other window.
   const on =
     ambientWanted &&
     roomProOn &&
