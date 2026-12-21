@@ -7139,3 +7139,71 @@ body:not(.tv) .tv-osd {
     white-space: nowrap;
   }
 }
+
+/* ---------- Start page: who is inside before joining (see showPeek in main.ts) ---------- */
+.peek {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(10, 30, 60, 0.32);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  text-align: left;
+}
+.peek[hidden] {
+  display: none;
+}
+.peek .eyebrow {
+  margin: 0;
+}
+.peek-line {
+  margin: 0;
+  font-weight: 600;
+}
+.peek-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.peek-people li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 13px;
+  font-weight: 600;
+}
+.peek-dot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ffd27a, #f29e4c);
+  color: #3a2200;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+/* Pinned rooms get their own heading and a warm edge, so they read as kept for good. */
+.pinned-list .recent-room {
+  border-left: 3px solid #ffd27a;
+}
+.pinned-list:empty {
+  display: none;
+}
+#pinned-head,
+#recent-head {
+  margin: 10px 0 6px;
+}
+.room-name-edit input {
+  width: 100%;
+}

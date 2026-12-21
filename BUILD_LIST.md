@@ -2,7 +2,7 @@
 
 1. done  Settings as a real menu with sections + all AI features off switch
 2. done  Waiting room (captain lets in, let-in people come back, stays on until turned off)
-3. doing Room names by the captain, clearer pinned rooms, see who is inside before joining
+3. done  Room names by the captain, clearer pinned rooms, see who is inside before joining
 4. todo  Recording shown to every member
 5. todo  Pro on/off per person (owner only)
 6. todo  Landing page at /
@@ -10,6 +10,7 @@
 8. todo  Earthrise visualizer (room audio + optional Spotify)
 9. todo  In-room TV screen (Glass Home style launcher)
 10. todo Walkthrough video (60 to 90 s mp4, on the landing page)
+11. doing Camera and mic preview before joining
 
 ## Blocked on JasMehr
 - Republish firestore.rules in the Firebase console.

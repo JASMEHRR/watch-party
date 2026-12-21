@@ -28,6 +28,11 @@
           <p class="lead" id="lobby-lead">
             One person brings the movie. Everyone watches the same moment, face to face. No server in between.
           </p>
+          <div class="peek glass" id="peek" aria-live="polite" hidden>
+            <p class="eyebrow">Inside now</p>
+            <p class="peek-line" id="peek-line">Looking in...</p>
+            <ul class="peek-people" id="peek-people"></ul>
+          </div>
         </section>
 
         <section class="lobby-card glass">
@@ -69,7 +74,9 @@
             </div>
           </div>
           <div class="recent" id="recent" hidden>
-            <p class="eyebrow">Jump back in</p>
+            <p class="eyebrow" id="pinned-head" hidden>Pinned rooms</p>
+            <ul class="recent-list pinned-list" id="pinned-list"></ul>
+            <p class="eyebrow" id="recent-head">Jump back in</p>
             <ul class="recent-list" id="recent-list"></ul>
           </div>
           <div class="lobby-foot">
@@ -379,6 +386,7 @@
           </div>
           <div class="settings-group" id="captain-settings" hidden>
             <p class="eyebrow">Captain</p>
+            <label class="field room-name-edit"><span class="field-label">Room name</span><input id="captain-room-name" maxlength="40" placeholder="Friday One Piece night" autocomplete="off" /></label>
             <label class="switch-line" title="New people wait on a holding screen until you let them in. Anyone already here, or let in before, comes straight in. It stays on for your rooms until you turn it off."><span>Waiting room</span><input type="checkbox" role="switch" id="waiting-check" /></label>
             <label class="switch-line" title="Their layout menu locks and follows yours until you turn this off."><span>Everyone sees my layout <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="lock-check" /></label>
             <label class="switch-line" title="Anyone can pick a file, paste a link or choose a film, and they can play and pause what they added. Turn off so only you choose."><span>Everyone can add movies</span><input type="checkbox" role="switch" id="everyone-adds-check" checked /></label>

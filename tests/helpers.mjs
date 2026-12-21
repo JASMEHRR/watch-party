@@ -118,7 +118,7 @@ export async function noGoogleSignIn(ctx) {
   });
 }
 
-export async function person(browser, label, { viewport = { width: 1280, height: 800 }, init, pro = true, autohide = false, trial = false } = {}) {
+export async function person(browser, label, { viewport = { width: 1280, height: 800 }, init, pro = true, autohide = false, trial = false, realTabs = false } = {}) {
   const ctx = await browser.newContext({ viewport, permissions: ['camera', 'microphone'] });
   // Test people have used up their free trial unless a test says trial: true (tests/trial.mjs), so pro: false means no Pro.
   if (!trial) await ctx.addInitScript(() => { try { if (!localStorage.getItem('opi-trial')) localStorage.setItem('opi-trial', JSON.stringify({ start: 1 })); } catch {} });
@@ -127,6 +127,16 @@ export async function person(browser, label, { viewport = { width: 1280, height:
   // Controls that slide away during play would hide buttons from older tests; tests/cinema.mjs turns it on.
   if (!autohide) await steadyControls(ctx);
   else ctx.on('page', openMovieMenuFirst);
+  // Settings now show one section at a time; older tests reach controls in any section, so test browsers show them all.
+  if (!realTabs) await ctx.addInitScript(() => {
+    const add = () => {
+      const st = document.createElement('style');
+      st.textContent = '.settings-sec[hidden]{display:grid !important}';
+      document.head.append(st);
+    };
+    if (document.head) add();
+    else document.addEventListener('DOMContentLoaded', add);
+  });
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${label} pageerror] ${e.message}`));

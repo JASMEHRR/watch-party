@@ -6,7 +6,7 @@ const [siteUrl = 'http://localhost:4173/'] = process.argv.slice(2);
 const { check, state } = makeChecker();
 const browser = await launch();
 try {
-  const a = await person(browser, 'A');
+  const a = await person(browser, 'A', { realTabs: true });
   await join(a, 'A', siteUrl, { cam: false, mic: false });
   await a.click('#settings > summary');
   await sleep(300);

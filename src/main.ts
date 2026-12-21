@@ -233,6 +233,23 @@ function namedRoomId(name: string): string | null {
   return `${slug}-${Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('')}`;
 }
 
+const NAME_A = ['Sunny', 'Golden', 'Stormy', 'Quiet', 'Starry', 'Salty', 'Lucky', 'Misty', 'Brave', 'Cosmic', 'Velvet', 'Neon', 'Cozy', 'Wild', 'Silver', 'Midnight'];
+const NAME_B = ['Harbor', 'Lagoon', 'Voyage', 'Lighthouse', 'Reef', 'Compass', 'Galleon', 'Island', 'Tide', 'Anchor', 'Horizon', 'Cove', 'Sail', 'Current', 'Atlas', 'Beacon'];
+/** A friendly two-word name made from the room id, the same on every device. */
+function funName(id: string): string {
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `${NAME_A[h % NAME_A.length]} ${NAME_B[(h >>> 8) % NAME_B.length]}`;
+}
+const capitalize = (t: string) => t.replace(/\b\w/g, (c) => c.toUpperCase());
+/** What a room is called: the captain's name for it, else the name in its link, else a made-up one. */
+function nameOfRoom(id: string, given?: string | null): string {
+  const g = (given ?? '').trim();
+  if (g) return g;
+  const t = roomTitle(id);
+  return t ? capitalize(t) : funName(id);
+}
+
 /** The name part of a named room ("movie night"), or null for a random id. */
 function roomTitle(id: string): string | null {
   return /-[a-z0-9]{3}$/.test(id) ? id.slice(0, -4).replace(/-/g, ' ') : null;
@@ -395,6 +412,7 @@ function initLobby(): void {
     $('room-name-field').hidden = true;
     $('lobby-lead').textContent = 'Enter your name to join. Headphones stop echo.';
     lobbyBtn.textContent = 'Join the crew';
+    void showPeek(room);
   }
   $('join-form').hidden = !!room;
   lobby.hidden = false;
@@ -522,6 +540,9 @@ function listenToServiceWorker(): void {
 async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic: boolean): Promise<void> {
   myName = name;
   waitingRestored = false;
+  peekStop?.();
+  await peekGone;
+  $('peek').hidden = true;
   // First time this device joins a room: a free Pro trial starts.
   if (startTrialIfNew()) toast(`Your free ${TRIAL_DAYS}-day Pro trial has started. Enjoy everything Pro has.`);
   lobby.hidden = true;
@@ -809,6 +830,11 @@ function wireRoom(): void {
   });
   party.readyCheck.onChange(() => renderReady());
   party.upNext.onChange(() => renderUpNext());
+  party.roomName.onChange(() => {
+    renderStatus();
+    renderRoomName();
+    rememberRoom(true);
+  });
   party.waitingRoom.onChange(() => {
     renderAll();
     renderPeople();
@@ -1661,6 +1687,81 @@ function renderAll(): void {
   renderTiles();
 }
 
+// ---------- Room name: the captain names the room; everyone sees it at the top and in their room list ----------
+const captainNameInput = $<HTMLInputElement>('captain-room-name');
+function renderRoomName(): void {
+  if (!party?.selfId || document.activeElement === captainNameInput) return;
+  captainNameInput.value = party.roomName.get();
+  captainNameInput.placeholder = nameOfRoom(party.roomId);
+}
+captainNameInput.addEventListener('change', () => {
+  if (!party?.isHost()) return renderRoomName();
+  const name = captainNameInput.value.replace(/\s+/g, ' ').trim().slice(0, 40);
+  party.roomName
+    .set(name)
+    .then(() => toast(name ? `Room named ${name}.` : 'Room name cleared.', 'ok'))
+    .catch((err) => toast(errorText(err), 'error'));
+});
+
+// ---------- Looking in before joining: who is inside a room, from its invite link ----------
+/** Joins the room quietly (no profile, so nobody counts it as aboard), reads who is there, and leaves. */
+// Looking in uses this browser's own identity, so it must be gone before joining for real (enterRoom waits).
+let peekStop: (() => void) | null = null;
+let peekGone: Promise<void> = Promise.resolve();
+async function peekRoom(id: string): Promise<{ names: string[]; movie: string | null; name: string } | null> {
+  let look: Party | null = null;
+  let stopped = false;
+  let done!: () => void;
+  peekGone = new Promise<void>((r) => (done = r));
+  peekStop = () => (stopped = true);
+  try {
+    look = new Party(id);
+    await look.start();
+    // Finding the others takes a few seconds (discovery relays, then a direct link). Names show as they come.
+    const until = Date.now() + 15000;
+    let names: string[] = [];
+    let firstSeen = 0;
+    while (Date.now() < until && !stopped) {
+      await new Promise((r) => setTimeout(r, 500));
+      names = [...look.present()]
+        .filter((u) => u !== look!.selfId)
+        .map((u) => look!.profiles.get(u))
+        .filter((p): p is NonNullable<typeof p> => !!p && p.seated !== false)
+        .map((p) => p.name);
+      if (names.length && !firstSeen) firstSeen = Date.now();
+      if (firstSeen && Date.now() - firstSeen > 2000) break;
+    }
+    return { names, movie: look.movie.get()?.name ?? null, name: nameOfRoom(id, look.roomName.get()) };
+  } catch {
+    return null;
+  } finally {
+    peekStop = null;
+    await look?.leave().catch(() => undefined);
+    done();
+  }
+}
+async function showPeek(id: string): Promise<void> {
+  const box = $('peek');
+  box.hidden = false;
+  const seen = await peekRoom(id);
+  if (!lobby.hidden && seen) {
+    $('lobby-title').textContent = `You're invited to ${seen.name}`;
+    $('peek-line').textContent = seen.names.length
+      ? [`${seen.names.length} inside`, seen.movie ? `watching ${seen.movie}` : ''].filter(Boolean).join(', ')
+      : 'Nobody is inside yet. You could be the first.';
+    $('peek-people').replaceChildren(
+      ...seen.names.slice(0, 12).map((n) => {
+        const li = document.createElement('li');
+        const dot = document.createElement('span');
+        dot.className = 'peek-dot';
+        dot.textContent = n.trim().slice(0, 1).toUpperCase() || '?';
+        li.append(dot, document.createTextNode(n));
+        return li;
+      }),
+    );
+  } else if (!seen) box.hidden = true;
+}
+
 function renderStatus(): void {
   renderWaiting();
   rememberRoom();
@@ -1682,8 +1783,7 @@ function renderStatus(): void {
         ? ' · you can control playback'
         : '';
   const aboard = roomProOn ? `${online.size} aboard` : `${online.size} of ${FREE_SEATS} aboard`;
-  const title = roomTitle(party.roomId);
-  statusEl.textContent = `${title ? `${title} · ` : ''}${aboard} · ${hostText}${controlText}`;
+  statusEl.textContent = `${nameOfRoom(party.roomId, party.roomName.get())} · ${aboard} · ${hostText}${controlText}`;
   const hands = [...online].filter((id) => (id === party.selfId ? handUp : party.profiles.get(id)?.hand)).length;
   peopleCount.textContent = hands ? `${online.size} · ✋${hands}` : String(online.size);
   hostBanner.hidden = party.isHost() || party.hostOnline();
@@ -6768,6 +6868,8 @@ interface RecentRoom {
   at: number;
   movie?: string;
   people?: string[];
+  /** The room's name when last seen. */
+  name?: string;
   /** Pinned rooms stay at the top and never expire. */
   pinned?: boolean;
 }
@@ -6816,7 +6918,7 @@ function rememberRoom(force = false): void {
   const people = [...new Set([...here, ...(before?.people ?? [])])].slice(0, 4);
   const movie = party.movie.get()?.name ?? before?.movie;
   const pinned = before?.pinned === true ? { pinned: true } : {};
-  saveRecent([{ id: party.roomId, at: Date.now(), movie, people, ...pinned }, ...list.filter((r) => r.id !== party.roomId)]);
+  saveRecent([{ id: party.roomId, at: Date.now(), movie, people, name: nameOfRoom(party.roomId, party.roomName.get()), ...pinned }, ...list.filter((r) => r.id !== party.roomId)]);
 }
 
 function toggleRoomPin(id: string): void {
@@ -6845,10 +6947,16 @@ function listNames(names: string[]): string {
 
 function renderRecent(): void {
   const all = roomFromHash() ? [] : loadRecent();
-  const rooms = [...all.filter((r) => r.pinned), ...all.filter((r) => !r.pinned).slice(0, 4)];
-  $('recent').hidden = rooms.length === 0;
-  $('recent-list').replaceChildren(
-    ...rooms.map((r) => {
+  const pinnedRooms = all.filter((r) => r.pinned);
+  const recentRooms = all.filter((r) => !r.pinned).slice(0, 4);
+  $('recent').hidden = pinnedRooms.length + recentRooms.length === 0;
+  $('pinned-head').hidden = pinnedRooms.length === 0;
+  $('recent-head').hidden = recentRooms.length === 0;
+  $('pinned-list').replaceChildren(...pinnedRooms.map(recentItem));
+  $('recent-list').replaceChildren(...recentRooms.map(recentItem));
+}
+/** One room in the start page list: its name, then the movie, who was there and when. */
+function recentItem(r: RecentRoom): HTMLLIElement {
       const people = Array.isArray(r.people) ? r.people.filter((p): p is string => typeof p === 'string') : [];
       const li = document.createElement('li');
       const a = document.createElement('a');
@@ -6856,11 +6964,10 @@ function renderRecent(): void {
       a.href = `#room=${r.id}`;
       const title = document.createElement('span');
       title.className = 'recent-title';
-      const named = roomTitle(r.id);
-      title.textContent = people.length ? `${named ? `${named} · ` : ''}With ${listNames(people)}` : (named ?? 'Your room');
+      title.textContent = nameOfRoom(r.id, typeof r.name === 'string' ? r.name : null);
       const sub = document.createElement('span');
       sub.className = 'recent-sub';
-      sub.textContent = [typeof r.movie === 'string' ? r.movie : '', timeAgo(r.at)].filter(Boolean).join(' · ');
+      sub.textContent = [typeof r.movie === 'string' ? r.movie : '', people.length ? `last with ${listNames(people)}` : '', timeAgo(r.at)].filter(Boolean).join(' · ');
       a.append(title, sub);
       a.addEventListener('click', (e) => {
         e.preventDefault();
@@ -6891,8 +6998,6 @@ function renderRecent(): void {
       li.classList.toggle('pinned', !!r.pinned);
       li.append(a, pin, forget);
       return li;
-    }),
-  );
 }
 window.addEventListener('pagehide', () => rememberRoom(true));
 

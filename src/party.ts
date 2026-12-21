@@ -126,6 +126,8 @@ export class Party {
   readonly movie: SharedState<MovieMeta | null>;
   readonly playback: SharedState<Playback | null>;
   readonly profiles: UserState<Profile | null>;
+  /** The room's name, set by the captain (empty: the name in the room link, or a made-up two-word name). */
+  readonly roomName: SharedState<string>;
   readonly control: SharedState<Control>;
   /** The layout the captain locked for everyone, or null when each person picks their own. */
   readonly layoutLock: SharedState<string | null>;
@@ -176,6 +178,7 @@ export class Party {
     this.movie = this.room.makeState<MovieMeta | null>('movie', null, { maxBytes: 4096 });
     this.playback = this.room.makeState<Playback | null>('playback', null);
     this.profiles = this.room.makeUserState<Profile | null>('profile', null, { maxBytes: 16384 });
+    this.roomName = this.room.makeState<string>('room-name', '', { maxBytes: 256 });
     this.control = this.room.makeState<Control>('control', { everyone: true, users: [] });
     this.layoutLock = this.room.makeState<string | null>('layout-lock', null);
     this.denoiseAll = this.room.makeState<boolean>('denoise-all', false);
@@ -238,6 +241,8 @@ export class Party {
     const ids = this.present();
     if (this.selfId && this.isWaiting(this.selfId)) return new Set([this.selfId]);
     for (const id of ids) if (id !== this.selfId && this.isWaiting(id)) ids.delete(id);
+    // Someone with no profile is only looking in from the start page (peekRoom in main.ts): not aboard.
+    for (const id of ids) if (id !== this.selfId && !this.profiles.get(id)) ids.delete(id);
     return ids;
   }
 
