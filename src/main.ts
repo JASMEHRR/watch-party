@@ -603,6 +603,9 @@ const askedFor = new Map<string, { helper: string; at: number; tries: number }>(
 
 /** People who joined with Send to TV, from their profile. */
 const tvsUnsent = new Set<string>();
+/** How long someone must stay gone before the chat says they left. */
+const LEAVE_GRACE_MS = 10_000;
+
 function isTvUser(userId: string | null | undefined): boolean {
   return !!userId && !!party.profiles.get(userId)?.tv;
 }
@@ -713,9 +716,15 @@ function wireRoom(): void {
   room.onUserLeave(({ userId }) => {
     remoteStreams.delete(userId);
     screenStreams.delete(userId);
+    // A short drop (Wi-Fi blip, network switch) usually comes back by itself in a few seconds. Only say
+    // someone left once they have been gone for LEAVE_GRACE_MS, so a blip is not a left-and-joined pair in chat.
     if (announced.has(userId)) {
-      systemMessage(`${nameOf(userId)} left`);
-      announced.delete(userId);
+      const name = nameOf(userId);
+      window.setTimeout(() => {
+        if (party.online().has(userId) || !announced.has(userId)) return;
+        systemMessage(`${name} left`);
+        announced.delete(userId);
+      }, LEAVE_GRACE_MS);
     }
     renderAll();
   });
