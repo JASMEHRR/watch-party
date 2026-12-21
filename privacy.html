@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy · OnePieceIt</title>
+    <meta name="description" content="What OnePieceIt sees, keeps and shares: no recording, no video on any server." />
+    <link rel="stylesheet" href="/src/privacy.css" />
+  </head>
+  <body>
+    <main class="privacy">
+      <a class="back" href="/">OnePieceIt</a>
+      <h1>Your privacy</h1>
+      <p class="lead">Short version: OnePieceIt does not record you, and your camera, voice and movie never go to a OnePieceIt server. There is no server that could keep them.</p>
+
+      <section>
+        <h2>Are we recording you?</h2>
+        <p>No. OnePieceIt has no recording on its side. Your camera and voice go straight from your browser to the browsers of the people in your room, encrypted on the way (WebRTC, which every call in a browser uses).</p>
+        <p>Someone in the room can record the room to a file on their own device with the Record button. When they do, everyone sees a red Recording badge with their name, and the chat says when it starts and stops. Nobody can turn that notice off.</p>
+        <p>What no website can stop: anyone can point a phone at their screen or use their computer's own screen recorder. Only watch with people you trust.</p>
+      </section>
+
+      <section>
+        <h2>Where your camera and voice go</h2>
+        <ul>
+          <li>Straight to the people in your room, browser to browser.</li>
+          <li>If two people's networks cannot reach each other directly, the call can pass through a relay server. The relay only passes on the encrypted stream; it cannot see or hear it, and keeps nothing.</li>
+          <li>To find each other, browsers use free public message relays (Nostr). They carry the "I'm here" messages that start a connection, sealed with your room name, never the video or sound.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>The movie</h2>
+        <p>The movie goes from the person who added it straight to the others, in pieces, browser to browser. It is saved only in each viewer's own browser storage so it plays smoothly, and you can delete it from Downloads on the site. It is never uploaded to us.</p>
+      </section>
+
+      <section>
+        <h2>The AI features (privacy guard, sleep timer, effects, games)</h2>
+        <p>They run entirely on your own device. A face or hand model is downloaded once from Google's model library, then it looks at your camera on your computer, a few times a second. Nothing it sees is sent anywhere, saved, or shared with the room.</p>
+        <p><b>Privacy guard</b> (off unless you turn it on): it counts the faces in your camera. If a second person is in view for a moment, it turns your camera and mic off and hides the screen. It does not know who anyone is; it only counts faces. Turn it off any time in Settings.</p>
+      </section>
+
+      <section>
+        <h2>What is kept, and where</h2>
+        <ul>
+          <li><b>On your device:</b> your name, settings, recent rooms, and pieces of movies you watched. Clearing the site's data removes all of it.</li>
+          <li><b>With Google sign-in (optional):</b> Google tells us your email and name. Firebase (Google) keeps which Pro code or gift belongs to which account, nothing else.</li>
+          <li><b>Payments (when Pro is bought):</b> handled by the payment company. We never see your card or UPI details.</li>
+          <li><b>Chat:</b> sent browser to browser and gone when everyone leaves. We keep no copy.</li>
+        </ul>
+        <p>No ads, no tracking, no analytics, nothing sold.</p>
+      </section>
+
+      <section>
+        <h2>Questions</h2>
+        <p>Write to <span id="mail">the email on the Pro page</span>.</p>
+      </section>
+      <p class="links"><a href="/terms.html">Terms, refunds and contact</a><span>Last updated 21 December 2026</span></p>
+    </main>
+    <script>
+      document.getElementById('mail').textContent = ['jasmehr2005', 'gmail.com'].join('@');
+    </script>
+  </body>
+</html>

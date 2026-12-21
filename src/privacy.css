@@ -1,0 +1,72 @@
+/* Privacy and terms pages: one glass card on the OnePieceIt sky. */
+:root {
+  --font: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font);
+  color: #f4f8fc;
+  line-height: 1.65;
+  background:
+    radial-gradient(60vw 40vw at 78% 12%, rgba(255, 244, 214, 0.45), transparent 60%),
+    linear-gradient(180deg, #2f86d9 0%, #4f9fe4 40%, #1d6cbc 70%, #0b3f7a 100%) fixed;
+  padding: clamp(16px, 5vw, 56px) 16px;
+}
+.privacy {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: clamp(22px, 4vw, 44px);
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(8, 40, 86, 0.38);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+.back {
+  color: #fff3c4;
+  font-weight: 700;
+  text-decoration: none;
+}
+.back::before {
+  content: '← ';
+}
+h1 {
+  font-size: clamp(30px, 5vw, 44px);
+  line-height: 1.1;
+  margin: 14px 0 10px;
+}
+.lead {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+section {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+h2 {
+  font-size: 21px;
+  margin: 0 0 8px;
+}
+p,
+li {
+  font-size: 16px;
+}
+ul {
+  padding-left: 20px;
+}
+a {
+  color: #fff3c4;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 28px;
+  font-size: 15px;
+}
