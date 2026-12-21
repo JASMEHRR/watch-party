@@ -241,8 +241,6 @@ export class Party {
     const ids = this.present();
     if (this.selfId && this.isWaiting(this.selfId)) return new Set([this.selfId]);
     for (const id of ids) if (id !== this.selfId && this.isWaiting(id)) ids.delete(id);
-    // Someone with no profile is only looking in from the start page (peekRoom in main.ts): not aboard.
-    for (const id of ids) if (id !== this.selfId && !this.profiles.get(id)) ids.delete(id);
     return ids;
   }
 

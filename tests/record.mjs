@@ -18,17 +18,24 @@ try {
   await waitFor(() => cap.$$eval('.tile', (t) => t.length === 2), 30000);
   await sleep(1500);
 
-  check('nobody is recording at first', await friend.$eval('#rec-badge', (e) => e.hidden));
+  check('at first everyone sees Not recorded', await friend.$eval('#rec-badge', (e) => !e.hidden && e.classList.contains('off') && e.textContent === 'Not recorded'));
   await cap.click('#rec-btn');
   const capOn = await waitFor(() => cap.$eval('#rec-btn', (b) => b.getAttribute('aria-pressed') === 'true'), 10000);
   check('the captain starts recording', !!capOn);
-  const badge = await waitFor(() => friend.$eval('#rec-badge', (e) => (!e.hidden ? e.title : null)), 10000);
+  const badge = await waitFor(() => friend.$eval('#rec-badge', (e) => (!e.classList.contains('off') ? e.title : null)), 10000);
+  check('the badge itself names who is recording', (await friend.textContent('#rec-badge')) === 'Recording: Cap');
   check('the friend sees the Recording badge', !!badge && /Cap is recording/.test(badge), badge || '');
   const said = await waitFor(() => friend.evaluate(() => [...document.querySelectorAll('.toast')].some((t) => /Cap is recording this room/.test(t.textContent))), 5000);
   check('the friend is told it started', !!said);
   check('the chat says so too', /Cap started recording this room/.test(await friend.$eval('#messages', (e) => e.textContent)));
   check('the captain sees the badge as well', await cap.$eval('#rec-badge', (e) => !e.hidden && /You are recording/.test(e.title)));
   await friend.screenshot({ path: 'E:/imp/scratch/watch-party/record-friend.png' });
+  // Someone opening the invite link is warned before joining.
+  const look = await person(browser, 'look');
+  await look.goto(cap.url());
+  const warn = await waitFor(() => look.$eval('#peek-rec', (e) => (!e.hidden ? e.textContent : null)), 30000);
+  check('the invite page warns the room is being recorded', /Being recorded by Cap/.test(warn || ''), warn || '');
+  await look.close();
   await sleep(5000);
 
   const download = cap.waitForEvent('download', { timeout: 20000 });
@@ -53,8 +60,8 @@ try {
     }, b64).catch((e) => ({ error: e.message }));
     check('it plays back as a video with sound', plays.w > 0 && plays.t > 0.3 && plays.audio, JSON.stringify(plays));
   }
-  const off = await waitFor(() => friend.$eval('#rec-badge', (e) => e.hidden), 10000);
-  check('the badge goes away for the friend', !!off);
+  const off = await waitFor(() => friend.$eval('#rec-badge', (e) => e.classList.contains('off') && e.textContent === 'Not recorded'), 10000);
+  check('the badge goes back to Not recorded for the friend', !!off);
   const told = await waitFor(() => friend.evaluate(() => [...document.querySelectorAll('.toast')].some((t) => /Cap stopped recording/.test(t.textContent))), 5000);
   check('the friend is told it stopped', !!told);
 

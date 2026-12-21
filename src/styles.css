@@ -7237,3 +7237,35 @@ body:not(.tv) .tv-osd {
   border-radius: 18px;
   isolation: isolate;
 }
+
+/* Recording badge, always shown in a room: green Not recorded, or red Recording: who. */
+.rec-badge.off {
+  border-color: rgba(110, 231, 168, 0.45);
+  background: rgba(10, 60, 40, 0.35);
+  color: #d1fae5;
+  backdrop-filter: blur(10px);
+}
+.rec-badge.off::before {
+  background: #34d399;
+  animation: none;
+}
+.peek-rec {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  background: rgba(127, 29, 29, 0.45);
+  color: #fee2e2;
+  font-size: 13px;
+  font-weight: 600;
+}
+.peek-rec[hidden] {
+  display: none;
+}
+@media (max-width: 640px) {
+  .rec-badge.off {
+    font-size: 0;
+    gap: 0;
+    padding: 6px;
+  }
+}

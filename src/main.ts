@@ -542,7 +542,6 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   myName = name;
   waitingRestored = false;
   peekStop?.();
-  await peekGone;
   // Let go of the camera check so the call can open the camera and mic.
   stopPreview();
   $('peek').hidden = true;
@@ -573,7 +572,11 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   if (!wantMic) setTrackEnabled(localStream, 'audio', false);
   void applyDenoise();
 
-  party = new Party(roomId, await fetchTurnServers());
+  // Already connected while looking in from the invite page: carry on with that connection.
+  const early = peekParty?.roomId === roomId ? peekParty : null;
+  if (peekParty && !early) void peekParty.leave().catch(() => undefined);
+  peekParty = null;
+  party = early ?? new Party(roomId, await fetchTurnServers());
   wireRoom();
   await party.start();
   if (party.removed.get().includes(party.selfId)) {
@@ -1708,17 +1711,17 @@ captainNameInput.addEventListener('change', () => {
 
 // ---------- Looking in before joining: who is inside a room, from its invite link ----------
 /** Joins the room quietly (no profile, so nobody counts it as aboard), reads who is there, and leaves. */
-// Looking in uses this browser's own identity, so it must be gone before joining for real (enterRoom waits).
+// Looking in opens this browser's real connection to the room early, without a profile, so nobody counts it as
+// aboard. Pressing Join then keeps using that same connection (enterRoom takes it over): two connections from
+// one browser to one room confuse the others, and leaving one drops the discovery relays the other uses.
+let peekParty: Party | null = null;
 let peekStop: (() => void) | null = null;
-let peekGone: Promise<void> = Promise.resolve();
-async function peekRoom(id: string): Promise<{ names: string[]; movie: string | null; name: string } | null> {
-  let look: Party | null = null;
+async function peekRoom(id: string): Promise<{ names: string[]; movie: string | null; name: string; recording: string[] } | null> {
   let stopped = false;
-  let done!: () => void;
-  peekGone = new Promise<void>((r) => (done = r));
   peekStop = () => (stopped = true);
   try {
-    look = new Party(id);
+    const look = new Party(id, await fetchTurnServers());
+    peekParty = look;
     await look.start();
     // Finding the others takes a few seconds (discovery relays, then a direct link). Names show as they come.
     const until = Date.now() + 15000;
@@ -1727,20 +1730,22 @@ async function peekRoom(id: string): Promise<{ names: string[]; movie: string | 
     while (Date.now() < until && !stopped) {
       await new Promise((r) => setTimeout(r, 500));
       names = [...look.present()]
-        .filter((u) => u !== look!.selfId)
-        .map((u) => look!.profiles.get(u))
+        .filter((u) => u !== look.selfId)
+        .map((u) => look.profiles.get(u))
         .filter((p): p is NonNullable<typeof p> => !!p && p.seated !== false)
         .map((p) => p.name);
       if (names.length && !firstSeen) firstSeen = Date.now();
       if (firstSeen && Date.now() - firstSeen > 2000) break;
     }
-    return { names, movie: look.movie.get()?.name ?? null, name: nameOfRoom(id, look.roomName.get()) };
+    const recording = [...look.present()]
+      .map((u) => look.profiles.get(u))
+      .filter((p): p is NonNullable<typeof p> => !!p?.rec)
+      .map((p) => p.name);
+    return { names, movie: look.movie.get()?.name ?? null, name: nameOfRoom(id, look.roomName.get()), recording };
   } catch {
     return null;
   } finally {
     peekStop = null;
-    await look?.leave().catch(() => undefined);
-    done();
   }
 }
 async function showPeek(id: string): Promise<void> {
@@ -1752,6 +1757,9 @@ async function showPeek(id: string): Promise<void> {
     $('peek-line').textContent = seen.names.length
       ? [`${seen.names.length} inside`, seen.movie ? `watching ${seen.movie}` : ''].filter(Boolean).join(', ')
       : 'Nobody is inside yet. You could be the first.';
+    const rec = $('peek-rec');
+    rec.hidden = !seen.recording.length;
+    rec.textContent = seen.recording.length ? `Being recorded by ${listNames(seen.recording)}. You'll be in the recording if you join.` : '';
     $('peek-people').replaceChildren(
       ...seen.names.slice(0, 12).map((n) => {
         const li = document.createElement('li');
@@ -1785,7 +1793,9 @@ function renderStatus(): void {
       : party.canControl()
         ? ' · you can control playback'
         : '';
-  const aboard = roomProOn ? `${online.size} aboard` : `${online.size} of ${FREE_SEATS} aboard`;
+  // Someone with no profile is only looking in from the start page (peekRoom): not counted as aboard.
+  const seen = [...online].filter((id) => id === party.selfId || party.profiles.get(id)).length;
+  const aboard = roomProOn ? `${seen} aboard` : `${seen} of ${FREE_SEATS} aboard`;
   statusEl.textContent = `${nameOfRoom(party.roomId, party.roomName.get())} · ${aboard} · ${hostText}${controlText}`;
   const hands = [...online].filter((id) => (id === party.selfId ? handUp : party.profiles.get(id)?.hand)).length;
   peopleCount.textContent = hands ? `${online.size} · ✋${hands}` : String(online.size);
@@ -4000,8 +4010,13 @@ function renderRecBadge(): void {
   for (const id of party.online()) {
     if (id !== party.selfId && party.profiles.get(id)?.rec) who.push(nameOf(id));
   }
-  recBadge.hidden = !who.length;
-  recBadge.title = who.length ? `${listNames(who)} ${who.length === 1 && who[0] !== 'You' ? 'is' : 'are'} recording this room` : '';
+  // Always shown, so everyone knows either way: a calm Not recorded, or who is recording right now.
+  recBadge.hidden = false;
+  recBadge.classList.toggle('off', !who.length);
+  recBadge.textContent = who.length ? `Recording: ${listNames(who)}` : 'Not recorded';
+  recBadge.title = who.length
+    ? `${listNames(who)} ${who.length === 1 && who[0] !== 'You' ? 'is' : 'are'} recording this room to a file on their device`
+    : 'Nobody is recording this room. If someone starts, everyone sees it here.';
 }
 
 /** Tells everyone when someone starts or stops recording (and about a recording already going when they join). */

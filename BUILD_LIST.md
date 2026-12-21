@@ -3,8 +3,8 @@
 1. done  Settings as a real menu with sections + all AI features off switch
 2. done  Waiting room (captain lets in, let-in people come back, stays on until turned off)
 3. done  Room names by the captain, clearer pinned rooms, see who is inside before joining
-4. doing Recording shown to every member
-5. todo  Pro on/off per person (owner only)
+4. done  Recording shown to every member
+5. doing Pro on/off per person (owner only)
 6. todo  Landing page at /
 7. todo  Animated themes
 8. todo  Earthrise visualizer (room audio + optional Spotify)
