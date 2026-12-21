@@ -10,7 +10,7 @@ Status: todo / doing / done (commit) / blocked (what is needed)
 6. done  8-ball pool by camera: steadier hand tracking.
 7. done  3-day free Pro trial for new people.
 8. done  Razorpay payments that turn on Pro.
-9. doing Loophole check on Pro, trial, gifts and payments.
+9. done  Loophole check on Pro, trial, gifts and payments.
    Note: tests/movie-start.mjs has 2 old failures (friend frames stall at 9, bar seek) that also fail on the live site before this change.
    Note: tests/e2e.mjs now crashes the test browser right after "friend presses play" on every version, including the one from before 21 Dec, so it is the test machine, not the site.
 
@@ -18,3 +18,16 @@ Status: todo / doing / done (commit) / blocked (what is needed)
 - Relay server for calls (fixes "can't join" on strict Wi-Fi and mobile data): free Metered account at metered.ca (no card, 20 GB a month). In Vercel, set METERED_DOMAIN (like yourname.metered.live) and METERED_API_KEY. api/turn.js already uses them.
 - Pro gifts: republish firestore.rules in the Firebase console.
 - Razorpay: keys and webhook secret in Vercel (see chat).
+
+## Loophole check (21 Dec)
+Fixed:
+- Razorpay: an approved but uncollected payment no longer gives Pro. It is collected first.
+- Razorpay: a refund takes the bought time back (webhook event payment.refunded).
+- Prices are set on the server, and the amount, currency, order and buyer are re-read from Razorpay. The page cannot change the price.
+- A free trial no longer switches Pro on for the whole room.
+Already safe:
+- Codes: the public list holds slow hashes, and claim ids need the code itself, so nobody can claim a code they don't have.
+- Gifts: claimed once, by one account. Paid Pro and trial starts: only the server or a write-once rule can set them.
+Open, by design (tell me if you want any closed):
+- Someone signed out can get a new 3-day trial by clearing site data or using a private window. Closing it means requiring sign-in for the trial.
+- OnePieceIt runs in the browser and peer to peer, so a person who knows browser dev tools can switch Pro features on for themselves. Every client-side app has this. Keeping money flowing through Razorpay is what matters, and that part is checked on the server.

@@ -1,7 +1,8 @@
 // Razorpay calls this when a payment goes through (events payment.captured and order.paid), so Pro is granted
-// even if the buyer closed the tab before the page could confirm. Checked with RAZORPAY_WEBHOOK_SECRET against
+// even if the buyer closed the tab before the page could confirm, and when one is refunded (payment.refunded),
+// which takes the bought time back. Checked with RAZORPAY_WEBHOOK_SECRET against
 // the exact bytes Razorpay sent.
-import { grant, hmac, keys, sameSig } from './_pay.js';
+import { grant, hmac, keys, revoke, sameSig } from './_pay.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -23,8 +24,19 @@ export default async function handler(req, res) {
   } catch {
     return res.status(400).json({ error: 'Bad body' });
   }
-  if (event.event !== 'payment.captured' && event.event !== 'order.paid') return res.status(200).json({ ignored: event.event });
   const payment = event.payload?.payment?.entity;
+  if (event.event === 'payment.refunded') {
+    if (!payment?.id) return res.status(200).json({ ignored: 'no payment' });
+    try {
+      const r = await revoke(payment.id);
+      return res.status(200).json({ ok: true, changed: r.changed });
+    } catch (err) {
+      // Answered 500 so Razorpay tries again later.
+      console.error('razorpay webhook revoke failed', err);
+      return res.status(500).json({ ok: false });
+    }
+  }
+  if (event.event !== 'payment.captured' && event.event !== 'order.paid') return res.status(200).json({ ignored: event.event });
   if (!payment?.id || !payment?.order_id) return res.status(200).json({ ignored: 'no payment' });
   try {
     const g = await grant(payment.order_id, payment.id);
