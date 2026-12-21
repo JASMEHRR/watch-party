@@ -521,6 +521,7 @@ function listenToServiceWorker(): void {
 // ---------- Room ----------
 async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic: boolean): Promise<void> {
   myName = name;
+  waitingRestored = false;
   // First time this device joins a room: a free Pro trial starts.
   if (startTrialIfNew()) toast(`Your free ${TRIAL_DAYS}-day Pro trial has started. Enjoy everything Pro has.`);
   lobby.hidden = true;
@@ -1893,6 +1894,38 @@ function playChime(): void {
   }
 }
 
+// The captain's device remembers the waiting room switch (for good, every room) and who was let in (per room),
+// so after everyone leaves and the room starts again, the waiting room is back on and people already let in
+// come straight back in. A person is known by their browser (the same browser keeps the same id).
+const WAITING_KEY = 'opi-waiting-on';
+const admittedKey = () => `opi-admitted:${party.roomId}`;
+let waitingRestored = false;
+function rememberWaitingRoom(): void {
+  let saved: string[] = [];
+  try {
+    saved = JSON.parse(localStorage.getItem(admittedKey()) || '[]');
+  } catch {
+    saved = [];
+  }
+  const now = party.admitted.get();
+  const merged = [...new Set([...saved, ...now])].slice(-300);
+  if (merged.length !== now.length) {
+    party.admitted.set(merged).catch(() => undefined);
+    return; // the change comes back here
+  }
+  if (merged.length !== saved.length) localStorage.setItem(admittedKey(), JSON.stringify(merged));
+  if (!waitingRestored) {
+    waitingRestored = true;
+    if (localStorage.getItem(WAITING_KEY) === 'on' && party.waitingRoom.get() !== true) {
+      const here = [...party.present()];
+      party.admitted
+        .set([...new Set([...merged, ...here])])
+        .then(() => party.waitingRoom.set(true))
+        .catch(() => undefined);
+    }
+  }
+}
+
 function letIn(ids: string[]): void {
   const now = party.admitted.get();
   party.admitted.set([...now.filter((u) => !ids.includes(u)), ...ids]).catch((e) => toast(errorText(e), 'error'));
@@ -1933,6 +1966,7 @@ function renderWaiting(): void {
 
   // The captain's side: the switch, the list in the People panel and the card that asks
   const host = party.isHost();
+  if (host) rememberWaitingRoom();
   waitingCheck.checked = party.waitingRoom.get() === true;
   const waiting = host ? party.waiting().filter((id) => party.profiles.get(id)) : [];
   $('waiting-list').hidden = waiting.length === 0;
@@ -1988,6 +2022,9 @@ waitingCheck.addEventListener('change', () => {
     return;
   }
   const on = waitingCheck.checked;
+  // The switch stays as the captain left it, for every room they captain, until they turn it off.
+  if (on) localStorage.setItem(WAITING_KEY, 'on');
+  else localStorage.removeItem(WAITING_KEY);
   // Everyone here now stays in; only people who arrive later wait
   const ready = on ? party.admitted.set([...new Set([...party.admitted.get(), ...party.present()])]) : Promise.resolve();
   ready
