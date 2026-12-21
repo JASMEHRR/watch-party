@@ -154,6 +154,8 @@ export class Party {
   readonly hostCmd: MessageAction<{ type: 'mute' | 'lower-hand' }>;
   /** Emoji reactions that float up over the movie. */
   readonly react: MessageAction<{ emoji: string }>;
+  /** Someone pressed a screenshot shortcut (see watchScreenshots in main.ts). */
+  readonly shot: MessageAction<{ how: string }>;
   /** Asks someone to send on a camera this browser cannot get directly (Wi-Fi that blocks direct links). */
   readonly forward: MessageAction<{ of: string; on: boolean }>;
   /** Moves in the games (g is the game's page, d its own message), passed between the game frames. */
@@ -192,6 +194,7 @@ export class Party {
     this.admitted = this.room.makeState<string[]>('admitted', [], { maxBytes: 16384 });
     this.hostCmd = this.room.makeAction<{ type: 'mute' | 'lower-hand' }>('host-cmd');
     this.react = this.room.makeAction<{ emoji: string }>('react');
+    this.shot = this.room.makeAction<{ how: string }>('shot');
     this.forward = this.room.makeAction<{ of: string; on: boolean }>('fwd');
     this.game = this.room.makeAction<{ g: string; d: JsonValue }>('game');
     this.gift = this.room.makeAction<{ code: string }>('gift');

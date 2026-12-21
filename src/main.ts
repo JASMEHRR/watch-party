@@ -890,6 +890,14 @@ function wireRoom(): void {
 
   party.game.onMessage((msg, { userId }) => onGameMessage(msg, userId));
 
+  party.shot.onMessage((msg, { userId }) => {
+    const how = typeof msg?.how === 'string' ? msg.how.slice(0, 40) : 'a screenshot shortcut';
+    const last = shotSeen.get(userId) ?? 0;
+    if (performance.now() - last < 5000) return; // one note per person every few seconds
+    shotSeen.set(userId, performance.now());
+    toast(`${nameOf(userId)} may have taken a screenshot (${how}).`);
+    systemMessage(`${nameOf(userId)} may have taken a screenshot.`);
+  });
   party.react.onMessage((msg, { userId }) => {
     if (msg?.emoji === HAT) dropHat(userId);
     else if (typeof msg?.emoji === 'string' && REACTIONS.includes(msg.emoji)) showReaction(userId, msg.emoji);
@@ -4456,6 +4464,27 @@ for (const emoji of REACTIONS) {
   b.addEventListener('click', () => sendReaction(emoji));
   $('react-pop').append(b);
 }
+
+// ---------- Screenshot notices ----------
+// A web page cannot see screenshots. It can see the keys for them on a computer: Print Screen, Windows' snip
+// (Win+Shift+S) and Mac's Cmd+Shift+3, 4 or 5. Pressing one tells the room, like Snapchat does. Phone screenshots,
+// screen recorders started another way and a camera pointed at the screen cannot be noticed.
+const shotSeen = new Map<string, number>();
+let lastShotSent = 0;
+function tellRoomScreenshot(how: string): void {
+  if (!party?.selfId || performance.now() - lastShotSent < 3000) return;
+  lastShotSent = performance.now();
+  toast('The room was told you may have taken a screenshot.');
+  party.shot.send({ how }).catch(() => undefined);
+}
+addEventListener('keyup', (e) => {
+  if (e.key === 'PrintScreen') tellRoomScreenshot('Print Screen');
+});
+addEventListener('keydown', (e) => {
+  if (e.key === 'PrintScreen') tellRoomScreenshot('Print Screen');
+  else if (e.metaKey && e.shiftKey && ['3', '4', '5'].includes(e.key)) tellRoomScreenshot('Mac screenshot keys');
+  else if (e.metaKey && e.shiftKey && e.key.toLowerCase() === 's') tellRoomScreenshot('Windows snip');
+});
 
 function sendReaction(emoji: string): void {
   if (!roomProOn && !FREE_REACTIONS.includes(emoji)) {
