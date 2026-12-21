@@ -7193,9 +7193,10 @@ body:not(.tv) .tv-osd {
   font-weight: 800;
 }
 
-/* Pinned rooms get their own heading and a warm edge, so they read as kept for good. */
+/* Pinned rooms get their own heading and a warm outline and tint, so they read as kept for good. */
 .pinned-list .recent-room {
-  border-left: 3px solid #ffd27a;
+  border-color: rgba(255, 210, 122, 0.55);
+  background: rgba(255, 210, 122, 0.1);
 }
 .pinned-list:empty {
   display: none;
