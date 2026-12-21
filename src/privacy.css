@@ -23,7 +23,7 @@ body {
   padding: clamp(22px, 4vw, 44px);
   border-radius: 28px;
   border: 1px solid rgba(255, 255, 255, 0.32);
-  background: rgba(8, 40, 86, 0.38);
+  background: rgba(8, 40, 86, 0.58);
   backdrop-filter: blur(18px) saturate(1.2);
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
 }
@@ -69,4 +69,11 @@ a {
   gap: 8px 18px;
   margin-top: 28px;
   font-size: 15px;
+}
+
+/* Keeps the title and back link readable where the card passes over the bright glow. */
+.back,
+h1,
+.lead {
+  text-shadow: 0 1px 3px rgba(0, 20, 50, 0.7);
 }
