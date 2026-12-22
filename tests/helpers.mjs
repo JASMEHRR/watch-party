@@ -118,10 +118,12 @@ export async function noGoogleSignIn(ctx) {
   });
 }
 
-export async function person(browser, label, { viewport = { width: 1280, height: 800 }, init, pro = true, autohide = false, trial = false, realTabs = false } = {}) {
+export async function person(browser, label, { viewport = { width: 1280, height: 800 }, init, pro = true, autohide = false, trial = false, realTabs = false, landing = false } = {}) {
   const ctx = await browser.newContext({ viewport, permissions: ['camera', 'microphone'] });
   // Test people have used up their free trial unless a test says trial: true (tests/trial.mjs), so pro: false means no Pro.
   if (!trial) await ctx.addInitScript(() => { try { if (!localStorage.getItem('opi-trial')) localStorage.setItem('opi-trial', JSON.stringify({ start: 1 })); } catch {} });
+  // The front page is for first visits; tests/landing.mjs covers it.
+  if (!landing) await ctx.addInitScript(() => { try { localStorage.setItem('opi-been', '1'); } catch {} });
   // Most tests use Pro features, so people get the test code unless a test says pro: false.
   if (pro) await givePro(ctx);
   // Controls that slide away during play would hide buttons from older tests; tests/cinema.mjs turns it on.

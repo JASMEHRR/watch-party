@@ -7595,3 +7595,27 @@ body.top-rest .viz-bar:not(:focus-within) {
     display: none;
   }
 }
+
+.tour-btn {
+  margin-top: 14px;
+  padding-left: 0;
+}
+/* A few people beside a game share the column's height, so nobody drops off the bottom of it */
+@media (min-width: 901px) {
+  .app.gaming[data-layout='split'] .people-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .app.gaming[data-layout='split'] .tiles {
+    flex: 0 1 auto;
+    min-height: 0;
+    grid-auto-rows: minmax(84px, 1fr);
+    max-height: 100%;
+  }
+  .app.gaming[data-layout='split'] .tile {
+    width: 100%;
+    min-height: 84px;
+    max-height: 100%;
+  }
+}

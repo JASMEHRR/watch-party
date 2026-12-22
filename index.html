@@ -8,6 +8,13 @@
     <title>OnePieceIt</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231a7be8'/%3E%3Cpath d='M7 15h8M5 21h5M50 11h8' stroke='%23bfe3ff' stroke-width='2.4' stroke-linecap='round'/%3E%3Cg transform='translate(32 33) scale(1.14) translate(-32 -32)'%3E%3Cellipse cx='32' cy='42' rx='26' ry='8.5' fill='%23f2bf45' stroke='%233b2510' stroke-width='2.4'/%3E%3Cpath d='M13 43.5q19 6 38 0M17 47q15 3.6 30 0' fill='none' stroke='%23cf9a2c' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M17.5 41C17 27 23 17.5 32 17.5S47 27 46.5 41Z' fill='%23f8d867' stroke='%233b2510' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M17.9 33.5h28.2l.4 6.4H17.5Z' fill='%23e2362c' stroke='%233b2510' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M28.6 21.8l8.6 4.9-8.6 4.9Z' fill='%23fff' stroke='%233b2510' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M21.5 26.5q1-4 4-6' fill='none' stroke='%23fff6c8' stroke-width='1.8' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E" />
     <link rel="stylesheet" href="./src/styles.css" />
+    <link rel="stylesheet" href="./src/landing.css" />
+    <script>
+      // First visit and no room in the link: show the front page straight away, before the app loads.
+      try {
+        if (!/room=|tv=|pro=/.test(location.hash) && !localStorage.getItem('opi-been') && !localStorage.getItem('wp-name')) document.documentElement.classList.add('landing-on');
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div class="atmos" aria-hidden="true">
@@ -19,6 +26,115 @@
       <div class="waves"><i></i><i></i><i></i></div>
     </div>
 
+    <div class="landing" id="landing">
+      <div class="ld-sky" aria-hidden="true">
+        <div class="ld-dusk"></div>
+        <div class="ld-night"></div>
+        <div class="ld-stars"><svg viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid slice" fill="#fff"><circle cx="0" cy="223" r="0.9" opacity="0.4"/><circle cx="860" cy="204" r="1.2" opacity="0.7"/><circle cx="472" cy="141" r="0.8" opacity="0.8"/><circle cx="141" cy="190" r="1.3" opacity="0.9"/><circle cx="383" cy="42" r="0.8" opacity="0.8"/><circle cx="592" cy="277" r="1.1" opacity="0.5"/><circle cx="308" cy="398" r="0.5" opacity="0.5"/><circle cx="576" cy="357" r="0.5" opacity="0.6"/><circle cx="887" cy="261" r="0.6" opacity="0.8"/><circle cx="959" cy="160" r="1.7" opacity="0.4"/><circle cx="717" cy="404" r="1.7" opacity="0.6"/><circle cx="167" cy="400" r="1.7" opacity="0.8"/><circle cx="1000" cy="400" r="1.1" opacity="0.6"/><circle cx="616" cy="12" r="1.7" opacity="0.9"/><circle cx="352" cy="437" r="0.5" opacity="0.8"/><circle cx="951" cy="275" r="1.4" opacity="0.7"/><circle cx="853" cy="217" r="1.7" opacity="1.0"/><circle cx="425" cy="406" r="1.2" opacity="0.5"/><circle cx="48" cy="26" r="1.6" opacity="0.5"/><circle cx="351" cy="275" r="1.0" opacity="0.7"/><circle cx="106" cy="190" r="0.7" opacity="0.7"/><circle cx="551" cy="462" r="0.6" opacity="1.0"/><circle cx="994" cy="387" r="1.2" opacity="0.6"/><circle cx="861" cy="323" r="1.2" opacity="0.6"/><circle cx="533" cy="128" r="1.8" opacity="0.7"/><circle cx="910" cy="74" r="0.7" opacity="1.0"/><circle cx="691" cy="144" r="1.6" opacity="0.6"/><circle cx="879" cy="242" r="1.2" opacity="0.5"/><circle cx="100" cy="399" r="1.6" opacity="0.6"/><circle cx="757" cy="170" r="1.6" opacity="0.7"/><circle cx="1" cy="10" r="0.5" opacity="0.7"/><circle cx="296" cy="404" r="0.9" opacity="0.8"/><circle cx="990" cy="246" r="1.5" opacity="0.5"/><circle cx="654" cy="247" r="0.8" opacity="0.6"/><circle cx="497" cy="311" r="1.1" opacity="0.6"/><circle cx="491" cy="255" r="0.7" opacity="0.8"/><circle cx="816" cy="248" r="1.2" opacity="0.5"/><circle cx="773" cy="187" r="0.6" opacity="0.7"/><circle cx="386" cy="99" r="1.2" opacity="1.0"/><circle cx="394" cy="82" r="1.6" opacity="0.9"/><circle cx="726" cy="120" r="0.9" opacity="0.5"/><circle cx="312" cy="459" r="1.4" opacity="0.7"/><circle cx="422" cy="257" r="1.1" opacity="0.8"/><circle cx="14" cy="392" r="1.5" opacity="0.4"/><circle cx="784" cy="243" r="1.3" opacity="0.4"/><circle cx="845" cy="488" r="1.7" opacity="0.5"/><circle cx="168" cy="184" r="1.1" opacity="1.0"/><circle cx="751" cy="235" r="0.7" opacity="0.7"/><circle cx="604" cy="497" r="0.9" opacity="0.5"/><circle cx="465" cy="480" r="1.6" opacity="0.4"/><circle cx="579" cy="362" r="1.6" opacity="0.7"/><circle cx="364" cy="91" r="1.7" opacity="0.8"/><circle cx="138" cy="277" r="0.9" opacity="0.8"/><circle cx="840" cy="14" r="1.2" opacity="0.9"/><circle cx="808" cy="386" r="0.7" opacity="0.5"/><circle cx="746" cy="387" r="0.6" opacity="0.8"/><circle cx="848" cy="189" r="0.9" opacity="0.7"/><circle cx="195" cy="41" r="1.2" opacity="0.9"/><circle cx="983" cy="266" r="1.7" opacity="0.9"/><circle cx="371" cy="453" r="1.1" opacity="0.8"/><circle cx="697" cy="418" r="0.7" opacity="0.9"/><circle cx="17" cy="163" r="1.8" opacity="0.8"/><circle cx="935" cy="390" r="0.5" opacity="0.4"/><circle cx="507" cy="0" r="1.2" opacity="0.8"/><circle cx="507" cy="243" r="0.8" opacity="0.5"/><circle cx="798" cy="58" r="0.6" opacity="0.9"/><circle cx="404" cy="463" r="1.0" opacity="0.6"/><circle cx="892" cy="139" r="1.1" opacity="0.7"/><circle cx="288" cy="481" r="1.3" opacity="0.5"/><circle cx="546" cy="311" r="1.3" opacity="0.5"/><circle cx="134" cy="62" r="0.6" opacity="0.9"/><circle cx="685" cy="8" r="1.2" opacity="0.6"/><circle cx="611" cy="473" r="0.6" opacity="0.8"/><circle cx="867" cy="414" r="1.2" opacity="0.5"/><circle cx="414" cy="491" r="1.4" opacity="0.8"/><circle cx="659" cy="141" r="1.0" opacity="1.0"/><circle cx="621" cy="290" r="1.1" opacity="0.7"/><circle cx="698" cy="146" r="1.0" opacity="0.9"/><circle cx="93" cy="234" r="1.3" opacity="0.8"/><circle cx="573" cy="389" r="0.9" opacity="0.7"/><circle cx="946" cy="63" r="0.7" opacity="0.7"/><circle cx="489" cy="407" r="1.0" opacity="0.7"/><circle cx="699" cy="370" r="1.6" opacity="0.4"/><circle cx="323" cy="458" r="0.8" opacity="0.6"/><circle cx="72" cy="430" r="0.6" opacity="0.9"/><circle cx="390" cy="219" r="1.3" opacity="0.4"/><circle cx="928" cy="196" r="0.6" opacity="0.6"/><circle cx="537" cy="32" r="1.4" opacity="0.6"/><circle cx="420" cy="331" r="1.6" opacity="0.8"/><circle cx="371" cy="391" r="1.7" opacity="0.9"/></svg></div>
+        <div class="ld-veil"></div>
+        <div class="ld-sun"></div>
+        <div class="ld-moon"></div>
+        <div class="ld-sea"></div>
+        <svg class="ld-ship" viewBox="0 0 300 250"><path d="M96 34V200M186 14V204M262 186L298 158" stroke="#3a1d16" stroke-width="6" stroke-linecap="round"/><path d="M52 44Q96 38 140 44Q156 70 138 98Q96 88 56 98Q72 70 52 44ZM44 104Q96 98 148 104Q168 136 146 170Q96 158 50 170Q68 136 44 104Z" fill="#ffe2b8"/><path d="M142 26Q186 20 232 26Q250 58 228 88Q186 78 146 88Q162 58 142 26ZM130 94Q186 88 246 94Q266 132 240 174Q186 160 136 174Q154 132 130 94Z" fill="#fff0d6"/><path d="M186 14Q206 2 228 14Q208 18 186 26Z" fill="#e8573f"/><path d="M14 188Q150 206 284 176Q258 232 214 242H78Q28 238 14 188Z" fill="#5d2f20"/><path d="M17 196Q150 214 280 184L274 198Q150 226 24 210Z" fill="#8d4a30"/><g class="lamp" fill="#ffe08c"><circle cx="100" cy="224" r="6"/><circle cx="146" cy="227" r="6"/><circle cx="192" cy="224" r="6"/><circle cx="22" cy="180" r="7"/></g></svg>
+        <svg class="ld-wave" viewBox="0 0 2000 200" preserveAspectRatio="none"><path d="M0 60C170 0 330 0 500 60S830 120 1000 60S1330 0 1500 60S1830 120 2000 60V200H0Z"/></svg>
+        <svg class="ld-wave" viewBox="0 0 2000 200" preserveAspectRatio="none"><path d="M0 60C170 0 330 0 500 60S830 120 1000 60S1330 0 1500 60S1830 120 2000 60V200H0Z"/></svg>
+      </div>
+      <div class="ld-page">
+        <header class="ld-top">
+          <div class="brand"><span class="logo" aria-hidden="true"></span><span class="wordmark">One<b>Piece</b>It</span></div>
+          <button class="ld-btn link" type="button" data-go="join">I have a link</button>
+          <button class="ld-btn" type="button" data-go="start">Start a room</button>
+        </header>
+        <main>
+          <section class="ld-hero">
+            <h1>Movie night, everyone on board.</h1>
+            <div class="ld-hero-line">
+              <p>Open a room, send the link and press play. Everyone sees the same second of the film, and each other.</p>
+              <div class="ld-actions">
+                <button class="ld-btn go big" id="ld-start" type="button" data-go="start">Start a room</button>
+                <button class="ld-btn big" type="button" data-go="join">Join a room</button>
+              </div>
+            </div>
+            <img class="ld-shot" src="./tour/film.webp" width="1440" height="860" alt="A room watching a film of a ship at night. Four friends are on camera in the corner and their chat sits over the film." />
+            <ul class="ld-facts">
+              <li>Free for up to 4 people</li>
+              <li>Nothing to install</li>
+              <li>No account needed</li>
+            </ul>
+          </section>
+
+          <section class="ld-stop ld-film">
+            <div>
+              <h2>Bring whatever you want to watch</h2>
+              <p>Your film sails from your browser to theirs in small pieces, so there is no upload to wait for and no copy left on a server.</p>
+              <ul class="ld-ways">
+                <li>A file from your computer, any size <span>Free</span></li>
+                <li>A YouTube or video link <span>Pro</span></li>
+                <li>Free films, found inside the room <span>Pro</span></li>
+                <li>A tab, an app or your whole screen <span>Pro</span></li>
+              </ul>
+            </div>
+            <img class="ld-shot ld-phone" src="./tour/phone.webp" width="390" height="800" loading="lazy" alt="The same room on a phone." />
+          </section>
+
+          <section class="ld-stop ld-faces">
+            <h2>See who jumped</h2>
+            <img class="ld-shot" src="./tour/cameras.webp" width="1440" height="860" loading="lazy" alt="Four friends on camera filling the screen. One has a hand up." />
+            <div class="ld-notes">
+              <p><b>Hands up.</b> Raise yours and everyone hears a small chime. Send reactions, or give your camera a new background.</p>
+              <p><b>Check first.</b> See your camera and mic, and who is already inside, before you walk in.</p>
+              <p><b>On any screen.</b> Join from a phone, or send the film to your TV.</p>
+            </div>
+          </section>
+
+          <section class="ld-stop ld-play">
+            <div class="ld-say">
+              <h2>Stay for a game after</h2>
+              <p>Games open on everyone’s big screen with the cameras beside them. Play pool with real spin, or race the room at Pinch Shot using your hand as the slingshot.</p>
+            </div>
+            <img class="ld-shot" src="./tour/pool.webp" width="1440" height="860" loading="lazy" alt="A game of pool on the big screen, with everyone's cameras in a column beside it." />
+            <img class="ld-shot" src="./tour/visualizer.webp" width="1440" height="860" loading="lazy" alt="A song playing as a spinning record with sound bars around it." />
+            <div class="ld-music">
+              <h2>Or put a record on</h2>
+              <p>Drop in a song and the bars move with it, for the whole room.</p>
+            </div>
+          </section>
+
+          <section class="ld-stop ld-captain">
+            <h2>Whoever starts the room is captain</h2>
+            <dl class="ld-rules">
+              <div><dt>You decide who comes in</dt><dd>Keep a waiting room on for as long as you like. People you let in once can walk straight back.</dd></div>
+              <div><dt>Everyone knows when it records</dt><dd>The room's own recorder puts a badge on every screen while it runs.</dd></div>
+              <div><dt>One remote, or many</dt><dd>Keep play and pause to yourself, or hand them to everyone.</dd></div>
+              <div><dt>Every AI feature has an off switch</dt><dd>One switch turns them all off together.</dd></div>
+            </dl>
+          </section>
+
+          <section class="ld-stop ld-price">
+            <div>
+              <h2>Free covers movie night</h2>
+              <p>Rooms of 4, files of any size, cameras, chat and games. No time limit.</p>
+            </div>
+            <div>
+              <h2>Pro makes it bigger</h2>
+              <p>Up to 12 people, links and screen share, every layout, HD cameras and noise removal. If one person in the room has Pro, everyone gets it.</p>
+              <button class="ld-btn" type="button" data-go="pro">See Pro</button>
+            </div>
+          </section>
+
+          <section class="ld-end">
+            <h2>Lights down. Who’s coming?</h2>
+            <button class="ld-btn go big" type="button" data-go="start">Start a room</button>
+          </section>
+        </main>
+        <footer class="ld-foot">
+          <span>The film, the song and the four friends on this page are our own.</span>
+          <a href="/privacy.html">Privacy</a>
+          <a href="/terms.html">Terms</a>
+        </footer>
+      </div>
+    </div>
+
     <main id="lobby" class="lobby" hidden>
       <div class="lobby-grid">
         <section class="hero">
@@ -28,6 +144,7 @@
           <p class="lead" id="lobby-lead">
             One person brings the movie. Everyone watches the same moment, face to face. No server in between.
           </p>
+          <button class="link-btn tour-btn" id="tour-btn" type="button">See what it can do</button>
           <div class="peek glass" id="peek" aria-live="polite" hidden>
             <p class="eyebrow">Inside now</p>
             <p class="peek-line" id="peek-line">Looking in...</p>
@@ -823,5 +940,6 @@
     <div class="reaction-layer page" id="page-reactions" aria-hidden="true"></div>
     <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
     <script type="module" src="./src/main.ts"></script>
+    <script type="module" src="./src/landing.ts"></script>
   </body>
 </html>

@@ -5,8 +5,8 @@
 3. done  Room names by the captain, clearer pinned rooms, see who is inside before joining
 4. done  Recording shown to every member
 5. done, check signed in Pro on/off per person (owner only)
-6. doing Landing page at /
-7. todo  Animated themes
+6. done  Landing page at / (add the walkthrough, TV screen and new themes to it as they land)
+7. doing Animated themes
 8. done  Earthrise visualizer (room audio + optional Spotify)
 9. todo  In-room TV screen (Glass Home style launcher)
 10. todo Walkthrough video (60 to 90 s mp4, on the landing page)

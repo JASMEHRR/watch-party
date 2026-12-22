@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000;overflow:hidden}svg,canvas{display:block}</style><div id="o"></div>
+<script>
+// Our own footage for the site's pictures and walkthrough: four drawn people for the camera tiles, and a short film.
+// cast.html?who=0..3 or ?film=1, then window.draw(seconds).
+const q = new URLSearchParams(location.search), o = document.getElementById('o');
+const CAST = [
+  { skin:'#f0bd95', shade:'#dc9f76', hair:'#2b1d18', top:'#e8573f', bg:['#263b66','#5f7fb5'], lamp:'#ffd694', style:'short', extra:'phones' },
+  { skin:'#a8693f', shade:'#8d5330', hair:'#17100f', top:'#f2b93b', bg:['#4a2a4e','#a35f7e'], lamp:'#ffb7a0', style:'curly', extra:'glasses' },
+  { skin:'#e6ab7d', shade:'#cd8e61', hair:'#5a2c1c', top:'#3fa08a', bg:['#1d4a50','#4f9a97'], lamp:'#fff0b8', style:'long', extra:'mug' },
+  { skin:'#c98a5c', shade:'#b07345', hair:'#0f1118', top:'#6b63d8', bg:['#2e2a55','#6a64a8'], lamp:'#b8d4ff', style:'bun', extra:'cat' },
+];
+function person(c, t, i) {
+  const bob = Math.sin(t * 1.3 + i * 2) * 4, tilt = Math.sin(t * .7 + i) * 3, laugh = Math.max(0, Math.sin(t * .9 + i * 1.7)) ** 3;
+  const blink = (t + i * .8) % 3.4 < .14 ? .1 : 1, look = Math.sin(t * .5 + i * 3) * 4, glow = .5 + .5 * Math.sin(t * 2.1 + i);
+  const back = { short:'', curly:`<g fill="${c.hair}">${[[-86,-40,44],[-92,14,38],[86,-40,44],[92,14,38],[-52,-96,48],[0,-116,52],[52,-96,48]].map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>`,
+    long:`<path d="M-98 -30C-108 -150 108 -150 98 -30C104 60 116 120 104 190L-104 190C-116 120 -104 60 -98 -30Z" fill="${c.hair}"/>`, bun:`<circle cy="-140" r="40" fill="${c.hair}"/>` }[c.style];
+  const front = { short:`<path d="M-88 -18C-100 -122 -40 -138 6 -132C74 -132 100 -86 88 -14C80 -44 66 -62 44 -70C4 -58 -44 -64 -62 -78C-74 -58 -82 -44 -88 -18Z" fill="${c.hair}"/>`,
+    curly:`<g fill="${c.hair}">${[[-60,-74,30],[-26,-90,32],[14,-92,32],[50,-80,30]].map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>`,
+    long:`<path d="M-90 6C-98 -112 -30 -130 6 -126C70 -126 100 -84 90 6C78 -40 40 -62 14 -86C-10 -52 -70 -44 -90 6Z" fill="${c.hair}"/>`,
+    bun:`<path d="M-88 -22C-92 -112 -38 -128 0 -128C38 -128 92 -112 88 -22C74 -66 36 -84 0 -84C-36 -84 -74 -66 -88 -22Z" fill="${c.hair}"/>` }[c.style];
+  const extra = { phones:`<path d="M-98 -6C-104 -150 104 -150 98 -6" fill="none" stroke="#1b2030" stroke-width="15"/><rect x="-116" y="-30" width="32" height="62" rx="15" fill="#1b2030"/><rect x="84" y="-30" width="32" height="62" rx="15" fill="#1b2030"/>`,
+    glasses:`<g fill="rgba(255,255,255,.14)" stroke="#2a1a1a" stroke-width="6"><rect x="-68" y="-34" width="56" height="46" rx="20"/><rect x="12" y="-34" width="56" height="46" rx="20"/><path d="M-12 -14H12" fill="none"/></g>`, mug:'', cat:'' }[c.extra];
+  const mouth = laugh > .25 ? `<path d="M-32 44Q0 ${52+laugh*10} 32 44Q26 ${64+laugh*34} 0 ${66+laugh*34}Q-26 ${64+laugh*34} -32 44Z" fill="#7a2430"/><path d="M-26 47Q0 54 26 47L22 56Q0 62 -22 56Z" fill="#fff"/>` : `<path d="M-26 46Q0 64 26 46" fill="none" stroke="#7a2f30" stroke-width="7" stroke-linecap="round"/>`;
+  const prop = c.extra === 'mug' ? `<g transform="translate(${190},${330 - laugh * 20})"><rect x="-34" y="-40" width="68" height="78" rx="12" fill="#fff4dc"/><path d="M34 -22q30 4 0 40" fill="none" stroke="#fff4dc" stroke-width="11"/><circle cx="-2" cy="66" r="34" fill="${c.skin}"/></g>`
+    : c.extra === 'cat' ? `<g transform="translate(494,${322 + Math.sin(t*1.1)*4})"><path d="M-62 90C-70 -10 -46 -34 0 -34C46 -34 70 -10 62 90Z" fill="#f3a552"/><path d="M-44 -18L-52 -66L-14 -34ZM44 -18L52 -66L14 -34Z" fill="#f3a552"/><g fill="#2a1c12"><ellipse cx="-20" cy="2" rx="5" ry="${8*blink}"/><ellipse cx="20" cy="2" rx="5" ry="${8*blink}"/><path d="M-6 16H6L0 23Z"/></g><path d="M-18 -30v18M0 -34v20M18 -30v18" stroke="#c87a2c" stroke-width="7" stroke-linecap="round"/></g>` : '';
+  return `<svg viewBox="0 0 640 360" width="640" height="360"><defs><linearGradient id="b" x2="0" y2="1"><stop stop-color="${c.bg[0]}"/><stop offset="1" stop-color="${c.bg[1]}"/></linearGradient><radialGradient id="l"><stop stop-color="${c.lamp}" stop-opacity=".95"/><stop offset="1" stop-color="${c.lamp}" stop-opacity="0"/></radialGradient><radialGradient id="s" cx=".5" cy="1" r=".9"><stop stop-color="#bfe6ff" stop-opacity="${.10+.16*glow}"/><stop offset="1" stop-color="#bfe6ff" stop-opacity="0"/></radialGradient></defs>
+  <rect width="640" height="360" fill="url(#b)"/><circle cx="${i%2?96:548}" cy="76" r="150" fill="url(#l)"/><circle cx="${i%2?96:548}" cy="76" r="24" fill="${c.lamp}"/>
+  <g opacity=".55">${i%2?`<rect x="430" y="50" width="170" height="10" rx="5" fill="#fff" opacity=".35"/><rect x="446" y="8" width="18" height="42" fill="#f3a552"/><rect x="468" y="16" width="14" height="34" fill="#5fb4c4"/><rect x="486" y="4" width="20" height="46" fill="#e8573f"/><circle cx="560" cy="34" r="16" fill="#7ad6a8"/>`:`<rect x="50" y="40" width="120" height="84" rx="6" fill="#fff" opacity=".28"/><path d="M58 116L96 74L120 100L138 82L164 116Z" fill="#fff" opacity=".4"/>`}</g>
+  <g transform="translate(320,${196+bob})"><g transform="rotate(${tilt})">${back}</g><path d="M-190 200C-180 112 -96 104 -46 92L46 92C96 104 180 112 190 200Z" fill="${c.top}"/><path d="M-36 60H36V96Q0 128 -36 96Z" fill="${c.shade}"/>
+  <g transform="rotate(${tilt})"><ellipse cx="-86" cy="0" rx="15" ry="21" fill="${c.shade}"/><ellipse cx="86" cy="0" rx="15" ry="21" fill="${c.shade}"/><path d="M-84 -34C-84 -122 84 -122 84 -34C86 54 44 98 0 98C-44 98 -86 54 -84 -34Z" fill="${c.skin}"/><ellipse cx="-50" cy="34" rx="17" ry="11" fill="#e8573f" opacity=".2"/><ellipse cx="50" cy="34" rx="17" ry="11" fill="#e8573f" opacity=".2"/>
+  <g fill="#fff"><ellipse cx="-38" cy="-10" rx="16" ry="${14*blink*(1-laugh*.45)}"/><ellipse cx="38" cy="-10" rx="16" ry="${14*blink*(1-laugh*.45)}"/></g><g fill="#22150f"><ellipse cx="${-38+look}" cy="-9" rx="8.5" ry="${9*blink*(1-laugh*.3)}"/><ellipse cx="${38+look}" cy="-9" rx="8.5" ry="${9*blink*(1-laugh*.3)}"/></g>
+  <path d="M-56 ${-38-laugh*7}q18 -10 34 0M22 ${-38-laugh*7}q18 -10 34 0" fill="none" stroke="${c.hair}" stroke-width="7" stroke-linecap="round"/><path d="M-4 6q-8 18 6 20" fill="none" stroke="${c.shade}" stroke-width="6" stroke-linecap="round"/>${mouth}${front}${extra}</g></g>${prop}<rect width="640" height="360" fill="url(#s)"/></svg>`;
+}
+let draw;
+if (q.get('film')) {
+  o.innerHTML = '<canvas width="1280" height="720"></canvas>';
+  const x = o.firstChild.getContext('2d'); let n = 3; const r = () => ((n = n * 16807 % 2147483647) / 2147483647);
+  const stars = Array.from({ length: 170 }, () => [r() * 1400, r() * 420, .6 + r() * 1.7, r() * 6]);
+  const wave = (y, a, l, s, t) => { x.beginPath(); x.moveTo(0, 720); for (let i = 0; i <= 1280; i += 16) x.lineTo(i, y + Math.sin(i / l + t * s) * a + Math.sin(i / (l * .43) - t * s * 1.3) * a * .35); x.lineTo(1280, 720); x.fill(); };
+  draw = (t) => {
+    let g = x.createLinearGradient(0, 0, 0, 470); g.addColorStop(0, '#0a1034'); g.addColorStop(.55, '#33306f'); g.addColorStop(.86, '#c4617a'); g.addColorStop(1, '#ffb072'); x.fillStyle = g; x.fillRect(0, 0, 1280, 720);
+    for (const [a, b, s, p] of stars) { x.globalAlpha = (.35 + .65 * Math.abs(Math.sin(t * .8 + p))) * Math.max(0, 1 - b / 430); x.fillStyle = '#fff'; x.beginPath(); x.arc((a - t * 3 + 1400) % 1400, b, s, 0, 7); x.fill(); } x.globalAlpha = 1;
+    g = x.createRadialGradient(930, 205, 20, 930, 205, 300); g.addColorStop(0, 'rgba(255,240,205,.75)'); g.addColorStop(.25, 'rgba(255,220,180,.25)'); g.addColorStop(1, 'rgba(255,220,180,0)'); x.fillStyle = g; x.fillRect(600, 0, 680, 560);
+    x.fillStyle = '#fff3d6'; x.beginPath(); x.arc(930, 205, 74, 0, 7); x.fill(); x.fillStyle = 'rgba(226,196,150,.4)'; for (const [a, b, c] of [[905,190,15],[952,222,20],[946,172,9],[912,236,8]]) { x.beginPath(); x.arc(a, b, c, 0, 7); x.fill(); }
+    x.fillStyle = 'rgba(50,34,84,.85)'; x.beginPath(); x.moveTo(0, 470); for (const [a, b] of [[0,420],[90,380],[170,425],[250,350],[330,430],[430,452],[560,470]]) x.lineTo(a, b); x.fill();
+    x.fillStyle = '#2c3a7a'; wave(470, 7, 90, .8, t); g = x.createLinearGradient(0, 470, 0, 640); g.addColorStop(0, 'rgba(255,220,170,.55)'); g.addColorStop(1, 'rgba(255,220,170,0)'); x.fillStyle = g; for (let i = 0; i < 12; i++) x.fillRect(880 + Math.sin(t * 1.7 + i * 1.3) * (12 + i * 4) - i * 4, 484 + i * 13, 100 + i * 9, 5);
+    x.save(); x.translate(470 + t * 5, 498 + Math.sin(t * 1.1) * 9); x.rotate(Math.sin(t * .9) * .035); x.scale(1.45, 1.45);
+    x.fillStyle = '#3b1f1a'; x.beginPath(); x.moveTo(-122, -22); x.quadraticCurveTo(-104, 46, -58, 50); x.lineTo(70, 50); x.quadraticCurveTo(118, 36, 146, -34); x.quadraticCurveTo(60, -8, -122, -22); x.fill(); x.fillStyle = '#6d3b28'; x.beginPath(); x.moveTo(-119, -10); x.quadraticCurveTo(50, 6, 138, -20); x.lineTo(130, -4); x.quadraticCurveTo(40, 20, -112, 6); x.fill();
+    x.strokeStyle = '#2a1512'; x.lineWidth = 6; x.beginPath(); x.moveTo(-46, -14); x.lineTo(-46, -196); x.moveTo(44, -10); x.lineTo(44, -226); x.moveTo(130, -28); x.lineTo(186, -66); x.stroke();
+    const sail = (a, b, w, h, c) => { const p = 18 + Math.sin(t * 1.4 + a) * 5; x.fillStyle = c; x.beginPath(); x.moveTo(a - w, b); x.quadraticCurveTo(a, b - 7, a + w, b); x.quadraticCurveTo(a + w + p, b + h / 2, a + w * .94, b + h); x.quadraticCurveTo(a, b + h - 14, a - w * .94, b + h); x.quadraticCurveTo(a - w + p, b + h / 2, a - w, b); x.fill(); };
+    sail(-46, -186, 40, 58, '#ffe3bd'); sail(-46, -122, 50, 72, '#f7cf9f'); sail(44, -214, 44, 66, '#ffe9c8'); sail(44, -142, 58, 86, '#fbd6a6'); x.fillStyle = '#e8573f'; x.beginPath(); x.moveTo(44, -226); x.quadraticCurveTo(68, -238 + Math.sin(t * 5) * 4, 90, -226 + Math.sin(t * 5 + 1) * 5); x.lineTo(44, -212); x.fill();
+    for (const [a, b] of [[-112, -36], [-14, 18], [26, 20], [66, 16]]) { g = x.createRadialGradient(a, b, 1, a, b, 26); g.addColorStop(0, 'rgba(255,214,120,.95)'); g.addColorStop(1, 'rgba(255,190,90,0)'); x.fillStyle = g; x.fillRect(a - 26, b - 26, 52, 52); x.fillStyle = '#ffe9b0'; x.beginPath(); x.arc(a, b, 5, 0, 7); x.fill(); } x.restore();
+    x.fillStyle = '#233070'; wave(548, 12, 120, 1.1, t + 2); x.fillStyle = '#18235a'; wave(602, 16, 150, 1.4, t + 5); x.fillStyle = '#0d1640'; wave(662, 18, 180, 1.7, t + 9);
+  };
+} else { const i = Number(q.get('who') || 0); draw = (t) => (o.innerHTML = person(CAST[i], t, i)); }
+window.draw = draw; draw(1.2);
+</script>
