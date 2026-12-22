@@ -11,6 +11,7 @@ import { TRIAL_DAYS, formatCode, normalizeCode, onProChange, proState, recheckCo
 import { createGift, formatGift, giftBody, giftId, giftLink, isOwner, listGifts, revokeGift } from './account';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
+import { isScene, paintThumb, Scenery, type SceneId } from './scenery';
 import { HandFigure } from './handfigure';
 import { BreathMeter, FogMirror } from './fogmirror';
 import { FIGURE_SOUND_STYLES, FigureSound, isFigureSoundStyle, type FigureSoundStyle } from './figuresound';
@@ -8614,25 +8615,56 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && moviebar.classList.contains('open')) closeMovieMenu();
 });
 
-// ---------- Theme: Grand voyage, Treasure map or Night at sea ----------
-const themeSelect = $<HTMLSelectElement>('theme-select');
-const THEMES = ['voyage', 'map', 'night', 'straw'];
+// ---------- Theme: which moving scene sits behind everything (scenery.ts) ----------
+const THEME_NAMES: Record<SceneId, string> = {
+  voyage: 'Grand voyage',
+  isles: 'Sky isles',
+  deep: 'Deep below',
+  night: 'Northern lights',
+  storm: 'Storm watch',
+  straw: 'Straw hat',
+  map: 'Treasure map',
+};
+const themeGrid = $('theme-grid');
+for (const id of Object.keys(THEME_NAMES) as SceneId[]) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset.themePick = id;
+  const art = document.createElement('canvas');
+  art.width = 240;
+  art.height = 150;
+  const name = document.createElement('span');
+  name.textContent = THEME_NAMES[id];
+  b.append(art, name);
+  themeGrid.append(b);
+}
+// The little pictures are only painted once someone opens that page
+new IntersectionObserver((seen, watch) => {
+  if (!seen.some((s) => s.isIntersecting)) return;
+  watch.disconnect();
+  for (const b of themeGrid.querySelectorAll('button')) paintThumb(b.querySelector('canvas')!, b.dataset.themePick as SceneId);
+}).observe(themeGrid);
 const themePicks = document.querySelectorAll<HTMLButtonElement>('[data-theme-pick]');
+const scenery = new Scenery($<HTMLCanvasElement>('scenery'), {
+  busy: () => Boolean(gameUp() || shareTakesStage() || (!player.paused && !player.ended && player.readyState > 1)),
+  calm: calmMotion,
+  inRoom: () => !app.hidden,
+});
+Object.assign(window, { opiScenery: scenery });
 function applyTheme(): void {
   const saved = localStorage.getItem('opi-theme') ?? (localStorage.getItem('opi-backdrop') === 'night' ? 'night' : '');
-  const pick = THEMES.includes(saved) ? saved : 'voyage';
+  const pick = isScene(saved) ? saved : 'voyage';
   document.body.dataset.theme = pick;
-  themeSelect.value = pick;
+  scenery.set(pick);
   themePicks.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themePick === pick)));
 }
 function chooseTheme(pick: string): void {
-  if (!THEMES.includes(pick)) return;
+  if (!isScene(pick)) return;
   localStorage.setItem('opi-theme', pick);
   applyTheme();
 }
 applyTheme();
 startLens();
-themeSelect.addEventListener('change', () => chooseTheme(themeSelect.value));
 themePicks.forEach((b) => b.addEventListener('click', () => chooseTheme(b.dataset.themePick ?? '')));
 
 hookFilePicker(fileInput2);

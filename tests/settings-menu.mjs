@@ -28,7 +28,7 @@ try {
   const back = await a.evaluate(() => [document.getElementById('guard-check').checked, document.getElementById('sleep-select').value]);
   check('AI on brings back what was set', JSON.stringify(back) === JSON.stringify(before), `${JSON.stringify(before)} vs ${JSON.stringify(back)}`);
   await a.click('.settings-tab[data-sec="look"]');
-  check('Look tab has the theme picker', await a.isVisible('#theme-select'));
+  check('Look tab has the theme picker', await a.isVisible('#theme-grid'));
 } catch (err) {
   check('no crash', false, String(err?.message ?? err).slice(0, 300));
 } finally {
