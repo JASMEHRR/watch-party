@@ -33,6 +33,18 @@ try {
   check('the invite title uses the room name', (await look.textContent('#lobby-title')).includes('Friday One Piece night'));
   const count = await cap.$eval('#status', (e) => e.textContent);
   check('looking in does not count as aboard', !/3 /.test(count), count);
+  check('someone looking in is not a tile or a name in the room', (await cap.$$('.tile')).length === 2 && (await cap.$$('#people-list .person')).length === 2);
+
+  // Pressing buttons while the room is still connecting
+  const errors = [];
+  look.on('pageerror', (e) => errors.push(e.message));
+  await look.fill('#name-input', 'Early');
+  await look.evaluate(() => {
+    document.getElementById('lobby-form').requestSubmit();
+    for (const id of ['hand-btn', 'mic-btn', 'viz-btn']) document.getElementById(id).click();
+  });
+  check('buttons pressed while connecting do no harm', !!(await waitFor(() => cap.$$eval('.tile', (t) => t.length === 3), 30000)) && !errors.length, errors.join(' | '));
+  await look.close();
 
   await cap.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   await cap.goto(siteUrl);
@@ -43,7 +55,6 @@ try {
   await sleep(200);
   check('pinning puts it under Pinned rooms', (await cap.$eval('#pinned-head', (e) => !e.hidden)) && (await cap.$$('#pinned-list li')).length === 1);
   await cap.screenshot({ path: 'E:/imp/scratch/watch-party/shots/lobby-rooms.png' });
-  await look.screenshot({ path: 'E:/imp/scratch/watch-party/shots/peek.png' });
 } catch (err) {
   check('no crash', false, String(err?.message ?? err).slice(0, 300));
 } finally {

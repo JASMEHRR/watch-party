@@ -39,6 +39,11 @@ const MIME_BY_EXT: Record<string, string> = {
   ogv: 'video/ogg',
   mp3: 'audio/mpeg',
   m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  flac: 'audio/flac',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg',
 };
 
 export function guessMime(name: string, fallback = ''): string {

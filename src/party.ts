@@ -120,6 +120,20 @@ function turnConfig(): TurnServerConfig[] | undefined {
   ];
 }
 
+export type NowPlaying = {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  cover: string;
+  /** Milliseconds; pos is where the song was at `at`, in the clock of `by`. */
+  duration: number;
+  pos: number;
+  at: number;
+  playing: boolean;
+  by: string;
+};
+
 export class Party {
   readonly room: Room;
   readonly host: SharedState<string | null>;
@@ -137,6 +151,10 @@ export class Party {
   readonly everyoneAdds: SharedState<boolean>;
   /** Pause the room while the movie is not playing for someone (the captain can turn it off). */
   readonly pauseForTrouble: SharedState<boolean>;
+  /** The music visualizer on everyone's big screen: 'auto' shows it for song files, or the captain turns it on or off. */
+  readonly visualizer: SharedState<'auto' | 'on' | 'off'>;
+  /** The song on the captain's own Spotify, when they connected it for the visualizer. */
+  readonly nowPlaying: SharedState<NowPlaying | null>;
   /** The captain's ready check, or null when there is none. */
   readonly readyCheck: SharedState<ReadyCheck | null>;
   /** Links that play one after another when the movie ends. */
@@ -184,6 +202,8 @@ export class Party {
     this.denoiseAll = this.room.makeState<boolean>('denoise-all', false);
     this.everyoneAdds = this.room.makeState<boolean>('everyone-adds', true);
     this.pauseForTrouble = this.room.makeState<boolean>('pause-for-trouble', true);
+    this.visualizer = this.room.makeState<'auto' | 'on' | 'off'>('visualizer', 'auto');
+    this.nowPlaying = this.room.makeState<NowPlaying | null>('now-playing', null, { maxBytes: 4096 });
     this.readyCheck = this.room.makeState<ReadyCheck | null>('ready-check', null);
     this.upNext = this.room.makeState<UpNextItem[]>('up-next', []);
     this.captions = this.room.makeState<CaptionsRef | null>('captions', null);

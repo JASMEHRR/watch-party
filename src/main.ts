@@ -1,10 +1,12 @@
 import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/jetbrains-mono';
-import { type Trouble, Party, fetchTurnServers, type Playback, type Profile, type ReadyCheck, type UpNextItem } from './party';
+import { type Trouble, Party, fetchTurnServers, type Playback, type Profile, type NowPlaying, type ReadyCheck, type UpNextItem } from './party';
 import type { JsonValue } from 'trystero';
 import { ICONS, installIconStyles } from './icons';
 import { buy, paymentsLive, recoverPayment, type Plan } from './pay';
 import { initPreview, stopPreview } from './preview';
+import { songFromFile, Visualizer, type Song } from './visualizer';
+import { connectSpotify, spotifyOff, spotifyOn, spotifySong } from './spotify';
 import { TRIAL_DAYS, formatCode, normalizeCode, onProChange, proState, recheckCode, recheckGift, redeemCode, redeemGift, removeCode, startTrialIfNew } from './pro';
 import { createGift, formatGift, giftBody, giftId, giftLink, isOwner, listGifts, revokeGift } from './account';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
@@ -835,6 +837,8 @@ function wireRoom(): void {
     renderProUi();
   });
   party.readyCheck.onChange(() => renderReady());
+  party.visualizer.onChange((v) => onVizChange(v));
+  party.nowPlaying.onChange(() => void measureSpotifyClock());
   party.upNext.onChange(() => renderUpNext());
   party.roomName.onChange(() => {
     renderStatus();
@@ -898,6 +902,7 @@ function wireRoom(): void {
       handSeen.set(ctx.userId, value.hand);
       systemMessage(`✋ ${value.name} raised their hand`);
       if (party.isHost()) toast(`✋ ${value.name} raised their hand`);
+      handChime();
     } else if (!value?.hand) handSeen.delete(ctx.userId);
     if (value && !ctx.self && ctx.online && !seat.seated && !seatSeen.has(ctx.userId)) {
       seatSeen.add(ctx.userId);
@@ -1774,6 +1779,7 @@ async function showPeek(id: string): Promise<void> {
 }
 
 function renderStatus(): void {
+  if (!party?.selfId) return;
   renderWaiting();
   rememberRoom();
   renderRecBadge();
@@ -1794,16 +1800,17 @@ function renderStatus(): void {
         ? ' · you can control playback'
         : '';
   // Someone with no profile is only looking in from the start page (peekRoom): not counted as aboard.
-  const seen = [...online].filter((id) => id === party.selfId || party.profiles.get(id)).length;
-  const aboard = roomProOn ? `${seen} aboard` : `${seen} of ${FREE_SEATS} aboard`;
-  statusEl.textContent = `${nameOfRoom(party.roomId, party.roomName.get())} · ${aboard} · ${hostText}${controlText}`;
+  const seen = aboard().size;
+  const aboardText = roomProOn ? `${seen} aboard` : `${seen} of ${FREE_SEATS} aboard`;
+  statusEl.textContent = `${nameOfRoom(party.roomId, party.roomName.get())} · ${aboardText} · ${hostText}${controlText}`;
   const hands = [...online].filter((id) => (id === party.selfId ? handUp : party.profiles.get(id)?.hand)).length;
-  peopleCount.textContent = hands ? `${online.size} · ✋${hands}` : String(online.size);
+  peopleCount.textContent = hands ? `${seen} · ✋${hands}` : String(seen);
   hostBanner.hidden = party.isHost() || party.hostOnline();
   hostBanner.querySelector('span')!.textContent = hostId ? 'The captain left.' : 'Nobody is captain yet.';
 }
 
 function renderControls(): void {
+  if (!party?.selfId) return; // a button pressed while still connecting: drawn once the room is there
   const host = party.isHost();
   const control = party.canControl();
   const m = party.movie.get();
@@ -1871,6 +1878,7 @@ function renderStage(): void {
   waitingNote.hidden = adder;
   addTitle.textContent = adder ? 'Add a movie' : 'No movie yet';
   if (!m) tapOverlay.hidden = true;
+  renderViz();
   deletedNote.hidden = !(m && deletedFor === m.id && !localSource);
   renderBuffering();
 }
@@ -1985,13 +1993,16 @@ let wasWaiting = false;
 let mutedForWaiting = false;
 const knockSeen = new Set<string>();
 
-/** A soft two note knock for the captain when someone arrives in the waiting room. */
-function playChime(): void {
+const KNOCK = [660, 880];
+const HAND_UP = [523, 659, 784];
+/** Soft notes one after another: a two note knock for the waiting room, three rising ones for a raised hand. */
+function playChime(notes: number[] = KNOCK): void {
   try {
-    audioCtx ??= new AudioContext();
+    ensureAudio();
     const ctx = audioCtx;
+    if (!ctx) return;
     const t = ctx.currentTime;
-    [660, 880].forEach((hz, i) => {
+    notes.forEach((hz, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.frequency.value = hz;
@@ -2310,9 +2321,14 @@ function haveLine(userId: string, have: number): HTMLElement {
   return line;
 }
 
+/** Who shows in the room: everyone online except people only looking in from the invite page (they have no profile). */
+function aboard(): Set<string> {
+  return new Set([...party.online()].filter((id) => id === party.selfId || party.profiles.get(id)));
+}
+
 function renderPeople(): void {
   if (!party?.selfId) return;
-  const online = party.online();
+  const online = aboard();
   $('people-count').textContent = String(new Set([party.selfId, ...online]).size);
   const host = party.isHost();
   const hostId = party.host.get();
@@ -2358,7 +2374,7 @@ function renderPeople(): void {
 
 function renderTiles(): void {
   if (!party?.selfId) return;
-  const online = party.online();
+  const online = aboard();
   if (pinnedId && !online.has(pinnedId)) pinnedId = null;
   const base = [party.selfId, ...[...online].filter((id) => id !== party.selfId)];
   const order = pinnedId ? [pinnedId, ...base.filter((id) => id !== pinnedId)] : base;
@@ -3625,6 +3641,190 @@ resumeBtn.addEventListener('click', () => {
   if (!handle || !m) return;
   useHandle(handle, m.id, true).catch((err) => toast(errorText(err), 'error'));
 });
+// ---------- Music visualizer: Earthrise on the big screen (visualizer.ts), with the captain's Spotify if they want ----------
+const vizEl = $('viz');
+const vizBtn = $<HTMLButtonElement>('viz-btn');
+const vizSpotifyBtn = $<HTMLButtonElement>('viz-spotify');
+/** This person's own choice (show or hide), until the captain changes it for everyone. */
+let vizMine: boolean | null = null;
+/** The movie's own sound, tapped without changing how it plays. Null where the browser or the site doesn't allow it. */
+let vizTap: MediaStream | null = null;
+let spotifyOffset = 0;
+let spotifyBy = '';
+let spotifyTimer = 0;
+
+/** A song file rather than a film: it gets the visualizer by itself. */
+function isSong(m: MovieMeta | null): boolean {
+  return !!m && (m.mime?.startsWith('audio/') || /\.(mp3|m4a|aac|flac|wav|ogg|opus)$/i.test(m.name));
+}
+
+function vizShown(): boolean {
+  if (!party?.selfId) return false;
+  if (vizMine !== null) return vizMine;
+  const v = party.visualizer.get();
+  return v === 'on' || (v !== 'off' && isSong(party.movie.get()));
+}
+
+function tapMovie(): MediaStream | null {
+  if (media !== player || !player.currentSrc || player.readyState < HTMLMediaElement.HAVE_METADATA) return null;
+  if (!vizTap) {
+    try {
+      vizTap = (player as HTMLVideoElement & { captureStream?: () => MediaStream }).captureStream?.() ?? null;
+    } catch {
+      return null; // a video from another site
+    }
+  }
+  vizTap?.getVideoTracks().forEach((t) => t.stop()); // only the sound is needed
+  return vizTap;
+}
+
+/** The captain's Spotify song, checked, as it comes from another browser. Null when they left or closed it. */
+function spotifyNow(): NowPlaying | null {
+  const n = party?.nowPlaying.get();
+  if (!n || typeof n.title !== 'string' || typeof n.artist !== 'string' || !party.online().has(n.by)) return null;
+  return n;
+}
+async function measureSpotifyClock(): Promise<void> {
+  const by = spotifyNow()?.by ?? '';
+  if (!by || by === spotifyBy) return;
+  spotifyBy = by;
+  spotifyOffset = await party.clockOffsetTo(by);
+}
+
+function vizSong(): Song | null {
+  const m = party?.movie.get() ?? null;
+  const moviePlaying = !!m && !media.paused;
+  const s = spotifyNow();
+  if (s && !moviePlaying) {
+    const cover = typeof s.cover === 'string' && s.cover.startsWith('https://i.scdn.co/') ? s.cover : '';
+    return { id: `sp:${s.id}`, title: s.title.slice(0, 200), artist: s.artist.slice(0, 200), album: String(s.album ?? '').slice(0, 200), cover, duration: Number(s.duration) || 0 };
+  }
+  if (m) {
+    const named = isSong(m) ? songFromFile(m.name) : { title: m.name.replace(/\.[a-z0-9]{2,4}$/i, ''), artist: '' };
+    return { id: m.id, ...named, cover: '', duration: Number.isFinite(media.duration) ? media.duration * 1000 : 0 };
+  }
+  const share = sharers()[0];
+  return share ? { id: `share:${share[0]}`, title: 'Shared sound', artist: '', cover: '', duration: 0 } : null;
+}
+function onSpotify(): boolean {
+  return !!spotifyNow() && !(party.movie.get() && !media.paused);
+}
+
+const viz = new Visualizer(vizEl, {
+  audio: () => audioCtx,
+  music: () => [tapMovie(), ...sharers().map(([, s]) => s)].filter((s): s is MediaStream => !!s),
+  voices: () => [...meters.values()].map((m) => m.stream),
+  song: vizSong,
+  position: () => {
+    const s = onSpotify() ? spotifyNow() : null;
+    if (!s) return media.currentTime * 1000;
+    return s.pos + (s.playing ? Date.now() + spotifyOffset - s.at : 0);
+  },
+  // Only what can't be heard here needs the made-up beat: Spotify, YouTube, and films from other sites.
+  playing: () => (onSpotify() ? !!spotifyNow()?.playing : !!party?.movie.get() && !media.paused && !tapMovie()?.getAudioTracks().length),
+  calm: calmMotion,
+});
+// For the tests: what moves the bars.
+(window as unknown as { opiViz?: () => unknown }).opiViz = () => ({ from: viz.from, song: vizSong() });
+
+function renderViz(): void {
+  const show = vizShown();
+  const host = !!party?.selfId && party.isHost();
+  vizEl.hidden = !show;
+  stage.classList.toggle('viz-on', show);
+  vizBtn.setAttribute('aria-pressed', String(show));
+  vizBtn.classList.toggle('on', show);
+  vizBtn.title = show ? (host ? 'Turn off the music visualizer for everyone' : 'Hide the music visualizer for you') : host ? 'Music visualizer for everyone' : 'Music visualizer, just for you';
+  vizBtn.setAttribute('aria-label', vizBtn.title);
+  $('viz-close').textContent = host ? 'Turn off' : 'Hide';
+  $('viz-song').hidden = !party?.selfId || !party.mayAddMovie();
+  vizSpotifyBtn.hidden = !host;
+  vizSpotifyBtn.textContent = spotifyOn() ? 'Disconnect Spotify' : 'Connect Spotify';
+  const hint = $('viz-hint');
+  hint.hidden = !show || !!vizSong();
+  hint.textContent = host ? 'Play a song file, connect Spotify, or share a tab with its sound.' : 'Waiting for music. The bars follow your voices until then.';
+  if (show) {
+    ensureAudio();
+    viz.start();
+  } else {
+    viz.stop();
+    vizTap?.getTracks().forEach((t) => t.stop());
+    vizTap = null;
+  }
+  if (show && host && spotifyOn() && !spotifyTimer) void readSpotify();
+}
+
+function onVizChange(v: unknown): void {
+  vizMine = null;
+  renderViz();
+  if (party.isHost()) return;
+  if (v === 'on') toast(app.dataset.layout === 'meet' ? 'The captain put on the music visualizer. Pick Big screen in the layout menu to see it.' : 'The captain put on the music visualizer.');
+}
+
+function toggleViz(): void {
+  if (!party?.selfId) return;
+  const next = !vizShown();
+  if (next && app.dataset.layout === 'meet') {
+    wantedLayout = 'big'; // the meeting layout has no big screen to show it on
+    applyLayout();
+  }
+  if (party.isHost()) {
+    vizMine = null;
+    party.visualizer.set(next ? 'on' : 'off').then(renderViz, (e) => toast(errorText(e), 'error'));
+  } else {
+    vizMine = next;
+    renderViz();
+  }
+  $<HTMLDetailsElement>('more-menu').open = false;
+}
+vizBtn.addEventListener('click', toggleViz);
+$('viz-close').addEventListener('click', toggleViz);
+$('viz-song').addEventListener('click', () => fileInput.click());
+vizSpotifyBtn.addEventListener('click', () => {
+  if (spotifyOn()) {
+    spotifyOff();
+    renderViz();
+    void readSpotify();
+    toast('Spotify is disconnected from this browser.');
+    return;
+  }
+  connectSpotify().then(
+    (ok) => {
+      if (ok) toast('Spotify connected. Play something on any of your devices. To let everyone hear it, share the Spotify tab with its sound.', 'ok', 12000);
+      renderViz();
+    },
+    (err) => toast(`Couldn't connect Spotify: ${errorText(err)}`, 'error', 9000),
+  );
+});
+
+/** The captain's browser asks Spotify what is on every few seconds, and tells the room only when something changed. */
+async function readSpotify(): Promise<void> {
+  window.clearTimeout(spotifyTimer);
+  spotifyTimer = 0;
+  if (!party?.selfId) return;
+  const was = party.nowPlaying.get();
+  if (!vizShown() || !party.isHost() || !spotifyOn()) {
+    if (was && (was.by === party.selfId || party.isHost())) await party.nowPlaying.set(null).catch(() => undefined);
+    return;
+  }
+  spotifyTimer = -1; // busy asking
+  let wait = 3000;
+  try {
+    const s = await spotifySong();
+    if (s === null && was) await party.nowPlaying.set(null);
+    if (s) {
+      const expected = was ? was.pos + (was.playing ? Date.now() - was.at : 0) : 0;
+      const same = was && was.by === party.selfId && was.id === s.id && was.playing === s.playing && Math.abs(expected - s.pos) < 1200;
+      if (!same) await party.nowPlaying.set({ ...s, at: Date.now(), by: party.selfId });
+    }
+  } catch (err) {
+    wait = 20000;
+    toast(`Spotify: ${errorText(err)}`, 'error');
+    renderViz();
+  }
+  spotifyTimer = window.setTimeout(() => void readSpotify(), wait);
+}
+
 // ---------- Voices: who is talking, and lowering the movie for them ----------
 let audioCtx: AudioContext | null = null;
 const meters = new Map<string, { stream: MediaStream; analyser: AnalyserNode; source: MediaStreamAudioSourceNode; lastLoud: number; peak: number }>();
@@ -4632,13 +4832,29 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- Hand raise ----------
+const handSoundCheck = $<HTMLInputElement>('hand-sound-check');
+handSoundCheck.checked = localStorage.getItem('opi-hand-sound') !== 'off';
+handSoundCheck.addEventListener('change', () => {
+  localStorage.setItem('opi-hand-sound', handSoundCheck.checked ? 'on' : 'off');
+  if (handSoundCheck.checked) playChime(HAND_UP); // so you know what it sounds like
+});
+let handChimeAt = 0;
+/** Heard by everyone in the room, once when several hands go up together. */
+function handChime(): void {
+  if (!handSoundCheck.checked || Date.now() - handChimeAt < 1200) return;
+  handChimeAt = Date.now();
+  playChime(HAND_UP);
+}
 handBtn.addEventListener('click', () => {
   handUp = handUp ? null : Date.now();
   publishProfileNow();
   renderControls();
   renderTiles();
   renderStatus();
-  if (handUp) systemMessage('✋ You raised your hand');
+  if (handUp) {
+    systemMessage('✋ You raised your hand');
+    handChime();
+  }
 });
 
 // ---------- Emoji reactions ----------
@@ -7231,7 +7447,7 @@ function checkFormats(): void {
       formatsCheckedFor = null; // not enough played yet; check again next time it plays
       return;
     }
-    const noPicture = player.videoWidth === 0;
+    const noPicture = player.videoWidth === 0 && !isSong(party?.movie.get() ?? null); // a song has none to show
     const decoded = (player as HTMLVideoElement & { webkitAudioDecodedByteCount?: number }).webkitAudioDecodedByteCount;
     const noSound = typeof decoded === 'number' && decoded === 0;
     if (noPicture || noSound) setMyTrouble(noPicture ? 'picture' : 'sound');

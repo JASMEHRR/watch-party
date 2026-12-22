@@ -167,6 +167,7 @@
                   <option value="split">Switch to Side by side</option>
                 </select>
               </label>
+              <label class="switch-line"><span>Sound when someone raises a hand</span><input type="checkbox" role="switch" id="hand-sound-check" checked /></label>
               </section>
               <section class="settings-sec" data-sec="camera" hidden aria-label="Camera and mic">
                 <p class="eyebrow">Camera and mic</p>
@@ -280,7 +281,7 @@
               <p id="add-lead">It plays from here and streams to everyone.</p>
               <div class="add-options">
                 <label class="option">
-                  <input type="file" id="file-input" accept="video/*,.mkv,.mov,.m4v" hidden />
+                  <input type="file" id="file-input" accept="video/*,audio/*,.mkv,.mov,.m4v,.mp3,.m4a,.flac,.opus" hidden />
                   <span class="option-icon" data-icon="upload" aria-hidden="true"></span>
                   <span class="option-title">Pick a file</span>
                   <span class="option-sub">Any size.</span>
@@ -318,6 +319,17 @@
             </div>
           </div>
 
+          <div class="viz" id="viz" hidden>
+            <canvas aria-hidden="true"></canvas>
+            <div class="viz-now"><b class="viz-title"></b><span class="viz-artist"></span></div>
+            <div class="viz-lyrics" aria-hidden="true"></div>
+            <div class="viz-bar">
+              <button class="btn ghost mini" id="viz-song" type="button" data-icon="upload">Play a song file</button>
+              <button class="btn ghost mini" id="viz-spotify" type="button" data-icon="link" hidden>Connect Spotify</button>
+              <button class="btn ghost mini" id="viz-close" type="button">Hide</button>
+            </div>
+            <p class="viz-hint" id="viz-hint" hidden></p>
+          </div>
           <div class="stage-overlay dim" id="tap-overlay" hidden>
             <button class="btn primary big" id="tap-btn" type="button" data-icon="play">Tap to start watching</button>
           </div>
@@ -470,6 +482,7 @@
               <button class="btn icon" id="rec-btn" type="button" data-icon="rec" aria-label="Record the room" title="Record the room to a file on this device" aria-pressed="false"></button>
               <button class="btn icon" id="games-btn" type="button" data-icon="game" aria-label="Games" title="Games: play right here"></button>
               <button class="btn icon" id="tv-btn" type="button" data-icon="tv" aria-label="Send to TV" title="Send to TV: watch this room on a TV, run with its remote"></button>
+              <button class="btn icon" id="viz-btn" type="button" data-icon="disc" aria-label="Music visualizer" title="Music visualizer" aria-pressed="false"></button>
               <button class="btn icon" id="creatures-btn" type="button" data-icon="fish" aria-label="Creatures" title="Creatures: ASCII animals, full screen"></button>
             </div>
           </details>
@@ -528,7 +541,7 @@
                 <button class="btn" id="pip-btn" type="button" data-pro data-icon="popout" title="Keep the movie and cameras in a small window on top of other apps">Pop out</button>
                 <label class="btn" id="add-device-btn" data-icon="upload" hidden>
                   Send from this device too
-                  <input type="file" id="file-input-2" accept="video/*,.mkv,.mov,.m4v" hidden />
+                  <input type="file" id="file-input-2" accept="video/*,audio/*,.mkv,.mov,.m4v,.mp3,.m4a,.flac,.opus" hidden />
                 </label>
                 <button class="btn ghost" id="change-movie-btn" type="button" data-icon="film" hidden>Change movie</button>
               </div>

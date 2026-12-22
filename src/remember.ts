@@ -27,7 +27,7 @@ export async function pickVideoFile(): Promise<{ file: File; handle: FileHandle 
   const picker = (window as unknown as { showOpenFilePicker: OpenPicker }).showOpenFilePicker;
   try {
     const [handle] = await picker({
-      types: [{ description: 'Video', accept: { 'video/*': ['.mp4', '.m4v', '.mkv', '.webm', '.mov'] } }],
+      types: [{ description: 'Video or music', accept: { 'video/*': ['.mp4', '.m4v', '.mkv', '.webm', '.mov'], 'audio/*': ['.mp3', '.m4a', '.aac', '.flac', '.wav', '.ogg', '.opus'] } }],
       multiple: false,
     });
     return { file: await handle.getFile(), handle };
