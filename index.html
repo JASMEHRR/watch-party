@@ -49,6 +49,7 @@
               <div class="ld-actions">
                 <button class="ld-btn go big" id="ld-start" type="button" data-go="start">Start a room</button>
                 <button class="ld-btn big" type="button" data-go="join">Join a room</button>
+                <button class="ld-btn big" type="button" data-to="ld-tour">Watch the tour</button>
               </div>
             </div>
             <img class="ld-shot" src="./tour/film.webp" width="1440" height="860" alt="A room watching a film of a ship at night. Four friends are on camera in the corner and their chat sits over the film." />
@@ -57,6 +58,13 @@
               <li>Nothing to install</li>
               <li>No account needed</li>
             </ul>
+          </section>
+
+          <section class="ld-stop ld-tour" id="ld-tour">
+            <h2>The whole evening, in about a minute</h2>
+            <video class="ld-shot" id="ld-video" controls playsinline preload="none" width="1920" height="1080" poster="./tour/walkthrough.webp" aria-label="Walkthrough with captions: opening a room, friends joining, a film in step on a laptop and a phone, chat, the TV home, pool, music and the seven views">
+              <source src="./tour/walkthrough.mp4" type="video/mp4" />
+            </video>
           </section>
 
           <section class="ld-stop ld-film">
@@ -83,6 +91,14 @@
             </div>
           </section>
 
+          <section class="ld-stop ld-home">
+            <img class="ld-shot" src="./tour/tvhome.webp" width="1440" height="810" loading="lazy" alt="The TV home on the big screen: a large clock over the sea and a dock of apps, with everyone's cameras beside it." />
+            <div>
+              <h2>One remote for the whole room</h2>
+              <p>The TV home puts films, YouTube, Stremio, games and your saved sites on one screen that everyone sees. Whoever opens it holds the remote. YouTube, Stremio and the free films need Pro.</p>
+            </div>
+          </section>
+
           <section class="ld-stop ld-play">
             <div class="ld-say">
               <h2>Stay for a game after</h2>
@@ -94,6 +110,12 @@
               <h2>Or put a record on</h2>
               <p>Drop in a song and the bars move with it, for the whole room.</p>
             </div>
+          </section>
+
+          <section class="ld-stop ld-views">
+            <h2>Sit somewhere nice</h2>
+            <div class="ld-window" id="ld-window"><canvas aria-hidden="true"></canvas></div>
+            <div class="ld-view-names" id="ld-view-names" role="group" aria-label="Try a view"></div>
           </section>
 
           <section class="ld-stop ld-captain">

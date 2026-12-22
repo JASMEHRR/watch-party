@@ -27,7 +27,7 @@ async function desk() {
   check('a first visit gets the front page', (await on(p)) && !(await p.isVisible('#lobby')));
   await p.waitForTimeout(500);
   check('it opens in daylight', (await light(p)).every((v) => v === 0));
-  for (const [i, f] of [0, 0.17, 0.36, 0.54, 0.74, 0.86, 1].entries()) {
+  for (const [i, f] of [0, 0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 1].entries()) {
     await to(p, f);
     await p.waitForTimeout(250);
     await p.screenshot({ path: `${shots}/landing-${i}.png` });
@@ -35,8 +35,24 @@ async function desk() {
   check('and ends at night', (await light(p))[1] === 1);
   check('every picture loads', await p.$$eval('#landing img', (all) => all.every((i) => i.complete && i.naturalWidth > 0)));
   check('the front page never asks for the camera', (await p.evaluate(() => window.camAsks)) === 0);
+  // The walkthrough
+  await to(p, 0);
+  await p.click('[data-to="ld-tour"]');
+  const film = await waitFor(() => p.$eval('#ld-video', (v) => (v.currentTime > 0.5 ? { secs: v.duration, w: v.videoWidth } : null)), 15000);
+  check('Watch the tour plays the walkthrough', !!film);
+  check('it runs 60 to 90 seconds in full HD', film?.secs >= 60 && film?.secs <= 90 && film?.w === 1920, JSON.stringify(film));
+  // The views
+  await p.locator('#ld-window').scrollIntoViewIfNeeded();
+  const look = () => p.$eval('#ld-window canvas', (c) => c.toDataURL('image/jpeg', 0.3));
+  await p.locator('#ld-view-names button', { hasText: 'Treasure map' }).click();
+  await p.waitForTimeout(900);
+  const map = await look();
+  check('a view can be tried', (await p.getAttribute('#ld-view-names button:nth-child(6)', 'aria-pressed')) === 'true');
+  await p.waitForTimeout(700);
+  check('and it moves', (await look()) !== map);
   await to(p, 0);
   await p.click('#ld-start');
+  check('leaving stops the walkthrough', await p.$eval('#ld-video', (v) => v.paused));
   check('Start a room is one click to the start page', !(await on(p)) && (await p.isVisible('#name-input')) && (await p.evaluate(() => document.activeElement?.id)) === 'name-input');
   await p.reload();
   await p.waitForTimeout(400);
@@ -58,7 +74,7 @@ async function phone() {
   check('on a phone nothing slides sideways', await p.$eval('#landing', (e) => e.scrollWidth <= e.clientWidth));
   const b = await p.locator('#ld-start').boundingBox();
   check('and the start button is on the first screen', b.y + b.height < 844, JSON.stringify(b));
-  for (const [i, f] of [0, 0.14, 0.3, 0.45, 0.6, 0.76, 1].entries()) {
+  for (const [i, f] of [0, 0.1, 0.2, 0.32, 0.44, 0.56, 0.68, 0.82, 1].entries()) {
     await to(p, f);
     await p.waitForTimeout(250);
     await p.screenshot({ path: `${shots}/landing-m${i}.png` });

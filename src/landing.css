@@ -324,6 +324,78 @@ body.calm .ld-wave {
   rotate: 3deg;
 }
 
+/* The walkthrough */
+.ld-tour {
+  display: grid;
+  justify-items: center;
+  gap: clamp(26px, 5vh, 52px);
+  text-align: center;
+}
+.ld-tour .ld-shot {
+  max-width: 1120px;
+}
+
+/* The TV home */
+.ld-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(30px, 5vw, 84px);
+}
+.ld-home .ld-shot {
+  width: calc(100% + var(--edge));
+  max-width: none;
+  margin-left: calc(var(--edge) * -1);
+  border-left: 0;
+  border-radius: 0 clamp(14px, 1.8vw, 28px) clamp(14px, 1.8vw, 28px) 0;
+}
+.landing .ld-home h2 {
+  font-size: clamp(32px, 4vw, 58px);
+}
+.ld-home p {
+  margin-top: 20px;
+}
+
+/* The views, live */
+.ld-window {
+  position: relative;
+  height: clamp(280px, 62vh, 620px);
+  margin-top: clamp(26px, 5vh, 52px);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  border-radius: clamp(14px, 1.8vw, 28px);
+  background: linear-gradient(160deg, #efdfba, #d9bd86);
+  box-shadow: 0 34px 80px -18px rgba(3, 10, 40, 0.62);
+}
+.ld-window canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ld-view-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 18px;
+}
+.ld-view-names button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: rgba(255, 255, 255, 0.86);
+  font: 700 17px/1 var(--font);
+  cursor: pointer;
+}
+.ld-view-names button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.ld-view-names button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+
 /* See each other */
 .ld-faces h2 {
   max-width: 12ch;
@@ -442,6 +514,7 @@ body.calm .ld-wave {
 @media (max-width: 860px) {
   .ld-hero-line,
   .ld-film,
+  .ld-home,
   .ld-notes,
   .ld-rules,
   .ld-price {
@@ -450,6 +523,8 @@ body.calm .ld-wave {
   .ld-sky > .ld-sun {
     right: 16px;
     top: calc(166px + var(--sail) * 105vh);
+    /* Words run the full width here, so it fades as they pass over it */
+    opacity: calc(1 - var(--veil, 0) * 0.7);
   }
   .ld-top .ld-btn.link {
     display: none;

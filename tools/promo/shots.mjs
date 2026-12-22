@@ -57,6 +57,15 @@ try {
   await shot(rest[2], 'phone');
   await kai.evaluate(() => document.getElementById('mc-play').click());
 
+  // The TV home
+  await kai.waitForTimeout(500);
+  await kai.evaluate(() => document.getElementById('home-btn').click());
+  await waitFor(() => kai.isVisible('#tv-home'), 8000);
+  await kai.waitForTimeout(1200);
+  await quiet(kai);
+  await shot(kai, 'tvhome');
+  await kai.click('#stage-game-close');
+
   // Pool on the big screen
   await kai.waitForTimeout(600);
   await kai.evaluate(() => document.getElementById('games-btn').click());

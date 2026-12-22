@@ -1079,6 +1079,8 @@ export interface SceneryHooks {
   busy(): boolean;
   calm(): boolean;
   inRoom(): boolean;
+  /** This one lives on the front page, so it does not rest while that is open. */
+  landing?: boolean;
 }
 export class Scenery {
   private readonly c: C | null;
@@ -1126,7 +1128,7 @@ export class Scenery {
     this.beat = now;
     if (!room) this.yields = false;
     else if (this.frames > 60 && this.pace > 30) this.yields = true;
-    const still = (room && this.yields) || this.hooks.calm() || this.hooks.busy() || document.documentElement.classList.contains('landing-on');
+    const still = (room && this.yields) || this.hooks.calm() || this.hooks.busy() || (!this.hooks.landing && document.documentElement.classList.contains('landing-on'));
     if (still && !this.dirty) {
       this.last = now;
       return;
