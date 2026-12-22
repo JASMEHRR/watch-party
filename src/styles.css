@@ -6563,16 +6563,23 @@ body .app[data-layout] .dock {
   font-size: 13px;
   line-height: 1.5;
 }
-/* Playing: the panel grows to nearly the whole window and the game fills it */
+/* Playing on the start page: the game is the page, edge to edge, not a window on top of it */
 .games-sheet[open].playing {
-  width: calc(100vw - 24px);
-  height: calc(100dvh - 24px);
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
   max-height: none;
-  padding: 14px;
+  margin: 0;
+  padding: 10px 0 0;
+  border: 0;
+  border-radius: 0;
   display: grid;
-  grid-template-rows: auto 1fr;
-  gap: 10px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
   overflow: hidden;
+}
+.games-sheet.playing .games-head {
+  padding-left: 16px;
 }
 .games-sheet.playing .games-head {
   padding-right: 52px;
@@ -6581,17 +6588,11 @@ body .app[data-layout] .dock {
   width: 100%;
   height: 100%;
   border: 0;
-  border-radius: 18px;
   background: #0b0d12;
 }
 @media (max-width: 640px) {
   .games-sheet {
     width: 100vw;
-  }
-  .games-sheet[open].playing {
-    width: 100vw;
-    height: calc(100dvh - 8px);
-    padding: 10px 8px calc(8px + env(safe-area-inset-bottom));
   }
   .games-list {
     grid-template-columns: 1fr;
@@ -7487,5 +7488,110 @@ body.top-rest .viz-bar:not(:focus-within) {
     top: 212px;
     --big: clamp(20px, 6.6cqw, 40px);
     --small: clamp(14px, 4cqw, 26px);
+  }
+}
+
+/* ---------- A game on the big screen, cameras in a column beside it ---------- */
+.stage-game {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: inherit;
+  background: #0d1626;
+}
+.stage-game[hidden] {
+  display: none;
+}
+.stage-game-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 8px 7px 16px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+}
+.stage-game-bar b {
+  font-size: 16px;
+  white-space: nowrap;
+}
+.stage-game-bar span:not([class]) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stage-game-bar .btn {
+  flex: none;
+}
+.stage-game iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.stage.game-on-stage #movie-controls,
+.stage.game-on-stage #tap-overlay,
+.stage.game-on-stage #empty,
+.stage.game-on-stage .chat-overlay {
+  display: none;
+}
+.stage.game-on-stage > .cam-float {
+  z-index: 4;
+}
+.app.gaming .moviebar {
+  display: none;
+}
+@media (min-width: 901px) {
+  .app.gaming[data-layout='split'] {
+    grid-template-columns: minmax(0, 1fr) clamp(210px, 19vw, 330px);
+  }
+  .app.gaming[data-layout='split'] .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Big screen's bars float over the stage, so the game keeps clear of them */
+  .app.gaming[data-layout='big'] .stage:not(:fullscreen) .stage-game {
+    padding: 78px 0 84px;
+  }
+}
+@media (max-width: 900px) {
+  /* The game, then a strip of cameras, then the dock: all on one screen */
+  .app.gaming .stage {
+    aspect-ratio: auto;
+    height: max(340px, calc(100dvh - 338px));
+  }
+  .app.gaming .people-panel .panel-head {
+    display: none;
+  }
+  body:has(.app.gaming:not([hidden])) .people-fab {
+    display: none; /* People is in the top bar too, and here it would sit on the table */
+  }
+  .app.gaming .side .tiles {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 132px;
+    overflow-x: auto;
+  }
+  .stage-game-bar span:not([class]) {
+    visibility: hidden;
+  }
+}
+/* Start page footer on a phone: the five links share one row, words only */
+@media (max-width: 480px) {
+  .lobby-foot {
+    column-gap: 4px;
+  }
+  .lobby-foot .link-btn {
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+  .lobby-foot .link-btn[data-icon] svg,
+  .lobby-foot .link-btn[data-icon]::before {
+    display: none;
   }
 }

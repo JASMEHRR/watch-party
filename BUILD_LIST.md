@@ -12,8 +12,8 @@
 10. todo Walkthrough video (60 to 90 s mp4, on the landing page)
 11. done  Camera and mic preview before joining
 12. done  Sound when someone raises a hand (asked 2026-12-22)
-13. doing All games open on the big screen like a screen share, cameras on the side, never as a window (asked 2026-12-23)
-14. todo  8-ball pool: plays like a proper pool game: aim line, power, spin, ball in hand, turn timer, table feel. Our own look and name, not a copy of an existing app (asked 2026-12-23)
+13. done  All games open on the big screen like a screen share, cameras on the side, never as a window (asked 2026-12-23)
+14. doing 8-ball pool: plays like a proper pool game: aim line, power, spin, ball in hand, turn timer, table feel. Our own look and name, not a copy of an existing app (asked 2026-12-23)
 
 ## Blocked on JasMehr
 - Republish firestore.rules in the Firebase console.

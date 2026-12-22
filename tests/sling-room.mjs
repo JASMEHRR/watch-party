@@ -61,10 +61,10 @@ try {
   check('the host gathers players', (await hf.locator('#card-text').textContent()).includes('Waiting for someone'));
   check('the race cannot start alone', await hf.locator('#race-start').isDisabled());
 
-  const toast = friend.locator('.toast.has-action');
-  await toast.waitFor({ timeout: 15000 });
-  check('the friend is invited by name', (await toast.textContent()).includes('Ann wants to play Pinch Shot'));
-  await toast.locator('button').click();
+  await waitFor(() => frame(friend)?.locator('#race-join').isVisible(), 15000);
+  const invite = frame(friend).locator('#race-join');
+  check('the friend is invited by name', (await invite.textContent()).includes('Ann'), await invite.textContent());
+  await invite.click();
   const joined = await waitFor(async () => ((await hf.locator('#card-text').textContent()) || '').includes('Ben joined') && (await race(friend))?.ids?.length === 2, 20000);
   check('the friend joins and the host sees it', !!joined);
   await host.screenshot({ path: `${shots}/race-gather.png` });
@@ -102,7 +102,7 @@ try {
   await host.screenshot({ path: `${shots}/race-level2.png` });
 
   // Ben closes the game: Ann's board drops him.
-  await friend.locator('#games-sheet .sheet-x-form button').click();
+  await friend.click('#stage-game-close');
   const dropped = await waitFor(async () => (await race(host))?.ids.length === 1, 15000);
   check('when someone leaves they drop off the board', !!dropped);
 

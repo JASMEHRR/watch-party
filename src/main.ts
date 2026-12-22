@@ -1,6 +1,6 @@
 import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/jetbrains-mono';
-import { type Trouble, Party, fetchTurnServers, type Playback, type Profile, type NowPlaying, type ReadyCheck, type UpNextItem } from './party';
+import { type Trouble, Party, fetchTurnServers, type Playback, type Profile, type NowPlaying, type StageGame, type ReadyCheck, type UpNextItem } from './party';
 import type { JsonValue } from 'trystero';
 import { ICONS, installIconStyles } from './icons';
 import { buy, paymentsLive, recoverPayment, type Plan } from './pay';
@@ -838,6 +838,7 @@ function wireRoom(): void {
   });
   party.readyCheck.onChange(() => renderReady());
   party.visualizer.onChange((v) => onVizChange(v));
+  party.stageGame.onChange(() => onStageGame());
   party.nowPlaying.onChange(() => void measureSpotifyClock());
   party.upNext.onChange(() => renderUpNext());
   party.roomName.onChange(() => {
@@ -1879,6 +1880,7 @@ function renderStage(): void {
   addTitle.textContent = adder ? 'Add a movie' : 'No movie yet';
   if (!m) tapOverlay.hidden = true;
   renderViz();
+  renderStageGame();
   deletedNote.hidden = !(m && deletedFor === m.id && !localSource);
   renderBuffering();
 }
@@ -2708,7 +2710,7 @@ const minis = new Map<string, { el: HTMLElement; video: HTMLVideoElement; name: 
 
 function renderFloat(): void {
   // The camera box shows over a movie, and over a shared screen in the middle so cameras stay in view.
-  const show = floatOn && (!!party.movie.get() || stage.classList.contains('share-on-stage'));
+  const show = floatOn && (!!party.movie.get() || stage.classList.contains('share-on-stage') || stage.classList.contains('game-on-stage'));
   camFloat.hidden = !show;
   if (!show) return;
   const online = party.online();
@@ -3659,7 +3661,7 @@ function isSong(m: MovieMeta | null): boolean {
 }
 
 function vizShown(): boolean {
-  if (!party?.selfId) return false;
+  if (!party?.selfId || gameUp()) return false;
   if (vizMine !== null) return vizMine;
   const v = party.visualizer.get();
   return v === 'on' || (v !== 'off' && isSong(party.movie.get()));
@@ -4457,40 +4459,133 @@ async function renderDownloads(): Promise<void> {
   syncSelected();
 }
 
-// ---------- Games: every game opens inside the site, in one panel ----------
+// ---------- Games: on the big screen in a room, over the whole page on the start page ----------
 const gamesSheet = $<HTMLDialogElement>('games-sheet');
 const gamesFrame = $<HTMLIFrameElement>('games-frame');
+const stageGameEl = $('stage-game');
+const stageGameFrame = $<HTMLIFrameElement>('stage-game-frame');
 const GAME_NAMES: Record<string, string> = { 'play.html': 'Pinch Shot', 'pool.html': 'Eight Ball' };
+const isGame = (g: unknown): g is string => typeof g === 'string' && Object.hasOwn(GAME_NAMES, g);
+
+/** Your own choice while the room has a game on: a game just for you, null when you hid it, undefined to follow the room. */
+let myGame: string | null | undefined;
+/** The layout while a game is on: cameras beside it, until you pick another. */
+let gameLayout: Layout = 'split';
+
+/** The game the room has on, checked, as it comes from another browser. */
+function roomGame(): StageGame | null {
+  const s = party?.selfId ? party.stageGame.get() : null;
+  return s && isGame(s.g) && typeof s.by === 'string' ? s : null;
+}
+/** The game on this big screen, or null. */
+function gameUp(): string | null {
+  if (!party?.selfId || tvMode) return null;
+  return myGame !== undefined ? myGame : (roomGame()?.g ?? null);
+}
+/** Closing takes the game off everyone's screen for whoever opened it and the captain. The rest only hide it. */
+function mayCloseGame(): boolean {
+  const s = roomGame();
+  return !!s && (s.by === party.selfId || party.isHost() || !party.online().has(s.by));
+}
+
+/** Puts a game in a frame, or empties the frame. Leaving a game unloads it, so its camera and sound stop. The game
+ *  cannot say goodbye as it unloads, so this page tells the room it got up. */
+function loadGame(frame: HTMLIFrameElement, game: string | null): void {
+  if ((frame.getAttribute('src') || null) === game) return;
+  if (gameHello && inRoomNow()) party.game.send({ g: gameHello, d: { t: 'leave' } }).catch(() => undefined);
+  gameHello = null;
+  if (game) {
+    frame.src = game;
+    frame.focus();
+  } else frame.removeAttribute('src');
+}
+
+function renderStageGame(): void {
+  const g = gameUp();
+  const was = !stageGameEl.hidden;
+  stageGameEl.hidden = !g;
+  stage.classList.toggle('game-on-stage', !!g);
+  app.classList.toggle('gaming', !!g);
+  if (inRoomNow() || !g) loadGame(stageGameFrame, g);
+  if (g) {
+    const s = roomGame();
+    const shared = s?.g === g ? s : null;
+    $('stage-game-name').textContent = GAME_NAMES[g];
+    $('stage-game-by').textContent = !shared ? 'Only on your screen' : shared.by === party.selfId ? "On everyone's screen" : `${nameOf(shared.by)} opened it`;
+    $('stage-game-close').textContent = shared && mayCloseGame() ? 'Close for everyone' : shared ? 'Hide' : 'Close';
+  }
+  if (was !== !!g) {
+    renderViz(); // it rests behind a game
+    applyLayout();
+  }
+}
+
+function onStageGame(): void {
+  const s = roomGame();
+  myGame = undefined;
+  gameLayout = 'split';
+  if (s && s.by !== party.selfId && party.online().has(s.by) && party.playback.get()?.playing) {
+    // Never over a film someone is watching: they get to choose.
+    myGame = null;
+    toastAction(`${nameOf(s.by)} opened ${GAME_NAMES[s.g]}`, 'Open', () => openGames(s.g));
+  }
+  renderStageGame();
+}
+
+function closeStageGame(): void {
+  const s = roomGame();
+  if (s && s.g === gameUp() && mayCloseGame()) party.stageGame.set(null).then(onStageGame, (e) => toast(errorText(e), 'error'));
+  else {
+    myGame = s ? null : undefined;
+    renderStageGame();
+  }
+}
+
+/** Opens a game. In a room it goes on everyone's big screen; if someone else already has another one on, only on yours. */
+function playGame(game: string): void {
+  if (!inRoomNow()) return showGame(game);
+  gamesSheet.close();
+  gameLayout = 'split';
+  const s = roomGame();
+  if (s && s.g !== game && !mayCloseGame()) myGame = game;
+  else {
+    myGame = undefined;
+    if (s?.g !== game) {
+      party.stageGame.set({ g: game, by: party.selfId, at: Date.now() }).then(onStageGame, (e) => toast(errorText(e), 'error'));
+      return;
+    }
+  }
+  renderStageGame();
+  applyLayout();
+}
+
+/** The start page has no big screen, so there a game covers the whole page. */
 function showGame(game: string | null): void {
-  const playing = !!game && game in GAME_NAMES;
+  const playing = isGame(game);
   gamesSheet.classList.toggle('playing', playing);
   $('games-list').hidden = playing;
   $('games-back').hidden = !playing;
   gamesFrame.hidden = !playing;
-  $('games-title').textContent = playing ? GAME_NAMES[game!] : 'Games';
-  // Leaving a game unloads it, so its camera and sound stop. The game cannot say goodbye as it unloads, so
-  // this page tells the room it got up.
-  if (gameHello && gameHello !== game && inRoomNow()) party.game.send({ g: gameHello, d: { t: 'leave' } }).catch(() => undefined);
-  if (playing && gamesFrame.getAttribute('src') !== game) {
-    gamesFrame.src = game!;
-    gameHello = null;
-  }
-  if (!playing) {
-    gamesFrame.removeAttribute('src');
-    gameHello = null;
-  }
-  if (playing) gamesFrame.focus();
+  $('games-title').textContent = playing ? GAME_NAMES[game] : 'Games';
+  if (playing || gamesFrame.hasAttribute('src')) loadGame(gamesFrame, playing ? game : null);
 }
 function openGames(game: string | null = null): void {
   for (const id of ['settings', 'more-menu', 'fx-menu']) $<HTMLDetailsElement>(id).open = false;
+  if (game && inRoomNow()) return playGame(game);
   if (!gamesSheet.open) gamesSheet.showModal();
   showGame(game);
 }
 gamesSheet.addEventListener('close', () => showGame(null));
 $('games-back').addEventListener('click', () => showGame(null));
-gamesSheet.querySelectorAll<HTMLButtonElement>('.game-card').forEach((b) => b.addEventListener('click', () => showGame(b.dataset.game ?? null)));
+gamesSheet.querySelectorAll<HTMLButtonElement>('.game-card').forEach((b) => b.addEventListener('click', () => playGame(b.dataset.game!)));
 $('games-btn').addEventListener('click', () => openGames());
 $('lobby-games-btn').addEventListener('click', () => openGames());
+$('stage-game-list').addEventListener('click', () => openGames());
+$('stage-game-close').addEventListener('click', closeStageGame);
+$('stage-game-full').addEventListener('click', () => {
+  if (document.fullscreenElement) void document.exitFullscreen();
+  else stage.requestFullscreen().catch(() => undefined);
+});
 
 // ---------- Games with the room: the open game reaches the others through this page ----------
 /** The game page that said hello from the frame, so messages for it can go in. */
@@ -4503,13 +4598,15 @@ function gameMates(): { id: string; name: string }[] {
   if (!inRoomNow()) return [];
   return [...party.online()].filter((id) => id !== party.selfId).map((id) => ({ id, name: nameOf(id) }));
 }
+/** The frame a game is in right now. */
+const gameFrame = (): HTMLIFrameElement => (stageGameFrame.hasAttribute('src') ? stageGameFrame : gamesFrame);
 function toGame(m: Record<string, unknown>): void {
-  gamesFrame.contentWindow?.postMessage(m, location.origin);
+  gameFrame().contentWindow?.postMessage(m, location.origin);
 }
 addEventListener('message', (e) => {
-  if (e.source !== gamesFrame.contentWindow || e.origin !== location.origin) return;
+  if (!e.source || e.source !== gameFrame().contentWindow || e.origin !== location.origin) return;
   const m = e.data as { opi?: string; game?: unknown; d?: unknown; to?: unknown };
-  if (m?.opi === 'game-hello' && typeof m.game === 'string' && m.game in GAME_NAMES) {
+  if (m?.opi === 'game-hello' && isGame(m.game)) {
     gameHello = m.game;
     if (!inRoomNow()) return toGame({ opi: 'game-ready', self: null });
     const invite = pendingInvite?.g === m.game ? { from: pendingInvite.from, d: pendingInvite.d } : null;
@@ -4518,7 +4615,7 @@ addEventListener('message', (e) => {
     matesSent = JSON.stringify(mates);
     toGame({ opi: 'game-ready', self: { id: party.selfId, name: myName || 'You' }, mates, invite });
   } else if (m?.opi === 'game-esc') {
-    gamesSheet.close();
+    if (gamesSheet.open) gamesSheet.close(); // on the big screen Escape must not take the game off everyone's screen
   } else if (m?.opi === 'game-send' && gameHello && inRoomNow()) {
     const to = typeof m.to === 'string' ? party.peerIdsOf(m.to) : null;
     if (to && !to.length) return;
@@ -4526,7 +4623,7 @@ addEventListener('message', (e) => {
   }
 });
 window.setInterval(() => {
-  if (!gameHello || !gamesSheet.open) return;
+  if (!gameHello) return;
   const mates = gameMates();
   const sig = JSON.stringify(mates);
   if (sig === matesSent) return;
@@ -4554,8 +4651,8 @@ function toastAction(text: string, label: string, act: () => void, ms = 20000): 
 }
 
 function onGameMessage(msg: { g?: unknown; d?: unknown }, userId: string): void {
-  if (typeof msg?.g !== 'string' || !(msg.g in GAME_NAMES) || party.isWaiting(userId)) return;
-  if (gameHello === msg.g && gamesSheet.open) return toGame({ opi: 'game-msg', from: userId, d: msg.d });
+  if (!isGame(msg?.g) || party.isWaiting(userId)) return;
+  if (gameHello === msg.g) return toGame({ opi: 'game-msg', from: userId, d: msg.d });
   const d = msg.d as { t?: unknown } | null;
   if (d?.t !== 'invite') return;
   const g = msg.g;
@@ -4691,7 +4788,7 @@ function shareTakesStage(): boolean {
 function applyLayout(): void {
   const lock = lockedLayout();
   const sharing = shareTakesStage();
-  const layout = sharing ? 'big' : lock ?? (roomProOn || FREE_LAYOUTS.includes(wantedLayout) ? wantedLayout : 'big');
+  const layout = gameUp() ? gameLayout : sharing ? 'big' : lock ?? (roomProOn || FREE_LAYOUTS.includes(wantedLayout) ? wantedLayout : 'big');
   if (app.dataset.layout !== layout) {
     setLayout(layout, false);
     const key = shareKey();
@@ -4703,7 +4800,7 @@ function applyLayout(): void {
   }
   placeScreens();
   if (party?.selfId) renderFloat();
-  layoutSelect.disabled = !!lock;
+  layoutSelect.disabled = !!lock && !gameUp();
   layoutSelect.title = lock ? 'The captain picked the layout for everyone' : 'Layout';
 }
 applyLayout();
@@ -4716,6 +4813,11 @@ $('more-pop').addEventListener('click', (e) => {
 });
 layoutSelect.addEventListener('change', () => {
   const layout = layoutSelect.value as Layout;
+  if (gameUp()) {
+    gameLayout = layout; // only while the game is on
+    applyLayout();
+    return;
+  }
   if (!roomProOn && !FREE_LAYOUTS.includes(layout)) {
     layoutSelect.value = app.dataset.layout ?? 'big';
     openProSheet('This layout is part of Pro. Big screen and Cameras only are free.');

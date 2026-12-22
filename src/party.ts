@@ -120,6 +120,12 @@ function turnConfig(): TurnServerConfig[] | undefined {
   ];
 }
 
+export interface StageGame {
+  [k: string]: JsonValue;
+  g: string; // the game's page
+  by: string; // who opened it
+  at: number;
+}
 export type NowPlaying = {
   id: string;
   title: string;
@@ -153,6 +159,8 @@ export class Party {
   readonly pauseForTrouble: SharedState<boolean>;
   /** The music visualizer on everyone's big screen: 'auto' shows it for song files, or the captain turns it on or off. */
   readonly visualizer: SharedState<'auto' | 'on' | 'off'>;
+  /** The game on everyone's big screen, and who put it there. */
+  readonly stageGame: SharedState<StageGame | null>;
   /** The song on the captain's own Spotify, when they connected it for the visualizer. */
   readonly nowPlaying: SharedState<NowPlaying | null>;
   /** The captain's ready check, or null when there is none. */
@@ -203,6 +211,7 @@ export class Party {
     this.everyoneAdds = this.room.makeState<boolean>('everyone-adds', true);
     this.pauseForTrouble = this.room.makeState<boolean>('pause-for-trouble', true);
     this.visualizer = this.room.makeState<'auto' | 'on' | 'off'>('visualizer', 'auto');
+    this.stageGame = this.room.makeState<StageGame | null>('stage-game', null);
     this.nowPlaying = this.room.makeState<NowPlaying | null>('now-playing', null, { maxBytes: 4096 });
     this.readyCheck = this.room.makeState<ReadyCheck | null>('ready-check', null);
     this.upNext = this.room.makeState<UpNextItem[]>('up-next', []);

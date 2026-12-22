@@ -770,6 +770,7 @@ function onRoom(raw: unknown, from: string): void {
     if (invitedBy?.from === from) invitedBy = null;
     if (!table) watchOffer = m.seats;
     renderRoomButtons();
+    watchIfIdle();
   } else if (m.t === 'aim') {
     if (!table || !game || game.phase !== 'aim' || from !== table.seats[game.turn] || table.mySeat === game.turn) return;
     if (!num(m.a) || !num(m.p) || !num(m.cx) || !num(m.cy)) return;
@@ -818,6 +819,7 @@ function onRoom(raw: unknown, from: string): void {
     if (isSeats(m.seats) && m.seats[0] === from && !table) {
       watchOffer = m.seats;
       renderRoomButtons();
+      watchIfIdle();
     }
   } else if (m.t === 'watch') {
     if (table && table.mySeat === 0 && game) link.send({ t: 'sync', seed: table.seed, seats: table.seats, n: shotNo, s: snap(game) }, from);
@@ -846,6 +848,12 @@ function onMates(): void {
   renderRoomButtons();
 }
 
+/** The game is on the room's big screen, so anyone not playing something else sees the match by itself. */
+function watchIfIdle(): void {
+  if (!link || !watchOffer || game || hosting || joining) return;
+  wantWatch = true;
+  link.send({ t: 'watch' }, watchOffer[0]);
+}
 $('vs-room').addEventListener('click', hostGame);
 $('join-room').addEventListener('click', () => invitedBy && joinGame(invitedBy.from));
 $('watch-room').addEventListener('click', () => {

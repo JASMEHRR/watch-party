@@ -319,6 +319,17 @@
             </div>
           </div>
 
+          <div class="stage-game" id="stage-game" hidden>
+            <div class="stage-game-bar">
+              <b id="stage-game-name"></b>
+              <span id="stage-game-by"></span>
+              <button class="btn ghost mini" id="stage-game-list" type="button">All games</button>
+              <button class="btn icon ghost" id="stage-game-full" type="button" data-icon="maximize" aria-label="Full screen" title="Full screen"></button>
+              <button class="btn mini" id="stage-game-close" type="button"></button>
+            </div>
+            <iframe id="stage-game-frame" title="Game" allow="camera; microphone; fullscreen; autoplay"></iframe>
+          </div>
+
           <div class="viz" id="viz" hidden>
             <canvas aria-hidden="true"></canvas>
             <div class="viz-now"><b class="viz-title"></b><span class="viz-artist"></span></div>

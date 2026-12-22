@@ -38,12 +38,12 @@ try {
   await card(host, '#vs-room').click();
   check('the host waits for someone to join', (await card(host, '#card-text').textContent()).includes('Waiting'));
 
-  // Ben gets a toast with Join, outside the games panel.
-  const toast = friend.locator('.toast.has-action');
-  await toast.waitFor({ timeout: 15000 });
-  check('the friend is invited by name', (await toast.textContent()).includes('Ann wants to play Eight Ball'), await toast.textContent());
+  // The game is on Ben's big screen too, and its card offers to join Ann.
+  await waitFor(() => pool(friend)?.locator('#join-room').isVisible(), 15000);
+  const toast = card(friend, '#join-room');
+  check('the friend is invited by name', (await toast.textContent()).includes('Join Ann'), await toast.textContent());
   await friend.screenshot({ path: `${shots}/pool-room-invite.png` });
-  await toast.locator('button').click();
+  await toast.click();
   const started = await waitFor(async () => {
     const a = await poolState(host);
     const b = await poolState(friend);
@@ -84,27 +84,24 @@ try {
   const third = await person(browser, 'third');
   await join(third, 'Cal', host.url(), { cam: false, mic: false });
   await waitFor(() => status(host).then((s) => s.includes('3 aboard')), 30000);
-  await third.evaluate(() => document.getElementById('games-btn').click());
-  await third.click('.game-card[data-game="pool.html"]');
-  const offer = await waitFor(async () => (await roomState(third))?.watch, 15000);
-  check('someone who opens Eight Ball later can watch', !!offer);
-  await card(third, '#watch-room').click();
   const watching = await waitFor(async () => {
     const c = await atRest(third);
     const a = await atRest(host);
     return c?.mode === 'room' && c.seat === -1 && a && sameTable(a, c) ? c : null;
   }, 15000);
-  check('the watcher sees the same table', !!watching);
+  check('someone who arrives later sees the match on the big screen by itself', !!watching);
   check('the watcher cannot shoot', (await pool(third).evaluate(() => window.opiPool.shoot(0, 0.5))) === false);
 
-  // Ann closes the game: Ben is told.
-  await host.keyboard.press('Escape');
+  // Ben hides the game: Ann is told, and her Escape does not take the game away.
+  await friend.click('#stage-game-close');
   const left = await waitFor(async () => {
-    const t = await card(friend, '#card-title').textContent().catch(() => '');
-    return t.includes('Ann left') ? t : null;
+    const t = await card(host, '#card-title').textContent().catch(() => '');
+    return t.includes('Ben left') ? t : null;
   }, 15000);
-  check('when the host leaves the friend is told', !!left);
-  await friend.screenshot({ path: `${shots}/pool-room-left.png` });
+  check('when one player leaves the other is told', !!left);
+  await host.keyboard.press('Escape');
+  check('Escape does not close the game for everyone', await host.isVisible('#stage-game'));
+  await host.screenshot({ path: `${shots}/pool-room-left.png` });
 
   // Outside a room the game still works on its own.
   const solo = await person(browser, 'solo');

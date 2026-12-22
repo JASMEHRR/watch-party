@@ -26,7 +26,12 @@ try {
   await p.screenshot({ path: `${shots}/games-list.png` });
 
   await p.click('.game-card[data-game="pool.html"]');
-  check('Eight Ball plays inside the panel', !!(await frameHas(p, '#vs-computer')));
+  const full = await p.$eval('#games-sheet', (e) => {
+    const r = e.getBoundingClientRect();
+    return r.left === 0 && r.top === 0 && r.width === innerWidth && r.height === innerHeight;
+  });
+  check('on the start page a game covers the whole page', full);
+  check('Eight Ball plays there', !!(await frameHas(p, '#vs-computer')));
   check('the panel says which game', (await p.textContent('#games-title')) === 'Eight Ball');
   const f = p.frame({ url: /pool\.html/ });
   await f.click('#vs-computer');
@@ -43,9 +48,10 @@ try {
   await p.click('#games-btn');
   check('Games opens from the More menu in the room', await p.isVisible('#games-sheet'));
   await p.click('.game-card[data-game="play.html"]');
-  check('Pinch Shot plays inside the panel', !!(await frameHas(p, '#card-mouse')));
-  await p.click('#games-sheet .sheet-x-form button');
-  check('closing the panel unloads the game', !!(await waitFor(async () => !(await p.getAttribute('#games-frame', 'src')), 5000)));
+  check('Pinch Shot plays on the big screen', !!(await frameHas(p, '#card-mouse')) && (await p.isVisible('#stage-game')));
+  check('the list is out of the way', !(await p.isVisible('#games-sheet')));
+  await p.click('#stage-game-close');
+  check('closing it unloads the game', !!(await waitFor(async () => !(await p.getAttribute('#stage-game-frame', 'src')), 5000)));
   check('nothing opened in a new tab', newTabs === 0, String(newTabs));
   await p.keyboard.press('Escape');
 
