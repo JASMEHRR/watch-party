@@ -1,38 +1,94 @@
 /* Eight Ball: the two seats on the bar, on top of the shared Pinch Shot look (play.css). */
 .seat {
+  --left: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  padding: 6px 12px;
-  border-radius: 12px;
+  padding: 5px 14px 5px 5px;
+  border-radius: 999px;
   border: 1px solid transparent;
-  opacity: 0.6;
+  opacity: 0.62;
+  transition:
+    opacity 0.25s ease,
+    background 0.25s ease;
 }
 .seat.now {
   opacity: 1;
-  border-color: rgba(255, 255, 255, 0.28);
-  background: rgba(16, 18, 26, 0.45);
+  border-color: rgba(255, 226, 150, 0.5);
+  background: rgba(255, 255, 255, 0.1);
+}
+/* A round face with the clock running around it */
+.seat-face {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #17465a;
+  font-size: 17px;
+  font-weight: 700;
+}
+.seat-face::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(#ffd98a calc(var(--left) * 360deg), rgba(255, 255, 255, 0.16) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+  opacity: 0;
+}
+.seat.timed .seat-face::before {
+  opacity: 1;
+}
+.seat.hurry .seat-face::before {
+  background: conic-gradient(#ff7a66 calc(var(--left) * 360deg), rgba(255, 255, 255, 0.16) 0);
+}
+.seat-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
 }
 .seat-name {
+  overflow: hidden;
   font-size: 15px;
+  line-height: 1.1;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .seat-group {
   display: flex;
-  gap: 3px;
-  font-size: 13px;
-  color: #b4b4c0;
+  gap: 4px;
+  min-height: 13px;
+  font-size: 12px;
+  line-height: 13px;
+  color: #c2cbd6;
+}
+.seat-group:empty {
+  display: none;
+}
+.seat:has(.seat-face:empty) {
+  visibility: hidden; /* nobody is playing yet */
 }
 .seat-group i {
-  width: 10px;
-  height: 10px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
-  background: var(--c);
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.75), transparent 34%),
+    var(--c);
+  box-shadow: inset -1px -2px 3px rgba(0, 0, 0, 0.4);
 }
 .seat-group i.stripe {
-  background: linear-gradient(#f6f4ee 0 28%, var(--c) 28% 72%, #f6f4ee 72%);
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.75), transparent 34%),
+    linear-gradient(#f8f5ec 0 26%, var(--c) 26% 74%, #f8f5ec 74%);
+}
+.seat-group i.gone {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.22);
 }
 .tools {
   margin-left: auto;
@@ -40,20 +96,195 @@
 #stage {
   cursor: crosshair;
 }
-@media (max-width: 520px) {
+.level-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 4px 0 2px;
+  font-size: 13px;
+  color: #c2cbd6;
+}
+.level-pick[hidden] {
+  display: none;
+}
+.level-pick button {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.level-pick button[aria-pressed='true'] {
+  border-color: rgba(255, 217, 138, 0.8);
+  background: rgba(255, 217, 138, 0.16);
+  color: #ffe2a0;
+}
+
+/* The power bar and the spin ball, on the left where a thumb reaches */
+.shot-tools {
+  position: fixed;
+  left: 14px;
+  top: 74px;
+  bottom: 54px;
+  width: 46px;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 46px;
+  gap: 12px;
+  justify-items: center;
+  align-content: center;
+  transition: opacity 0.25s ease;
+  z-index: 3;
+}
+.shot-tools[hidden],
+.spin-pop[hidden] {
+  display: none;
+}
+.shot-tools.off {
+  opacity: 0.4;
+}
+.power {
+  --p: 0;
+  position: relative;
+  width: 34px;
+  height: 100%;
+  max-height: 420px;
+  align-self: center;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 17px;
+  background: linear-gradient(rgba(122, 214, 168, 0.32), rgba(255, 217, 138, 0.32) 55%, rgba(255, 110, 90, 0.4));
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.power:active {
+  cursor: grabbing;
+}
+.power::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#7ad6a8, #ffd98a 55%, #ff6e5a);
+  clip-path: inset(0 0 calc(100% - var(--p) * 80% - 8px) 0);
+}
+/* a little cue you pull down */
+.power i {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  width: 8px;
+  height: 82%;
+  margin-left: -4px;
+  border-radius: 4px;
+  background: linear-gradient(#5fb4c4 0 2%, #fbf6e8 2% 6%, #e6c48d 6% 52%, #e9c069 52% 54%, #123b49 54% 84%, #5a2f1a 84%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  transform: translateY(calc(var(--p) * 80cqh));
+}
+.power {
+  container-type: size;
+}
+.spin-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 30%, #fff, #efe9da 55%, #b9b2a0);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+.spin-btn i,
+.spin-ball i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 50%;
+  background: #d8402f;
+}
+.spin-btn i {
+  width: 10px;
+  height: 10px;
+  margin: -5px;
+  transform: translate(calc(var(--sx, 0) * 14px), calc(var(--sy, 0) * 14px));
+}
+.spin-pop {
+  position: absolute;
+  left: 58px;
+  bottom: 0;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 24px;
+  background: rgba(18, 40, 56, 0.55);
+  backdrop-filter: blur(18px) saturate(1.3);
+}
+.spin-pop p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.spin-ball {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 28%, #fff, #f1ebdc 55%, #b3ab98);
+  touch-action: none;
+  cursor: crosshair;
+}
+.spin-ball::after {
+  content: '';
+  position: absolute;
+  inset: 15.5%;
+  border: 1.5px dashed rgba(20, 40, 50, 0.28);
+  border-radius: 50%;
+}
+.spin-ball i {
+  width: 22px;
+  height: 22px;
+  margin: -11px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+  transform: translate(calc(var(--sx, 0) * 45px), calc(var(--sy, 0) * 45px));
+}
+#turn-line {
+  bottom: 10px;
+}
+@media (max-width: 620px) {
   .hud {
-    gap: 6px;
+    gap: 4px;
   }
   .seat {
-    padding: 5px 8px;
-    gap: 5px;
+    gap: 6px;
+    padding: 4px 8px 4px 4px;
+  }
+  .seat-face {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
   }
   .seat-name {
+    max-width: 82px;
     font-size: 13px;
   }
+  .seat-group {
+    gap: 2px;
+  }
   .seat-group i {
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
+  }
+  .tools {
+    gap: 4px;
+  }
+  .tools .icon {
+    width: 34px;
+    height: 34px;
+  }
+  .shot-tools {
+    left: 6px;
+    width: 40px;
   }
 }
 

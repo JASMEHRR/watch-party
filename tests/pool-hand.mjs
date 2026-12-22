@@ -24,7 +24,7 @@ try {
   // Where the cue ball is on screen, as a camera point (mirrored, inside the reach).
   const cue = await p.evaluate(() => { const s = window.opiPool.state(); return window.opiPool.toScreen(s.cue.x, s.cue.y); });
   const toCam = (sx, sy) => ({ x: 1 - (0.15 + (sx / 1280) * 0.7), y: 0.15 + (sy / 800) * 0.7 });
-  const start = toCam(cue.x - 60, cue.y);
+  const start = toCam(cue.x + 240, cue.y);
   let t = 1000;
   const feed = async (x, y, open, n = 1) => { for (let i = 0; i < n; i++) { await p.evaluate(([h, tt]) => window.opiPool.hands([h], tt), [hand(x, y, open), (t += 40)]); await sleep(40); } };
   await feed(start.x, start.y, true, 6);
@@ -33,10 +33,10 @@ try {
   check('pinching takes the cue', await p.$eval('#hand-dot', (e) => e.classList.contains('pinched')));
   // Pull back (away from the cue ball, to the left on screen = right on the mirrored camera picture).
   for (let i = 1; i <= 12; i++) {
-    const s = toCam(cue.x - 60 - i * 15, cue.y);
+    const s = toCam(cue.x + 240 - i * 15, cue.y);
     await feed(s.x, s.y, false);
   }
-  const end = toCam(cue.x - 240, cue.y);
+  const end = toCam(cue.x + 60, cue.y);
   await feed(end.x, end.y, true); // open: shoot
   const rolled = await waitFor(() => p.evaluate(() => window.opiPool.state()?.phase !== 'aim'), 3000);
   check('opening the fingers shoots, and the balls roll', !!rolled);

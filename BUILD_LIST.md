@@ -5,7 +5,7 @@
 3. done  Room names by the captain, clearer pinned rooms, see who is inside before joining
 4. done  Recording shown to every member
 5. done, check signed in Pro on/off per person (owner only)
-6. todo  Landing page at /
+6. doing Landing page at /
 7. todo  Animated themes
 8. done  Earthrise visualizer (room audio + optional Spotify)
 9. todo  In-room TV screen (Glass Home style launcher)
@@ -13,7 +13,7 @@
 11. done  Camera and mic preview before joining
 12. done  Sound when someone raises a hand (asked 2026-12-22)
 13. done  All games open on the big screen like a screen share, cameras on the side, never as a window (asked 2026-12-23)
-14. doing 8-ball pool: plays like a proper pool game: aim line, power, spin, ball in hand, turn timer, table feel. Our own look and name, not a copy of an existing app (asked 2026-12-23)
+14. done  8-ball pool: plays like a proper pool game: aim line, power, spin, ball in hand, turn timer, table feel. Our own look and name, not a copy of an existing app (asked 2026-12-23)
 
 ## Blocked on JasMehr
 - Republish firestore.rules in the Firebase console.

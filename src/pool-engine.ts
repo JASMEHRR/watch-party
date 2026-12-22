@@ -7,13 +7,20 @@ export const R = 11.5;
 export const HEAD_X = 250;
 export const HEAD_SPOT = { x: 250, y: 250 };
 export const FOOT_SPOT = { x: 750, y: 250 };
-export const MAX_SPEED = 1900;
+export const MAX_SPEED = 2500;
+/** A break is hit harder than any other shot. */
+export const BREAK_BOOST = 1.3;
 export const STEP = 1 / 240;
 
-const FRICTION = 190; // units per second lost each second while rolling
+const ROLL = 150; // units per second lost each second while rolling
+const SLIDE = 900; // the same while the ball still slides over the cloth, before it rolls
+const SPIN_LOSS = 260; // side spin lost each second
 const STOP = 5; // below this speed a ball stops
 const RAIL_E = 0.78; // bounce kept off a cushion
+const RAIL_GRIP = 0.22; // how much the cushion grabs a ball, which is what side spin works against
 const BALL_E = 0.95; // bounce kept between balls
+const TOP = 1.25; // most follow or draw a cue tip can give, as a share of the shot's speed
+const SIDE = 0.9; // the same for side spin
 const CORNER_MOUTH = 34;
 const SIDE_MOUTH = 23;
 
@@ -37,11 +44,39 @@ export interface Ball {
   y: number;
   vx: number;
   vy: number;
+  /** How the ball turns, as the speed its roll alone would give. Equal to vx, vy when it rolls cleanly. */
+  rx: number;
+  ry: number;
+  /** Side spin: the speed of its edge, turning around the upright axis. */
+  side: number;
   potted: boolean;
 }
 
 export type Group = 'solids' | 'stripes';
 export const groupOf = (id: number): Group | null => (id >= 1 && id <= 7 ? 'solids' : id >= 9 && id <= 15 ? 'stripes' : null);
+
+/** The points where a cushion ends at a pocket. A ball that clips one rattles instead of dropping. */
+const JAWS: Array<[number, number]> = [
+  [CORNER_MOUTH, 0],
+  [0, CORNER_MOUTH],
+  [W - CORNER_MOUTH, 0],
+  [W, CORNER_MOUTH],
+  [CORNER_MOUTH, H],
+  [0, H - CORNER_MOUTH],
+  [W - CORNER_MOUTH, H],
+  [W, H - CORNER_MOUTH],
+  [W / 2 - SIDE_MOUTH, 0],
+  [W / 2 + SIDE_MOUTH, 0],
+  [W / 2 - SIDE_MOUTH, H],
+  [W / 2 + SIDE_MOUTH, H],
+];
+
+/** Where the cue tip meets the white: x from left (-1) to right (1), y from the bottom (-1, draws back) to the top (1, follows). */
+export interface Spin {
+  x: number;
+  y: number;
+}
+export const NO_SPIN: Spin = { x: 0, y: 0 };
 
 /** What happened during one shot, for the rules and for sounds. */
 export interface ShotEvents {
@@ -49,10 +84,12 @@ export interface ShotEvents {
   potted: number[];
   hits: number; // ball on ball contacts
   rails: number;
+  railAfterHit: boolean; // some ball reached a cushion after the first contact
+  loudest: number; // the hardest contact since this was last read, for the sound
 }
 
 export function newEvents(): ShotEvents {
-  return { firstHit: null, potted: [], hits: 0, rails: 0 };
+  return { firstHit: null, potted: [], hits: 0, rails: 0, railAfterHit: false, loudest: 0 };
 }
 
 /** A small seeded random source, so a rack can be repeated in tests. */
@@ -84,7 +121,7 @@ export function rack(random: () => number = Math.random): Ball[] {
   else [order[10], order[14]] = [back2, back1];
   let k = 0;
   for (let i = 0; i < 15; i++) if (order[i] === undefined) order[i] = others[k++];
-  const balls: Ball[] = [{ id: 0, x: HEAD_SPOT.x, y: HEAD_SPOT.y, vx: 0, vy: 0, potted: false }];
+  const balls: Ball[] = [{ id: 0, x: HEAD_SPOT.x, y: HEAD_SPOT.y, vx: 0, vy: 0, rx: 0, ry: 0, side: 0, potted: false }];
   const gap = 0.15;
   let n = 0;
   for (let row = 0; row < 5; row++) {
@@ -95,6 +132,9 @@ export function rack(random: () => number = Math.random): Ball[] {
         y: FOOT_SPOT.y + (j - row / 2) * 2 * (R + gap),
         vx: 0,
         vy: 0,
+        rx: 0,
+        ry: 0,
+        side: 0,
         potted: false,
       });
     }
@@ -104,102 +144,177 @@ export function rack(random: () => number = Math.random): Ball[] {
 
 const inCornerMouth = (along: number, length: number) => along < CORNER_MOUTH || along > length - CORNER_MOUTH;
 
+const isMoving = (b: Ball) => b.vx !== 0 || b.vy !== 0 || b.rx !== 0 || b.ry !== 0;
+/** Stops a ball dead. */
+export function still(b: Ball): void {
+  b.vx = b.vy = b.rx = b.ry = b.side = 0;
+}
 /** True while any ball on the table still rolls. */
 export function moving(balls: Ball[]): boolean {
-  return balls.some((b) => !b.potted && (b.vx !== 0 || b.vy !== 0));
+  return balls.some((b) => !b.potted && isMoving(b));
+}
+
+/** Cloth: a struck ball slides first, and the rubbing turns the slide into roll. That is what makes follow and draw work. */
+function cloth(b: Ball, dt: number): void {
+  const ux = b.vx - b.rx;
+  const uy = b.vy - b.ry;
+  const u = Math.sqrt(ux * ux + uy * uy);
+  if (u > 3.5 * SLIDE * dt) {
+    const k = (SLIDE * dt) / u;
+    b.vx -= k * ux;
+    b.vy -= k * uy;
+    b.rx += 2.5 * k * ux;
+    b.ry += 2.5 * k * uy;
+  } else {
+    b.vx -= (2 / 7) * ux;
+    b.vy -= (2 / 7) * uy;
+    const v = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+    const nv = v - ROLL * dt;
+    if (nv <= STOP) return still(b);
+    b.vx *= nv / v;
+    b.vy *= nv / v;
+    b.rx = b.vx;
+    b.ry = b.vy;
+  }
+  const lost = SPIN_LOSS * dt;
+  b.side = Math.abs(b.side) <= lost ? 0 : b.side - Math.sign(b.side) * lost;
+}
+
+/** Bounces a ball off something fixed. nx, ny points away from it. Side spin and roll change the way it leaves. */
+function bounce(b: Ball, nx: number, ny: number, ev: ShotEvents): void {
+  const vn = b.vx * nx + b.vy * ny;
+  if (vn >= 0) return;
+  const tx = ny;
+  const ty = -nx;
+  const slip = b.vx * tx + b.vy * ty + b.side;
+  const most = RAIL_GRIP * (1 + RAIL_E) * -vn;
+  const grip = Math.max(-most, Math.min(most, (-2 / 7) * slip));
+  b.vx += -(1 + RAIL_E) * vn * nx + grip * tx;
+  b.vy += -(1 + RAIL_E) * vn * ny + grip * ty;
+  b.side += 2.5 * grip;
+  // The cushion turns most of the roll around with the ball.
+  const rn = b.rx * nx + b.ry * ny;
+  const turn = -0.5 * RAIL_E * vn - rn;
+  b.rx += turn * nx;
+  b.ry += turn * ny;
+  ev.rails++;
+  if (ev.firstHit !== null) ev.railAfterHit = true;
 }
 
 /** Moves the table on by one fixed step and records what happened. */
 export function step(balls: Ball[], ev: ShotEvents, dt = STEP): void {
   for (const b of balls) {
-    if (b.potted || (b.vx === 0 && b.vy === 0)) continue;
+    if (b.potted || !isMoving(b)) continue;
     b.x += b.vx * dt;
     b.y += b.vy * dt;
-    const s = Math.hypot(b.vx, b.vy);
-    const ns = s - FRICTION * dt;
-    if (ns <= STOP) {
-      b.vx = 0;
-      b.vy = 0;
-    } else {
-      b.vx *= ns / s;
-      b.vy *= ns / s;
-    }
+    cloth(b, dt);
     // Cushions, except across a pocket's mouth.
     const sideMouth = Math.abs(b.x - W / 2) < SIDE_MOUTH;
     if (b.y < R && b.vy < 0 && !inCornerMouth(b.x, W) && !sideMouth) {
       b.y = R + (R - b.y);
-      b.vy = -b.vy * RAIL_E;
-      b.vx *= 0.97;
-      ev.rails++;
+      bounce(b, 0, 1, ev);
     } else if (b.y > H - R && b.vy > 0 && !inCornerMouth(b.x, W) && !sideMouth) {
       b.y = H - R - (b.y - (H - R));
-      b.vy = -b.vy * RAIL_E;
-      b.vx *= 0.97;
-      ev.rails++;
+      bounce(b, 0, -1, ev);
     }
     if (b.x < R && b.vx < 0 && !inCornerMouth(b.y, H)) {
       b.x = R + (R - b.x);
-      b.vx = -b.vx * RAIL_E;
-      b.vy *= 0.97;
-      ev.rails++;
+      bounce(b, 1, 0, ev);
     } else if (b.x > W - R && b.vx > 0 && !inCornerMouth(b.y, H)) {
       b.x = W - R - (b.x - (W - R));
-      b.vx = -b.vx * RAIL_E;
-      b.vy *= 0.97;
-      ev.rails++;
+      bounce(b, -1, 0, ev);
     }
     // Into a pocket: near its centre, or out past the edge through a mouth.
     const out = b.x < 0 || b.x > W || b.y < 0 || b.y > H;
-    if (out || POCKETS.some((p) => Math.hypot(b.x - p.x, b.y - p.y) < p.r)) {
+    if (out || POCKETS.some((p) => (b.x - p.x) ** 2 + (b.y - p.y) ** 2 < p.r * p.r)) {
       b.potted = true;
-      b.vx = 0;
-      b.vy = 0;
+      still(b);
       ev.potted.push(b.id);
+      continue;
+    }
+    for (const [jx, jy] of JAWS) {
+      const dx = b.x - jx;
+      const dy = b.y - jy;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= R * R || d2 === 0) continue;
+      const d = Math.sqrt(d2);
+      b.x = jx + (dx / d) * R;
+      b.y = jy + (dy / d) * R;
+      bounce(b, dx / d, dy / d, ev);
     }
   }
   // Ball on ball.
   for (let i = 0; i < balls.length; i++) {
     const a = balls[i];
     if (a.potted) continue;
+    const aMoves = isMoving(a);
     for (let j = i + 1; j < balls.length; j++) {
       const b = balls[j];
-      if (b.potted) continue;
+      if (b.potted || (!aMoves && !isMoving(b))) continue;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const d2 = dx * dx + dy * dy;
       if (d2 >= 4 * R * R || d2 === 0) continue;
-      const d = Math.sqrt(d2);
-      const nx = dx / d;
-      const ny = dy / d;
-      const overlap = 2 * R - d;
-      a.x -= (nx * overlap) / 2;
-      a.y -= (ny * overlap) / 2;
-      b.x += (nx * overlap) / 2;
-      b.y += (ny * overlap) / 2;
-      const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
-      if (vn >= 0) continue; // already parting
-      const jn = (-(1 + BALL_E) * vn) / 2;
-      a.vx -= jn * nx;
-      a.vy -= jn * ny;
-      b.vx += jn * nx;
-      b.vy += jn * ny;
-      ev.hits++;
-      if (ev.firstHit === null) {
-        if (a.id === 0) ev.firstHit = b.id;
-        else if (b.id === 0) ev.firstHit = a.id;
-      }
+      touch(a, b, dx, dy, d2, dt, ev);
     }
   }
+}
+
+/**
+ * Two balls met during this step. Fast balls overlap by then, and the angle they really met at decides where they go,
+ * so both are taken back to the moment they touched. This is what makes the aim line true.
+ */
+function touch(a: Ball, b: Ball, dx: number, dy: number, d2: number, dt: number, ev: ShotEvents): void {
+  const wx = b.vx - a.vx;
+  const wy = b.vy - a.vy;
+  const w2 = wx * wx + wy * wy;
+  const along = dx * wx + dy * wy;
+  let back = 0;
+  if (along < 0 && w2 > 0) {
+    const root = along * along - w2 * (d2 - 4 * R * R);
+    back = Math.min(dt, (along + Math.sqrt(root)) / w2);
+  }
+  a.x -= a.vx * back;
+  a.y -= a.vy * back;
+  b.x -= b.vx * back;
+  b.y -= b.vy * back;
+  const ex = b.x - a.x;
+  const ey = b.y - a.y;
+  const d = Math.sqrt(ex * ex + ey * ey) || 1;
+  const nx = ex / d;
+  const ny = ey / d;
+  const overlap = 2 * R - d;
+  if (overlap > 0) {
+    a.x -= (nx * overlap) / 2;
+    a.y -= (ny * overlap) / 2;
+    b.x += (nx * overlap) / 2;
+    b.y += (ny * overlap) / 2;
+  }
+  const vn = wx * nx + wy * ny;
+  if (vn < 0) {
+    const jn = (-(1 + BALL_E) * vn) / 2;
+    a.vx -= jn * nx;
+    a.vy -= jn * ny;
+    b.vx += jn * nx;
+    b.vy += jn * ny;
+    ev.hits++;
+    ev.loudest = Math.max(ev.loudest, -vn);
+    if (ev.firstHit === null) {
+      if (a.id === 0) ev.firstHit = b.id;
+      else if (b.id === 0) ev.firstHit = a.id;
+    }
+  }
+  a.x += a.vx * back;
+  a.y += a.vy * back;
+  b.x += b.vx * back;
+  b.y += b.vy * back;
 }
 
 /** Runs a shot to the end (or a time limit) and returns what happened. */
 export function runOut(balls: Ball[], limit = 20): ShotEvents {
   const ev = newEvents();
   for (let t = 0; t < limit && moving(balls); t += STEP) step(balls, ev);
-  for (const b of balls) {
-    b.vx = 0;
-    b.vy = 0;
-  }
+  balls.forEach(still);
   return ev;
 }
 
@@ -218,6 +333,17 @@ export function freeSpot(balls: Ball[], x: number, y: number, skip = -1, maxX = 
     }
   }
   return { x, y };
+}
+
+/** Gives the white its speed and spin from a cue hitting it. */
+function struck(cue: Ball, vx: number, vy: number, spin: Spin): void {
+  const x = Math.max(-1, Math.min(1, spin.x));
+  const y = Math.max(-1, Math.min(1, spin.y));
+  cue.vx = vx;
+  cue.vy = vy;
+  cue.rx = vx * TOP * y;
+  cue.ry = vy * TOP * y;
+  cue.side = -SIDE * x * Math.sqrt(vx * vx + vy * vy);
 }
 
 // ---------- The game: turns, groups, fouls and the eight ----------
@@ -244,6 +370,8 @@ export class Game {
   winner: 0 | 1 | null = null;
   message = '';
   events: ShotEvents = newEvents();
+  /** While a break runs: its power (0 to 1), a seed taken from the shot, and the steps since it reached the rack. */
+  private burst: { power: number; seed: number; steps: number } | null = null;
 
   constructor(players: [Player, Player], random: () => number = Math.random) {
     this.players = players;
@@ -284,15 +412,29 @@ export class Game {
     return true;
   }
 
-  /** Strikes the cue ball: angle in radians, power from 0 to 1. */
-  shoot(angle: number, power: number): boolean {
+  /** Strikes the cue ball: angle in radians, power from 0 to 1, and where the tip meets the ball. */
+  shoot(angle: number, power: number, spin: Spin = NO_SPIN): boolean {
+    const p = Math.max(0.02, Math.min(1, power)) * (this.breakShot ? BREAK_BOOST : 1);
+    return this.strike(Math.cos(angle) * p * MAX_SPEED, Math.sin(angle) * p * MAX_SPEED, spin);
+  }
+
+  /** The same with the exact speed, so another browser can repeat a shot to the last digit. */
+  strike(vx: number, vy: number, spin: Spin): boolean {
     if (this.phase !== 'aim' || this.winner !== null) return false;
-    const p = Math.max(0.02, Math.min(1, power));
-    this.cue.vx = Math.cos(angle) * p * MAX_SPEED;
-    this.cue.vy = Math.sin(angle) * p * MAX_SPEED;
+    struck(this.cue, vx, vy, spin);
+    this.burst = this.breakShot ? { power: Math.min(1, Math.hypot(vx, vy) / (MAX_SPEED * BREAK_BOOST)), seed: Math.round(Math.abs(vy) * 1000 + Math.abs(vx)) + 1, steps: 0 } : null;
     this.events = newEvents();
     this.phase = 'rolling';
     return true;
+  }
+
+  /** The shooter ran out of time: a foul, and the other player gets the white. */
+  timeout(): void {
+    if (this.phase !== 'aim' || this.winner !== null) return;
+    const slow = this.shooter.name;
+    this.turn = (1 - this.turn) as 0 | 1;
+    this.ballInHand = this.breakShot ? 'kitchen' : 'anywhere';
+    this.message = `${verb(slow, 'ran', 'ran')} out of time. ${verb(this.shooter.name, 'has', 'have')} the white ball in hand.`;
   }
 
   /** Moves the table on; call often while rolling. Ends the shot when everything stops. */
@@ -301,9 +443,30 @@ export class Game {
     let t = 0;
     while (t < dt && moving(this.balls)) {
       step(this.balls, this.events);
+      if (this.burst && this.events.hits && ++this.burst.steps === 6) this.scatter();
       t += STEP;
     }
     if (!moving(this.balls)) this.endShot();
+  }
+
+  /**
+   * A perfect rack passes the hit straight through to its outer balls and leaves the middle sitting there. Real racks
+   * are never perfect, so the balls left behind get a push outwards. It comes from the shot itself, so every browser
+   * that repeats the shot gets the same break.
+   */
+  private scatter(): void {
+    const { power, seed } = this.burst!;
+    this.burst = null;
+    const random = rng(seed);
+    const cx = FOOT_SPOT.x + 2 * Math.sqrt(3) * R;
+    for (const b of this.balls) {
+      const way = random();
+      const push = (260 + 560 * random()) * power * power;
+      if (b.id === 0 || b.potted || Math.hypot(b.vx, b.vy) > push) continue;
+      const angle = Math.atan2(b.y - FOOT_SPOT.y, b.x - cx) + (way - 0.5) * 1.6;
+      b.vx = Math.cos(angle) * push;
+      b.vy = Math.sin(angle) * push;
+    }
   }
 
   /** Plays the whole shot at once (tests and the computer player use this). */
@@ -326,6 +489,7 @@ export class Game {
     else if (ev.firstHit === null) foul = 'No ball was hit.';
     else if (!wasBreak) {
       const legal = groupBefore ? (ownLeftBefore > 0 ? groupOf(ev.firstHit) === groupBefore : ev.firstHit === 8) : ev.firstHit !== 8;
+      if (legal && !ev.railAfterHit && !ev.potted.length) foul = 'Nothing reached a cushion after the hit.';
       if (!legal) foul = groupBefore ? `The first ball hit was not one of your ${ownLeftBefore > 0 ? groupBefore : 'eight'}.` : 'The eight cannot be hit first while the table is open.';
     }
 
@@ -352,7 +516,8 @@ export class Game {
     }
     if (scratch) {
       const spot = freeSpot(this.balls, HEAD_SPOT.x, HEAD_SPOT.y, 0);
-      Object.assign(this.cue, { potted: false, x: spot.x, y: spot.y, vx: 0, vy: 0 });
+      Object.assign(this.cue, { potted: false, x: spot.x, y: spot.y });
+      still(this.cue);
     }
     const sankOwn = player.group ? objects.some((id) => groupOf(id) === player.group) : objects.length > 0;
     this.phase = 'aim';
@@ -400,6 +565,15 @@ function copyGame(g: Game): Game {
 
 /** Picks a shot by trying the likely ones on a copy of the table. aimError adds a little human wobble (radians). */
 export function choosePlan(game: Game, random: () => number = Math.random, aimError = 0.0025): Plan {
+  const work = planning(game, random, aimError);
+  for (;;) {
+    const r = work.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** The same thinking in small pieces, so the page can draw and play video in between. */
+export function* planning(game: Game, random: () => number = Math.random, aimError = 0.0025): Generator<void, Plan> {
   const places: Array<{ x: number; y: number } | undefined> = [undefined];
   if (game.ballInHand) {
     const maxX = game.ballInHand === 'kitchen' ? HEAD_X - 20 : W - 60;
@@ -442,6 +616,7 @@ export function choosePlan(game: Game, random: () => number = Math.random, aimEr
       const sim = copyGame(base);
       sim.shoot(tr.angle, tr.power);
       sim.finish();
+      yield;
       const score = judge(base, sim) + random();
       if (score > bestScore) {
         bestScore = score;
@@ -481,4 +656,72 @@ export function firstContact(balls: Ball[], angle: number): { x: number; y: numb
     best = Math.min(tx, ty);
   }
   return { x: cue.x + dx * best, y: cue.y + dy * best, ball: hit };
+}
+
+export interface Preview {
+  /** Where the white first touches a ball or a cushion. */
+  x: number;
+  y: number;
+  ball: Ball | null;
+  /** The start of the struck ball's way, and of the white's way after the hit (it bends with follow and draw). */
+  object: Array<{ x: number; y: number }>;
+  white: Array<{ x: number; y: number }>;
+}
+
+/** What the aim lines show: the same physics as the shot itself, played ahead a little. */
+export function preview(balls: Ball[], angle: number, power: number, spin: Spin = NO_SPIN): Preview {
+  const to = firstContact(balls, angle);
+  const out: Preview = { ...to, object: [], white: [] };
+  const speed = Math.max(0.05, power) * MAX_SPEED;
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  const cue: Ball = { ...balls[0] };
+  struck(cue, dx * speed, dy * speed, spin);
+  // Along the straight part only the speed and the roll change.
+  let left = Math.hypot(to.x - cue.x, to.y - cue.y);
+  while (left > 0 && isMoving(cue)) {
+    left -= Math.sqrt(cue.vx * cue.vx + cue.vy * cue.vy) * STEP;
+    cloth(cue, STEP);
+  }
+  if (!isMoving(cue)) return out; // too soft to get there
+  cue.x = to.x;
+  cue.y = to.y;
+  const ev = newEvents();
+  const free = (b: Ball, most: number): Array<{ x: number; y: number }> => {
+    const line = [{ x: b.x, y: b.y }];
+    let gone = 0;
+    for (let i = 0; i < 480 && gone < most && isMoving(b); i++) {
+      const x = b.x;
+      const y = b.y;
+      step([b], ev);
+      if (b.potted || ev.rails) break;
+      gone += Math.hypot(b.x - x, b.y - y);
+      if (i % 4 === 3) line.push({ x: b.x, y: b.y });
+    }
+    line.push({ x: b.x, y: b.y });
+    return line;
+  };
+  if (to.ball) {
+    const ball: Ball = { ...to.ball };
+    const nx = (ball.x - cue.x) / (2 * R);
+    const ny = (ball.y - cue.y) / (2 * R);
+    const vn = cue.vx * nx + cue.vy * ny;
+    const jn = ((1 + BALL_E) * vn) / 2;
+    const full = Math.min(1, Math.max(0, vn / (Math.hypot(cue.vx, cue.vy) || 1)));
+    cue.vx -= jn * nx;
+    cue.vy -= jn * ny;
+    ball.vx = jn * nx;
+    ball.vy = jn * ny;
+    out.object = free(ball, 40 + 110 * full);
+    ev.rails = 0;
+    out.white = free(cue, 90);
+  } else {
+    // Off the cushion.
+    const nx = to.x <= R + 0.5 ? 1 : to.x >= W - R - 0.5 ? -1 : 0;
+    const ny = nx ? 0 : to.y <= R + 0.5 ? 1 : -1;
+    bounce(cue, nx, ny, ev);
+    ev.rails = 0;
+    out.white = free(cue, 90);
+  }
+  return out;
 }

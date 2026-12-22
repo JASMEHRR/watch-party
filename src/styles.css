@@ -7568,7 +7568,7 @@ body.top-rest .viz-bar:not(:focus-within) {
   .app.gaming .people-panel .panel-head {
     display: none;
   }
-  body:has(.app.gaming:not([hidden])) .people-fab {
+  body:has(#app.gaming:not([hidden])) .people-fab {
     display: none; /* People is in the top bar too, and here it would sit on the table */
   }
   .app.gaming .side .tiles {

@@ -1,7 +1,8 @@
 // Eight Ball: draws the table, turns pointer drags into shots, runs the computer player and plays soft table sounds.
 // In a room it also plays someone else there: each side runs the same table from the same rack, the shooter sends
 // the exact strike, and when the balls stop the shooter's table is the one everyone keeps.
-import { Game, W, H, R, HEAD_X, POCKETS, firstContact, choosePlan, groupOf, rng, MAX_SPEED, type Ball, type Player, type Phase, type Group } from './pool-engine';
+import { Game, W, H, R, HEAD_X, POCKETS, BREAK_BOOST, preview, planning, groupOf, rng, still, MAX_SPEED, type Ball, type Player, type Phase, type Group, type Plan, type Preview, type Spin } from './pool-engine';
+import { RAIL, BallArt, colorOf, drawAimLines, drawCue, drawShadow, drawTable } from './pool-draw';
 import { connect, type GameLink } from './gamelink';
 import { Glide, OneEuro } from './handfilter.ts';
 import type { HandWatch } from './fx';
@@ -9,20 +10,6 @@ import type { HandWatch } from './fx';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('stage');
 const ctx = canvas.getContext('2d')!;
-const RAIL = 42; // cushion and wood drawn around the playing area, in table units
-
-const COLORS: Record<number, string> = {
-  1: '#f2c230',
-  2: '#2459d6',
-  3: '#d63c2f',
-  4: '#6b3fa8',
-  5: '#f07a22',
-  6: '#1f8a4c',
-  7: '#8a2430',
-  8: '#141414',
-};
-const colorOf = (id: number) => COLORS[id > 8 ? id - 8 : id] ?? '#f6f4ee';
-
 let game: Game | null = null;
 let mode: 'computer' | 'friend' | 'room' = 'computer';
 let thinking = false;
@@ -35,15 +22,16 @@ function layout(): void {
   const h = innerHeight;
   canvas.width = Math.round(w * view.dpr);
   canvas.height = Math.round(h * view.dpr);
-  const top = 64;
-  const bottom = 56;
+  const top = 66;
+  const bottom = 46;
+  const left = w < 520 ? 50 : 74; // the power bar and the spin ball stand here
   view.rot = h > w * 1.15;
   const tw = (view.rot ? H : W) + RAIL * 2;
   const th = (view.rot ? W : H) + RAIL * 2;
-  view.s = Math.min((w - 16) / tw, (h - top - bottom) / th);
+  view.s = Math.max(0.1, Math.min((w - left - 10) / tw, (h - top - bottom) / th));
   const drawnW = (view.rot ? H : W) * view.s;
   const drawnH = (view.rot ? W : H) * view.s;
-  view.ox = (w - drawnW) / 2;
+  view.ox = left + (w - left - 10 - drawnW) / 2;
   view.oy = top + (h - top - bottom - drawnH) / 2;
 }
 function toWorld(px: number, py: number): { x: number; y: number } {
@@ -107,7 +95,8 @@ function start(m: 'computer' | 'friend'): void {
         ];
   game = new Game(players);
   thinking = false;
-  aim = null;
+  art.clear(); // a fresh rack has its numbers facing you
+  newTurn();
   $('card').hidden = true;
   renderHud();
 }
@@ -123,6 +112,7 @@ function showStart(): void {
   $('vs-computer').textContent = 'Play the computer';
   $('vs-friend').textContent = 'Two players here';
   $('card').hidden = false;
+  renderShotTools();
   $('turn-line').hidden = true;
   renderRoomButtons();
 }
@@ -133,44 +123,91 @@ function showEnd(): void {
   $('vs-computer').textContent = mode === 'computer' ? 'Play the computer again' : 'Play the computer';
   $('vs-friend').textContent = mode === 'friend' ? 'Two players again' : 'Two players here';
   $('card').hidden = false;
+  renderShotTools();
   renderRoomButtons();
 }
 
-// ---------- The bar on top ----------
+// ---------- The bar on top: who plays, their balls, and the clock around them ----------
 function renderHud(): void {
   if (!game) return;
-  game.players.forEach((p, i) => {
+  const g = game;
+  g.players.forEach((p, i) => {
     const seat = $(`seat-${i}`);
-    seat.classList.toggle('now', game!.turn === i && game!.phase !== 'over');
+    seat.classList.toggle('now', g.turn === i && g.phase !== 'over');
     seat.querySelector('.seat-name')!.textContent = p.name;
-    const g = seat.querySelector('.seat-group')!;
-    g.replaceChildren();
-    if (p.group) {
-      for (const id of game!.left(p.group)) {
-        const dot = document.createElement('i');
-        dot.className = id > 8 ? 'stripe' : '';
-        dot.style.setProperty('--c', colorOf(id));
-        g.append(dot);
-      }
-      if (!game!.left(p.group).length) {
-        const dot = document.createElement('i');
-        dot.style.setProperty('--c', colorOf(8));
-        g.append(dot);
-      }
-    } else g.textContent = 'open';
+    seat.querySelector('.seat-face')!.textContent = p.name.trim().slice(0, 1).toUpperCase() || '?';
+    const row = seat.querySelector('.seat-group')!;
+    row.replaceChildren();
+    if (!p.group) {
+      row.textContent = g.breakShot ? '' : 'Any ball';
+      return;
+    }
+    const left = new Set(g.left(p.group));
+    const own = p.group === 'solids' ? [1, 2, 3, 4, 5, 6, 7] : [9, 10, 11, 12, 13, 14, 15];
+    for (const id of left.size ? own : [8]) {
+      const dot = document.createElement('i');
+      dot.className = (id > 8 ? 'stripe' : '') + (left.size && !left.has(id) ? ' gone' : '');
+      dot.style.setProperty('--c', colorOf(id));
+      row.append(dot);
+    }
+    row.setAttribute('aria-label', left.size ? `${p.group}, ${left.size} left` : 'on the eight');
   });
   const line = $('turn-line');
-  line.textContent = game.message;
-  line.hidden = !game.message || game.phase === 'over';
+  line.textContent = g.message;
+  line.hidden = !g.message || g.phase === 'over';
+  renderShotTools();
 }
 
-// ---------- Aiming with the pointer ----------
+// ---------- The clock: playing another person, each shot has 30 seconds ----------
+const SHOT_MS = 30000;
+let turnAt = 0;
+let lastTick = 0;
+const timed = () => !!game && mode !== 'computer' && game.phase === 'aim' && game.winner === null;
+/** A new shot is up: the clock starts again, and the cue points at the nearest ball that may be hit. */
+function newTurn(): void {
+  turnAt = performance.now();
+  lastTick = 0;
+  aim = null;
+  drag = null;
+  aimLocked = false;
+  setSpin({ x: 0, y: 0 });
+}
+window.setInterval(() => {
+  const left = timed() ? Math.max(0, 1 - (performance.now() - turnAt) / SHOT_MS) : 1;
+  for (const i of [0, 1]) {
+    const seat = $(`seat-${i}`);
+    const mine = timed() && game!.turn === i;
+    seat.style.setProperty('--left', String(mine ? left : 1));
+    seat.classList.toggle('timed', mine);
+    seat.classList.toggle('hurry', mine && left < 0.34);
+  }
+  if (!timed()) return;
+  // Two people at one device: the clock waits while the page is hidden.
+  if (mode === 'friend' && document.hidden) turnAt += 250;
+  const secs = Math.ceil((left * SHOT_MS) / 1000);
+  if (secs <= 5 && secs > 0 && secs !== lastTick && myTurn()) {
+    lastTick = secs;
+    click(0.18);
+  }
+  if (left > 0 || !myTurn()) return;
+  game!.timeout();
+  if (mode === 'room' && link) link.send({ t: 'time', s: snap(game!) });
+  newTurn();
+  renderHud();
+}, 250);
+
+// ---------- Aiming ----------
+// Mouse: point where the white should go, press and pull back, let go. A plain click holds the aim still, so the
+// power bar and the spin can be used. Finger: drag anywhere to turn the cue, then pull the power bar down.
 interface Aim {
   angle: number;
   power: number;
 }
 let aim: Aim | null = null;
-let drag: { kind: 'aim'; startPull: number } | { kind: 'place' } | null = null;
+let aimLocked = false;
+let spin: Spin = { x: 0, y: 0 };
+const PULL = 230; // screen pixels of pull for full power
+let drag: { kind: 'pull'; x: number; y: number } | { kind: 'turn'; at: number; moved: number; x: number; y: number } | { kind: 'place' } | { kind: 'bar'; y: number } | null = null;
 
 const myTurn = () =>
   !!game &&
@@ -178,70 +215,163 @@ const myTurn = () =>
   game.winner === null &&
   (mode === 'room' ? !!table && table.mySeat === game.turn && !awaitingRest : !game.shooter.computer);
 
-function aimFrom(px: number, py: number): { angle: number; pull: number } {
+/** The way from the white to a point on the screen. */
+function angleTo(px: number, py: number): number {
   const w = toWorld(px, py);
-  const cue = game!.cue;
-  return { angle: Math.atan2(cue.y - w.y, cue.x - w.x), pull: Math.hypot(cue.x - w.x, cue.y - w.y) };
+  return Math.atan2(w.y - game!.cue.y, w.x - game!.cue.x);
 }
+/** Towards the nearest ball that may be hit, so the cue is never lost at the start of a turn. */
+function firstAim(): Aim {
+  const g = game!;
+  const ok = new Set(g.legalTargets());
+  const near = g.balls.filter((b) => !b.potted && ok.has(b.id)).sort((a, b) => Math.hypot(a.x - g.cue.x, a.y - g.cue.y) - Math.hypot(b.x - g.cue.x, b.y - g.cue.y))[0];
+  return { angle: near ? Math.atan2(near.y - g.cue.y, near.x - g.cue.x) : 0, power: 0 };
+}
+const nearCue = (px: number, py: number, reach: number) => {
+  const w = toWorld(px, py);
+  return Math.hypot(w.x - game!.cue.x, w.y - game!.cue.y) < reach;
+};
 
-/** Press, move and let go, in screen pixels: the mouse, a finger and the camera hand all come through these. */
+/** Press, move and let go, in screen pixels: the mouse and the camera hand come through these. */
 function pressAt(px: number, py: number): void {
   if (!myTurn()) return;
-  const w = toWorld(px, py);
-  const cue = game!.cue;
-  if (game!.ballInHand && Math.hypot(w.x - cue.x, w.y - cue.y) < R * 2.6) {
+  if (game!.ballInHand && nearCue(px, py, R * 2.6)) {
     drag = { kind: 'place' };
     return;
   }
-  const a = aimFrom(px, py);
-  drag = { kind: 'aim', startPull: a.pull };
-  aim = { angle: a.angle, power: 0 };
+  aim = { angle: angleTo(px, py), power: 0 };
+  drag = { kind: 'pull', x: px, y: py };
 }
 function moveTo(px: number, py: number, hover: boolean): void {
-  if (!drag || !game) {
-    // Hovering shows where a shot would go.
-    if (myTurn() && hover) {
-      const a = aimFrom(px, py);
-      aim = { angle: a.angle, power: 0 };
-    }
+  if (!game) return;
+  if (!drag) {
+    // Pointing shows where a shot would go.
+    if (hover && !aimLocked && myTurn() && !nearCue(px, py, R)) aim = { angle: angleTo(px, py), power: 0 };
     return;
   }
   if (drag.kind === 'place') {
     const w = toWorld(px, py);
     const maxX = game.ballInHand === 'kitchen' ? HEAD_X : W - R;
     game.placeCue(Math.max(R, Math.min(maxX, w.x)), Math.max(R, Math.min(H - R, w.y)));
-    return;
+  } else if (drag.kind === 'pull' && aim) {
+    // Power is how far you pull back along the cue.
+    const dx = Math.cos(aim.angle);
+    const dy = Math.sin(aim.angle);
+    const [sx, sy] = view.rot ? [-dy, dx] : [dx, dy];
+    const pulled = -((px - drag.x) * sx + (py - drag.y) * sy);
+    aim.power = Math.max(0, Math.min(1, (pulled - 6) / PULL));
+  } else if (drag.kind === 'turn' && aim) {
+    const at = angleTo(px, py);
+    drag.moved = Math.max(drag.moved, Math.hypot(px - drag.x, py - drag.y));
+    aim.angle += Math.atan2(Math.sin(at - drag.at), Math.cos(at - drag.at));
+    drag.at = at;
   }
-  const a = aimFrom(px, py);
-  // Power is how far you pulled back past where you pressed.
-  aim = { angle: a.angle, power: Math.max(0, Math.min(1, (a.pull - drag.startPull) / 300)) };
 }
 function releaseAt(): void {
-  if (drag?.kind === 'aim' && aim && aim.power > 0.03 && game) takeShot(aim.angle, aim.power);
+  const d = drag;
   drag = null;
+  if (!d || !aim || !game) return;
+  if (d.kind === 'pull' || d.kind === 'bar') {
+    if (aim.power > 0.03) return takeShot(aim.angle, aim.power);
+    aim.power = 0;
+    if (d.kind === 'pull') aimLocked = true;
+  } else if (d.kind === 'turn' && d.moved < 8) aim.angle = angleTo(d.x, d.y); // a tap points the cue there
 }
 canvas.addEventListener('pointerdown', (e) => {
+  $('spin-pop').hidden = true;
   if (!myTurn()) return;
   canvas.setPointerCapture(e.pointerId);
-  pressAt(e.clientX, e.clientY);
+  if (e.pointerType === 'mouse' || (game!.ballInHand && nearCue(e.clientX, e.clientY, R * 3.4))) return pressAt(e.clientX, e.clientY);
+  aim ??= firstAim();
+  drag = { kind: 'turn', at: angleTo(e.clientX, e.clientY), moved: 0, x: e.clientX, y: e.clientY };
 });
 canvas.addEventListener('pointermove', (e) => moveTo(e.clientX, e.clientY, e.pointerType === 'mouse'));
 canvas.addEventListener('pointerup', releaseAt);
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (!myTurn() || drag) return;
+    e.preventDefault();
+    aim ??= firstAim();
+    aim.angle += Math.sign(e.deltaY) * 0.0025; // a hair at a time
+    aimLocked = true;
+  },
+  { passive: false },
+);
+
+// The power bar: pull it down and let go to shoot, slide it back up to change your mind.
+const powerEl = $('power');
+powerEl.addEventListener('pointerdown', (e) => {
+  if (!myTurn()) return;
+  e.preventDefault();
+  powerEl.setPointerCapture(e.pointerId);
+  aim ??= firstAim();
+  drag = { kind: 'bar', y: e.clientY };
+});
+powerEl.addEventListener('pointermove', (e) => {
+  if (drag?.kind !== 'bar' || !aim) return;
+  aim.power = Math.max(0, Math.min(1, (e.clientY - drag.y - 4) / (powerEl.clientHeight * 0.8)));
+});
+powerEl.addEventListener('pointerup', releaseAt);
+powerEl.addEventListener('pointercancel', () => {
+  drag = null;
+  if (aim) aim.power = 0;
+});
+
+// Spin: where the cue tip meets the white. Top follows on, bottom draws back, the sides change how it leaves a cushion.
+const spinBall = $('spin-ball');
+function setSpin(to: Spin): void {
+  const far = Math.hypot(to.x, to.y);
+  const k = far > 1 ? 1 / far : 1;
+  spin = { x: to.x * k, y: to.y * k };
+  for (const el of [$('spin-btn'), spinBall]) {
+    el.style.setProperty('--sx', String(spin.x));
+    el.style.setProperty('--sy', String(-spin.y));
+  }
+  const say = [spin.y > 0.15 ? 'follow' : spin.y < -0.15 ? 'draw' : '', spin.x < -0.15 ? 'left' : spin.x > 0.15 ? 'right' : ''].filter(Boolean).join(' and ');
+  $('spin-say').textContent = say ? say[0].toUpperCase() + say.slice(1) : 'No spin';
+}
+function spinFrom(e: PointerEvent): void {
+  const r = spinBall.getBoundingClientRect();
+  setSpin({ x: ((e.clientX - r.left) / r.width - 0.5) * 2.9, y: -((e.clientY - r.top) / r.height - 0.5) * 2.9 });
+}
+$('spin-btn').addEventListener('click', () => {
+  if (myTurn()) $('spin-pop').hidden = !$('spin-pop').hidden;
+});
+spinBall.addEventListener('pointerdown', (e) => {
+  spinBall.setPointerCapture(e.pointerId);
+  spinFrom(e);
+});
+spinBall.addEventListener('pointermove', (e) => {
+  if (e.buttons) spinFrom(e);
+});
+$('spin-none').addEventListener('click', () => setSpin({ x: 0, y: 0 }));
+
+/** The bar and the spin ball show only while there is a table to play on, and dim when it is not your shot. */
+function renderShotTools(): void {
+  const on = !!game && game.phase !== 'over' && $('card').hidden;
+  $('shot-tools').hidden = !on;
+  $('shot-tools').classList.toggle('off', !myTurn());
+  if (!on || !myTurn()) $('spin-pop').hidden = true;
+}
 
 /** Strikes the cue ball, and in a room tells the others exactly how. */
 function takeShot(angle: number, power: number): void {
-  if (!game || !game.shoot(angle, power)) return;
+  if (!game || !game.shoot(angle, power, spin)) return;
   click(power);
-  aim = null;
+  stroke = { x: game.cue.x, y: game.cue.y, angle, power, at: performance.now() };
+  const used = spin;
+  newTurn();
   if (mode === 'room' && table && link) {
     shooterSeat = game.turn;
     const c = game.cue;
-    link.send({ t: 'shot', n: ++shotNo, cx: c.x, cy: c.y, vx: c.vx, vy: c.vy });
+    link.send({ t: 'shot', n: ++shotNo, cx: c.x, cy: c.y, vx: c.vx, vy: c.vy, sx: used.x, sy: used.y });
   }
   renderHud();
 }
 canvas.addEventListener('pointercancel', () => {
   drag = null;
+  if (aim) aim.power = 0;
 });
 
 // Keys: arrows aim and set power, Space shoots, R starts over.
@@ -250,215 +380,135 @@ addEventListener('keydown', (e) => {
   if (e.key === 'r' || e.key === 'R') return showStart();
   if (!myTurn()) return;
   const step = e.shiftKey ? 0.002 : 0.012;
-  aim ??= { angle: 0, power: 0 };
+  aim ??= firstAim();
   if (e.key === 'ArrowLeft') aim.angle -= step;
   else if (e.key === 'ArrowRight') aim.angle += step;
-  else if (e.key === 'ArrowUp') keyPower = Math.min(1, keyPower + 0.05);
-  else if (e.key === 'ArrowDown') keyPower = Math.max(0.05, keyPower - 0.05);
+  else if (e.key === 'ArrowUp') aim.power = keyPower = Math.min(1, keyPower + 0.05);
+  else if (e.key === 'ArrowDown') aim.power = keyPower = Math.max(0.05, keyPower - 0.05);
   else if (e.key === ' ' || e.key === 'Enter') takeShot(aim.angle, keyPower);
   else return;
+  aimLocked = true;
   e.preventDefault();
 });
 
 // ---------- The computer's turn ----------
+const WOBBLE: Record<string, number> = { easy: 0.022, normal: 0.007, hard: 0.0012 };
+let level = localStorage.getItem('pool-level') ?? 'normal';
+if (!Object.hasOwn(WOBBLE, level)) level = 'normal';
+function renderLevel(): void {
+  for (const b of $('levels').querySelectorAll<HTMLButtonElement>('button')) b.setAttribute('aria-pressed', String(b.dataset.level === level));
+}
+$('levels').addEventListener('click', (e) => {
+  const to = (e.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset.level;
+  if (!to) return;
+  level = to;
+  localStorage.setItem('pool-level', level);
+  renderLevel();
+});
+renderLevel();
+
+/** Works out a shot a few milliseconds at a time, so nothing else on the page stutters. */
+function think(g: Game, done: (plan: Plan) => void): void {
+  const work = planning(g, Math.random, WOBBLE[level]);
+  const go = () => {
+    if (game !== g) return;
+    const until = performance.now() + 5;
+    while (performance.now() < until) {
+      const r = work.next();
+      if (r.done) return done(r.value);
+    }
+    window.setTimeout(go, 4);
+  };
+  go();
+}
 function computerTurn(): void {
   if (!game || thinking || game.phase !== 'aim' || game.winner !== null || !game.shooter.computer) return;
   thinking = true;
   const g = game;
-  window.setTimeout(() => {
-    if (game !== g) return;
-    const plan = choosePlan(g);
-    if (plan.place) g.placeCue(plan.place.x, plan.place.y);
-    aim = { angle: plan.angle, power: 0 };
-    // Show the aim for a moment, pull back, then shoot.
-    const t0 = performance.now();
-    const pull = () => {
+  const began = performance.now();
+  think(g, (plan) => {
+    const wait = Math.max(0, 700 - (performance.now() - began));
+    window.setTimeout(() => {
       if (game !== g) return;
-      const t = (performance.now() - t0) / 700;
-      aim = { angle: plan.angle, power: Math.min(plan.power, plan.power * t) };
-      if (t < 1) requestAnimationFrame(pull);
-      else {
+      if (plan.place) g.placeCue(plan.place.x, plan.place.y);
+      // Swing the cue onto the line, pull back, then shoot.
+      const from = firstAim().angle;
+      const turn = Math.atan2(Math.sin(plan.angle - from), Math.cos(plan.angle - from));
+      const t0 = performance.now();
+      const play = () => {
+        if (game !== g) return;
+        const t = performance.now() - t0;
+        const swing = Math.min(1, t / 650);
+        aim = { angle: from + turn * (1 - (1 - swing) ** 3), power: plan.power * Math.max(0, Math.min(1, (t - 850) / 500)) };
+        if (t < 1450) return void requestAnimationFrame(play);
         g.shoot(plan.angle, plan.power);
         click(plan.power);
+        stroke = { x: g.cue.x, y: g.cue.y, angle: plan.angle, power: plan.power, at: performance.now() };
         aim = null;
         thinking = false;
         renderHud();
-      }
-    };
-    window.setTimeout(() => requestAnimationFrame(pull), 500);
-  }, 600);
+      };
+      requestAnimationFrame(play);
+    }, wait);
+  });
 }
 
 // ---------- Drawing ----------
-function roundRect(x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-}
-function drawTable(): void {
-  // Wood
-  const wood = ctx.createLinearGradient(0, -RAIL, 0, H + RAIL);
-  wood.addColorStop(0, '#6b4226');
-  wood.addColorStop(0.5, '#4f2f1b');
-  wood.addColorStop(1, '#6b4226');
-  roundRect(-RAIL, -RAIL, W + RAIL * 2, H + RAIL * 2, 30);
-  ctx.fillStyle = wood;
-  ctx.fill();
-  // Cushions
-  roundRect(-16, -16, W + 32, H + 32, 10);
-  ctx.fillStyle = '#0d4d5c';
-  ctx.fill();
-  // Cloth: a deep sea blue, lighter in the middle
-  const cloth = ctx.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, W * 0.62);
-  cloth.addColorStop(0, '#1b7f8f');
-  cloth.addColorStop(1, '#0f5868');
-  ctx.fillStyle = cloth;
-  ctx.fillRect(0, 0, W, H);
-  // Head string and spots
-  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(HEAD_X, 0);
-  ctx.lineTo(HEAD_X, H);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.18)';
-  for (const x of [250, 750]) {
-    ctx.beginPath();
-    ctx.arc(x, H / 2, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Sights on the wood
-  ctx.fillStyle = 'rgba(255, 236, 200, 0.55)';
-  for (let i = 1; i < 8; i++) {
-    if (i === 4) continue;
-    for (const y of [-RAIL / 2 - 6, H + RAIL / 2 + 6]) {
-      ctx.beginPath();
-      ctx.arc((W / 8) * i, y, 3, 0, Math.PI * 2);
-      ctx.fill();
+/** The cue's last strike, for the short follow-through. */
+let stroke: { x: number; y: number; angle: number; power: number; at: number } | null = null;
+const art = new Map<number, BallArt>();
+const artOf = (id: number): BallArt => {
+  let a = art.get(id);
+  if (!a) art.set(id, (a = new BallArt(id, view.rot)));
+  return a;
+};
+/** Balls on their way down a pocket. */
+let drops: Array<{ id: number; x: number; y: number; px: number; py: number; at: number }> = [];
+const seen = new Map<number, { x: number; y: number }>();
+
+/** Turns each ball by how far it really moved, and notices the ones that just went down. */
+function followBalls(balls: Ball[], dt: number, now: number): void {
+  for (const b of balls) {
+    const was = seen.get(b.id);
+    if (b.potted) {
+      if (was) {
+        const p = POCKETS.reduce((a, c) => (Math.hypot(c.x - was.x, c.y - was.y) < Math.hypot(a.x - was.x, a.y - was.y) ? c : a));
+        if (Math.hypot(p.x - was.x, p.y - was.y) < 110) drops.push({ id: b.id, x: was.x, y: was.y, px: p.x, py: p.y, at: now });
+        seen.delete(b.id);
+      }
+      continue;
     }
-  }
-  for (let i = 1; i < 4; i++) {
-    for (const x of [-RAIL / 2 - 6, W + RAIL / 2 + 6]) {
-      ctx.beginPath();
-      ctx.arc(x, (H / 4) * i, 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  // Pockets
-  for (const p of POCKETS) {
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-    ctx.fillStyle = '#05070a';
-    ctx.fill();
+    if (b.rx || b.ry || b.side) artOf(b.id).roll(b.rx * dt, b.ry * dt, b.side * dt);
+    seen.set(b.id, { x: b.x, y: b.y });
   }
 }
-function drawBall(b: Ball): void {
-  ctx.save();
-  ctx.translate(b.x, b.y);
-  // Shadow
-  ctx.beginPath();
-  ctx.ellipse(2.5, 3.5, R, R * 0.9, 0, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(0,0,0,0.32)';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(0, 0, R, 0, Math.PI * 2);
-  ctx.save();
-  ctx.clip();
-  if (b.id > 8) {
-    ctx.fillStyle = '#f6f4ee';
-    ctx.fillRect(-R, -R, R * 2, R * 2);
-    ctx.fillStyle = colorOf(b.id);
-    ctx.fillRect(-R, -R * 0.55, R * 2, R * 1.1);
-  } else {
-    ctx.fillStyle = colorOf(b.id);
-    ctx.fillRect(-R, -R, R * 2, R * 2);
-  }
-  // Light from above
-  const shine = ctx.createRadialGradient(-R * 0.4, -R * 0.45, 1, 0, 0, R * 1.1);
-  shine.addColorStop(0, 'rgba(255,255,255,0.55)');
-  shine.addColorStop(0.35, 'rgba(255,255,255,0.05)');
-  shine.addColorStop(1, 'rgba(0,0,0,0.3)');
-  ctx.fillStyle = shine;
-  ctx.fillRect(-R, -R, R * 2, R * 2);
-  ctx.restore();
-  if (b.id) {
-    ctx.beginPath();
-    ctx.arc(0, 0, R * 0.48, 0, Math.PI * 2);
-    ctx.fillStyle = '#fbfaf6';
-    ctx.fill();
-    ctx.fillStyle = '#111';
-    ctx.font = `700 ${b.id > 9 ? 8 : 9.5}px system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    if (view.rot) ctx.rotate(-Math.PI / 2);
-    ctx.fillText(String(b.id), 0, 0.5);
-  }
-  ctx.restore();
+function drawBallAt(id: number, x: number, y: number, k = 1): void {
+  const pic = artOf(id).picture(R * view.s * view.dpr, view.rot);
+  const at = view.rot ? { x: view.ox + (H - y) * view.s, y: view.oy + x * view.s } : { x: view.ox + x * view.s, y: view.oy + y * view.s };
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const half = (pic.width / 2) * k;
+  ctx.drawImage(pic, at.x * view.dpr - half, at.y * view.dpr - half, half * 2, half * 2);
+  setWorldTransform();
 }
-function drawAim(): void {
+/** The aim lines are worked out again only when something about the shot changed. */
+let pvKey = '';
+let pv: Preview | null = null;
+function drawAim(now: number): void {
+  if (stroke) {
+    // The cue goes through the ball, then lifts away.
+    const t = (now - stroke.at) / 1000;
+    if (t < 0.34) drawCue(ctx, stroke.x, stroke.y, stroke.angle, -R + Math.min(1, t / 0.06) * 4 + Math.max(0, t - 0.1) * 60, Math.max(0, 1 - Math.max(0, t - 0.1) / 0.24));
+    else stroke = null;
+  }
   if (!game || !aim || game.phase !== 'aim') return;
   const cue = game.cue;
-  const hit = firstContact(game.balls, aim.angle);
-  const legal = !hit.ball || game.legalTargets().includes(hit.ball.id);
-  ctx.save();
-  ctx.setLineDash([6, 7]);
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(cue.x, cue.y);
-  ctx.lineTo(hit.x, hit.y);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  ctx.arc(hit.x, hit.y, R, 0, Math.PI * 2);
-  ctx.strokeStyle = legal ? 'rgba(255,255,255,0.8)' : 'rgba(255,120,110,0.9)';
-  ctx.stroke();
-  if (hit.ball) {
-    // Where the struck ball heads.
-    const dx = hit.ball.x - hit.x;
-    const dy = hit.ball.y - hit.y;
-    const d = Math.hypot(dx, dy) || 1;
-    ctx.beginPath();
-    ctx.moveTo(hit.ball.x, hit.ball.y);
-    ctx.lineTo(hit.ball.x + (dx / d) * 90, hit.ball.y + (dy / d) * 90);
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-    ctx.stroke();
+  const key = `${aim.angle},${aim.power},${spin.x},${spin.y},${cue.x},${cue.y},${game.turn},${game.breakShot}`;
+  if (key !== pvKey || !pv) {
+    pvKey = key;
+    pv = preview(game.balls, aim.angle, aim.power || 0.5, spin);
   }
-  // The cue stick, pulled back with the power.
-  const back = R + 8 + aim.power * 90;
-  const len = 420;
-  const ax = Math.cos(aim.angle);
-  const ay = Math.sin(aim.angle);
-  const sx = cue.x - ax * back;
-  const sy = cue.y - ay * back;
-  const grad = ctx.createLinearGradient(sx, sy, sx - ax * len, sy - ay * len);
-  grad.addColorStop(0, '#f3efe6');
-  grad.addColorStop(0.04, '#3a6f8f');
-  grad.addColorStop(0.06, '#d9b98a');
-  grad.addColorStop(0.7, '#a87a4d');
-  grad.addColorStop(1, '#3b2414');
-  ctx.strokeStyle = grad;
-  ctx.lineCap = 'round';
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.lineTo(sx - ax * len, sy - ay * len);
-  ctx.stroke();
-  ctx.restore();
-}
-function drawPower(): void {
-  if (!aim || aim.power <= 0) return;
-  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-  const w = Math.min(220, innerWidth - 80);
-  const x = (innerWidth - w) / 2;
-  const y = 58;
-  ctx.fillStyle = 'rgba(16,18,26,0.6)';
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, 8, 4);
-  ctx.fill();
-  ctx.fillStyle = aim.power > 0.85 ? '#ff9b6b' : '#ffd98a';
-  ctx.beginPath();
-  ctx.roundRect(x, y, w * aim.power, 8, 4);
-  ctx.fill();
+  drawAimLines(ctx, cue, pv, !pv.ball || game.legalTargets().includes(pv.ball.id));
+  drawCue(ctx, cue.x, cue.y, aim.angle, aim.power * 110);
 }
 
 let lastHits = 0;
@@ -474,8 +524,9 @@ function frame(now: number): void {
     if (game.phase === 'rolling') {
       game.advance(dt);
       const ev = game.events;
-      const speed = Math.max(...game.balls.map((b) => Math.hypot(b.vx, b.vy))) / 1900;
-      if (ev.hits > lastHits) click(0.15 + speed);
+      const speed = Math.max(...game.balls.map((b) => Math.hypot(b.vx, b.vy))) / MAX_SPEED;
+      if (ev.hits > lastHits) click(0.04 + (ev.loudest / MAX_SPEED) * 0.9);
+      ev.loudest = 0;
       if (ev.potted.length > lastPotted) click(0.5, true);
       if (ev.rails > lastRails) click(0.08 + speed * 0.4, true);
       lastHits = ev.hits;
@@ -490,35 +541,57 @@ function frame(now: number): void {
       renderHud();
       if (game.phase === 'over') showEnd();
     }
+    if (!aim && !drag && myTurn()) aim = firstAim();
     computerTurn();
     shareAim(now);
+    const shown = aim ? aim.power : 0;
+    powerEl.style.setProperty('--p', String(shown));
+    powerEl.setAttribute('aria-valuenow', String(Math.round(shown * 100)));
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  bg.addColorStop(0, '#0d1626');
-  bg.addColorStop(1, '#070b13');
+  bg.addColorStop(0, '#12273a');
+  bg.addColorStop(1, '#070d17');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   setWorldTransform();
-  drawTable();
+  drawTable(ctx, view.s * view.dpr);
   const balls = game?.balls ?? demoBalls;
+  followBalls(balls, dt, now);
   if (game?.ballInHand && game.phase === 'aim' && !game.shooter.computer) {
     if (game.ballInHand === 'kitchen') {
-      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
       ctx.fillRect(0, 0, HEAD_X, H);
     }
+    // The white may be moved: a slow ring around it with four small arrows.
+    ctx.save();
+    ctx.translate(game.cue.x, game.cue.y);
+    ctx.strokeStyle = ctx.fillStyle = 'rgba(255, 226, 150, 0.95)';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(game.cue.x, game.cue.y, R + 7, 0, Math.PI * 2);
-    ctx.setLineDash([4, 5]);
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-    ctx.lineWidth = 1.5;
+    ctx.arc(0, 0, R + 6 + Math.sin(now / 320) * 1.2, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.setLineDash([]);
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(R + 16, 0);
+      ctx.lineTo(R + 10.5, -4);
+      ctx.lineTo(R + 10.5, 4);
+      ctx.fill();
+    }
+    ctx.restore();
   }
-  for (const b of balls) if (!b.potted) drawBall(b);
-  drawAim();
-  drawPower();
+  drops = drops.filter((d) => now - d.at < 260);
+  for (const d of drops) {
+    const t = (now - d.at) / 260;
+    ctx.globalAlpha = 1 - t * t;
+    drawBallAt(d.id, d.x + (d.px - d.x) * Math.min(1, t * 1.6), d.y + (d.py - d.y) * Math.min(1, t * 1.6), 1 - 0.35 * t);
+    ctx.globalAlpha = 1;
+  }
+  for (const b of balls) if (!b.potted) drawShadow(ctx, b.x, b.y);
+  for (const b of balls) if (!b.potted) drawBallAt(b.id, b.x, b.y);
+  drawAim(now);
   requestAnimationFrame(frame);
 }
 
@@ -595,8 +668,7 @@ function applySnap(g: Game, s: Snap): void {
     b.x = s.b[i * 3];
     b.y = s.b[i * 3 + 1];
     b.potted = s.b[i * 3 + 2] === 1;
-    b.vx = 0;
-    b.vy = 0;
+    still(b);
   });
   g.turn = s.turn;
   g.phase = s.phase;
@@ -629,9 +701,10 @@ function startTable(seed: number, seats: [string, string], mySeat: 0 | 1 | -1): 
   shotNo = 0;
   awaitingRest = false;
   pendingRest = null;
-  aim = null;
+  newTurn();
   aimSig = '';
   thinking = false;
+  art.clear();
   wasPhase = game.phase;
   $('card').hidden = true;
   renderHud();
@@ -657,6 +730,7 @@ function leaveTable(): void {
 }
 
 function renderRoomButtons(): void {
+  $('levels').hidden = !!hosting || !!joining;
   const here = !!link && link.mates.length > 0;
   const busy = !!hosting || !!joining;
   const over = mode === 'room' && !!table && table.mySeat !== -1 && game?.phase === 'over';
@@ -686,6 +760,7 @@ function hostGame(): void {
   $('card-title').textContent = 'Eight Ball';
   $('card-text').textContent = to ? `Asked ${nameOf(to)} for a rematch…` : 'Waiting for someone to join…';
   $('card').hidden = false;
+  renderShotTools();
   renderRoomButtons();
 }
 
@@ -704,6 +779,7 @@ function joinGame(from: string): void {
   $('card-title').textContent = 'Eight Ball';
   $('card-text').textContent = `Joining ${nameOf(from)}…`;
   $('card').hidden = false;
+  renderShotTools();
   renderRoomButtons();
 }
 
@@ -721,11 +797,13 @@ function seatLeft(id: string): void {
   $('card-text').textContent = watching ? 'That game is over.' : 'The game ended there.';
   $('turn-line').hidden = true;
   $('card').hidden = false;
+  renderShotTools();
   renderRoomButtons();
 }
 
 /** When the balls stop: the shooter sends where they are; the others copy it. */
 function shotEnded(): void {
+  newTurn();
   if (mode !== 'room' || !table || !game || !link) return;
   if (shooterSeat === table.mySeat) link.send({ t: 'rest', n: shotNo, s: snap(game) });
   else if (pendingRest) {
@@ -789,9 +867,9 @@ function onRoom(raw: unknown, from: string): void {
     shooterSeat = game.turn;
     shotNo = m.n;
     const speed = Math.hypot(m.vx, m.vy);
-    game.shoot(Math.atan2(m.vy, m.vx), speed / MAX_SPEED);
-    c.vx = m.vx;
-    c.vy = m.vy;
+    if (speed > MAX_SPEED * BREAK_BOOST * 1.01) return;
+    game.strike(m.vx, m.vy, { x: num(m.sx) ? m.sx : 0, y: num(m.sy) ? m.sy : 0 });
+    stroke = { x: c.x, y: c.y, angle: Math.atan2(m.vy, m.vx), power: speed / MAX_SPEED, at: performance.now() };
     aim = null;
     awaitingRest = true;
     click(speed / MAX_SPEED);
@@ -803,6 +881,13 @@ function onRoom(raw: unknown, from: string): void {
       applySnap(game, m.s);
       awaitingRest = false;
     }
+  } else if (m.t === 'time') {
+    // Their clock ran out. They keep the time for their own shot.
+    if (!table || !game || game.phase !== 'aim' || from !== table.seats[game.turn] || table.mySeat === game.turn || !validSnap(m.s)) return;
+    game.timeout();
+    applySnap(game, m.s);
+    newTurn();
+    renderHud();
   } else if (m.t === 'leave') {
     if (invitedBy?.from === from) invitedBy = null;
     if (joining?.from === from) {
@@ -910,7 +995,10 @@ function handToScreen(p: { x: number; y: number }): { x: number; y: number } {
 function onHands(hands: ReadonlyArray<ReadonlyArray<{ x: number; y: number }>>, now = performance.now()): void {
   const h = hands[0];
   if (!h || h.length < 21) {
-    if (handPinched) drag = null; // hand gone mid-pull: no shot
+    if (handPinched) {
+      drag = null; // hand gone mid-pull: no shot
+      if (aim) aim.power = 0;
+    }
     handPinched = false;
     handAt = null;
     handEuro.reset();
@@ -966,7 +1054,7 @@ async function cameraOn(): Promise<void> {
     }
     camWatch = watch;
     watch.onHands = (hands) => onHands(hands);
-    showTip('Point at the table to aim. Pinch to take the cue, pull back, open your fingers to shoot.', 6000);
+    showTip('Point where the white should go. Pinch, pull back, open your fingers to shoot.', 6000);
   } catch (err) {
     console.error('hand model failed', err);
     showTip('The hand model did not load. You can still play with the mouse.');
@@ -1018,6 +1106,10 @@ renderSound();
     },
   room: () => ({ linked: !!link, mates: link?.mates.length ?? 0, offer: !$('join-room').hidden, watch: !$('watch-room').hidden }),
   shoot: (angle: number, power: number) => (myTurn() ? (takeShot(angle, power), true) : false),
+  aim: () => aim && { ...aim, spin: { ...spin }, locked: aimLocked },
+  lines: () => pv && { ball: pv.ball?.id ?? null, object: pv.object.length, white: pv.white },
+  /** Lets the clock run down to this many milliseconds. */
+  clock: (left: number) => (turnAt = performance.now() - SHOT_MS + left),
   hands: (h: Array<Array<{ x: number; y: number }>>, t?: number) => onHands(h, t),
   toScreen: (x: number, y: number) => (view.rot ? { x: view.ox + (H - y) * view.s, y: view.oy + x * view.s } : { x: view.ox + x * view.s, y: view.oy + y * view.s }),
   groupOf,

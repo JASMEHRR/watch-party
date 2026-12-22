@@ -1,5 +1,5 @@
 // Eight Ball rules and physics, run straight in Node (no browser).
-import { Game, rack, rng, runOut, choosePlan, groupOf, R, W, H, FOOT_SPOT } from '../src/pool-engine.ts';
+import { Game, rack, rng, runOut, choosePlan, preview, groupOf, R, W, H, FOOT_SPOT } from '../src/pool-engine.ts';
 import { makeChecker } from './helpers.mjs';
 
 const { check, state } = makeChecker();
@@ -47,6 +47,22 @@ const before = spread.balls.map((b) => [b.x, b.y]);
 spread.shoot(0, 1);
 spread.finish();
 check('the break moves the rack', spread.balls.filter((b, i) => b.id && Math.hypot(b.x - before[i][0], b.y - before[i][1]) > 20).length >= 8);
+
+let most = 0;
+let same = true;
+for (const seed of [1, 2, 3, 4, 5, 6]) {
+  const a = new Game(players(), rng(seed));
+  const b = new Game(players(), rng(seed));
+  const from = a.balls.map((x) => [x.x, x.y]);
+  a.shoot(0.01 * seed, 1);
+  b.strike(a.cue.vx, a.cue.vy, { x: 0, y: 0 });
+  while (a.phase === 'rolling') a.advance(1 / 60);
+  while (b.phase === 'rolling') b.advance(1 / 144); // another screen, another speed
+  same &&= a.balls.every((x, i) => x.x === b.balls[i].x && x.y === b.balls[i].y && x.potted === b.balls[i].potted);
+  most += a.balls.filter((x, i) => x.id && (x.potted || Math.hypot(x.x - from[i][0], x.y - from[i][1]) > 60)).length;
+}
+check('a full break leaves no clump behind', most / 6 >= 13, String(most / 6));
+check('two browsers get exactly the same break', same);
 
 // Sinking a ball sets the groups and keeps the turn
 let g = setup({ 0: [300, 250], 3: [700, 250], 12: [500, 100] });
@@ -131,6 +147,54 @@ const lone = rack(rng(9));
 lone[0].vx = 1500;
 runOut(lone);
 check('runOut leaves every ball still', lone.every((b) => b.vx === 0 && b.vy === 0));
+
+// Spin: follow goes on after the hit, draw comes back, side spin changes the way off a cushion
+const spun = (y) => {
+  const t = setup({ 0: [300, 250], 3: [500, 250] });
+  t.shoot(0, 0.35, { x: 0, y });
+  let hitAt = null;
+  let next = null;
+  while (t.phase === 'rolling') {
+    t.advance(1 / 120);
+    if (t.events.hits && hitAt === null) hitAt = t.cue.x;
+    if (hitAt !== null && next === null && Math.abs(t.cue.x - hitAt) > 40) next = Math.sign(t.cue.x - hitAt);
+  }
+  return next;
+};
+check('follow sends the white on after the hit', spun(1) === 1);
+check('draw brings the white back', spun(-1) === -1);
+const offRail = (x) => {
+  const t = setup({ 0: [500, 250], 3: [100, 450] });
+  t.shoot(-Math.PI / 2 + 0.2, 0.4, { x, y: 0 });
+  while (t.phase === 'rolling' && !t.events.rails) t.advance(1 / 240);
+  return Math.atan2(t.cue.vx, t.cue.vy);
+};
+check('side spin opens or closes the way off a cushion', offRail(1) > offRail(0) + 0.1 && offRail(-1) < offRail(0) - 0.1);
+
+// The aim line says exactly where the struck ball goes
+let off = 0;
+const r = rng(5);
+for (let i = 0; i < 200; i++) {
+  const t = setup({ 0: [150 + r() * 300, 100 + r() * 300], 3: [550 + r() * 300, 100 + r() * 300] });
+  const o = t.balls.find((b) => b.id === 3);
+  const a = aimAt(t, o.x, o.y) + ((r() - 0.5) * 3.4 * R) / Math.hypot(o.x - t.cue.x, o.y - t.cue.y);
+  const pv = preview(t.balls, a, 0.8);
+  if (!pv.ball) continue;
+  t.shoot(a, 0.8);
+  while (t.phase === 'rolling' && !t.events.hits) t.advance(1 / 240);
+  const d = Math.atan2(o.vy, o.vx) - Math.atan2(pv.ball.y - pv.y, pv.ball.x - pv.x);
+  off = Math.max(off, Math.abs(Math.atan2(Math.sin(d), Math.cos(d))));
+}
+check('the aim line matches the shot to within a tenth of a degree', off < 0.0017, String(off));
+
+// The clock
+const slow = setup({ 0: [300, 250], 3: [500, 250], 12: [600, 100] });
+slow.timeout();
+check('running out of time gives the other player the white anywhere', slow.turn === 1 && slow.ballInHand === 'anywhere' && slow.phase === 'aim', slow.message);
+const soft = setup({ 0: [300, 250], 3: [400, 250], 12: [600, 100] });
+soft.shoot(0, 0.12);
+soft.finish();
+check('a hit where nothing reaches a cushion is a foul', soft.turn === 1 && soft.message.includes('cushion'), soft.message);
 
 console.log(`\n${state.passed} passed, ${state.failed} failed`);
 process.exit(state.failed ? 1 : 0);

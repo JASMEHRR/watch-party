@@ -20,12 +20,12 @@ try {
   let s = await st(p);
   check('a game against the computer starts with your break', s.phase === 'aim' && s.turn === 0 && s.ballInHand === 'kitchen');
 
-  // Break: press just behind the white ball, pull further back, let go.
+  // Break: point past the white ball, press, pull back, let go.
   const cue = await p.evaluate(() => window.opiPool.toScreen(window.opiPool.state().cue.x, window.opiPool.state().cue.y));
-  await p.mouse.move(cue.x - 60, cue.y);
+  await p.mouse.move(cue.x + 220, cue.y);
   await p.mouse.down();
-  await p.mouse.move(cue.x - 140, cue.y, { steps: 6 });
-  await p.mouse.move(cue.x - 280, cue.y, { steps: 8 });
+  await p.mouse.move(cue.x + 100, cue.y, { steps: 6 });
+  await p.mouse.move(cue.x - 10, cue.y, { steps: 8 });
   await p.screenshot({ path: `${shots}/pool-aim.png` });
   await p.mouse.up();
   s = await st(p);
@@ -49,9 +49,9 @@ try {
         return g;
       });
       const c = await p.evaluate(() => window.opiPool.toScreen(window.opiPool.state().cue.x, window.opiPool.state().cue.y));
-      await p.mouse.move(c.x - 30, c.y - 10);
+      await p.mouse.move(c.x + 120, c.y + 40);
       await p.mouse.down();
-      await p.mouse.move(c.x - 120, c.y - 40, { steps: 6 });
+      await p.mouse.move(c.x + 20, c.y + 7, { steps: 6 });
       await p.mouse.up();
     }
     await waitFor(async () => (await st(p)).phase !== 'rolling', 25000);

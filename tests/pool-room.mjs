@@ -80,6 +80,17 @@ try {
   }, 20000);
   check('after the second shot both tables still match', !!rest2);
 
+  // The clock: when the shooter's time runs out both see the other player get the white.
+  const upNow = (await poolState(host))?.turn === 0 ? host : friend;
+  const turnWas = (await poolState(host))?.turn;
+  await pool(upNow).evaluate(() => window.opiPool.clock(0));
+  const passed = await waitFor(async () => {
+    const x = await poolState(host);
+    const y = await poolState(friend);
+    return x?.turn !== turnWas && y?.turn === x?.turn && x.ballInHand === 'anywhere' && y.ballInHand === 'anywhere';
+  }, 8000);
+  check('out of time passes the turn on both screens', !!passed);
+
   // A third person can watch.
   const third = await person(browser, 'third');
   await join(third, 'Cal', host.url(), { cam: false, mic: false });

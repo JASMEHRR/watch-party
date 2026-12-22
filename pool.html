@@ -14,18 +14,32 @@
     <div id="hand-dot" hidden></div>
     <p class="hint" id="cam-tip" aria-live="polite" hidden></p>
     <header class="hud">
-      <div class="seat" id="seat-0"><b class="seat-name"></b><span class="seat-group"></span></div>
-      <div class="seat right" id="seat-1"><b class="seat-name"></b><span class="seat-group"></span></div>
+      <div class="seat" id="seat-0"><span class="seat-face" aria-hidden="true"></span><span class="seat-text"><b class="seat-name"></b><span class="seat-group"></span></span></div>
+      <div class="seat right" id="seat-1"><span class="seat-face" aria-hidden="true"></span><span class="seat-text"><b class="seat-name"></b><span class="seat-group"></span></span></div>
       <div class="tools">
         <button type="button" class="icon" id="camera" aria-label="Play with your hand on the camera" title="Play with your hand on the camera" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg></button>
         <button type="button" class="icon" id="restart" aria-label="New game" title="New game (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg></button>
         <button type="button" class="icon" id="sound" aria-label="Sound" title="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
       </div>
     </header>
+    <div class="shot-tools" id="shot-tools" hidden>
+      <div class="power" id="power" role="slider" aria-label="Power. Pull down and let go to shoot" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" title="Pull down, let go to shoot"><i></i></div>
+      <button type="button" class="spin-btn" id="spin-btn" aria-label="Spin on the white" title="Spin on the white"><i></i></button>
+      <div class="spin-pop" id="spin-pop" hidden>
+        <div class="spin-ball" id="spin-ball"><i></i></div>
+        <p id="spin-say">No spin</p>
+        <button type="button" id="spin-none">Centre</button>
+      </div>
+    </div>
     <div class="card" id="card">
       <h1 id="card-title">Eight Ball</h1>
-      <p id="card-text">Drag back from the white, let go. Sink your group, then the eight.</p>
-      <p class="small">A foul gives the other player the white anywhere.</p>
+      <p id="card-text">Point, pull back, let go. Sink your seven, then the eight.</p>
+      <div class="level-pick" id="levels" role="group" aria-label="How good the computer is">
+        <span>Computer</span>
+        <button type="button" data-level="easy">Easy</button>
+        <button type="button" data-level="normal">Normal</button>
+        <button type="button" data-level="hard">Hard</button>
+      </div>
       <div class="card-btns">
         <button type="button" class="go" id="vs-room" hidden>Play someone here</button>
         <button type="button" class="go" id="join-room" hidden></button>
