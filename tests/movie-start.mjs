@@ -28,12 +28,14 @@ const link = `http://localhost:${server.address().port}/movie.mp4`;
 // Chrome asks before a website may read apps on this PC (local network access) and a person clicks Allow.
 // A test browser can't click that prompt, so the check is switched off for it, which is the same as Allow.
 const browser = await launch(['--disable-features=LocalNetworkAccessChecks']);
+// One browser each: two rooms in one browser starve each other's video, and seeking then never finishes
+const b2 = await launch(['--disable-features=LocalNetworkAccessChecks']);
 const media = (p) => p.evaluate(() => window.opiMedia());
 try {
   const host = await person(browser, 'host');
   await join(host, 'Cap', siteUrl, { cam: true, mic: false });
   await waitFor(() => host.$eval('#status', (e) => e.textContent.includes('captain')));
-  const friend = await person(browser, 'friend');
+  const friend = await person(b2, 'friend');
   await join(friend, 'Friend', host.url(), { cam: true, mic: false });
   await waitFor(() => host.$$eval('.tile', (t) => t.length === 2), 30000);
   await friend.selectOption('#layout-select', 'meet');
@@ -86,7 +88,7 @@ try {
   console.error('test crashed:', err);
   state.failed++;
 } finally {
-  await browser.close();
+  await Promise.all([browser.close(), b2.close()]);
   server.close();
 }
 console.log(`${state.passed}/${state.passed + state.failed} passed`);
