@@ -7551,7 +7551,7 @@ body.calm .tvh-tile {
 }
 /* The glow around the film stops at the edge of a phone, or the whole page slides sideways */
 @media (max-width: 760px) {
-  body {
+  .app {
     overflow-x: clip;
   }
 }
