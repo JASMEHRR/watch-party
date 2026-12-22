@@ -108,7 +108,7 @@ try {
   const recent = await waitFor(() => friend.$eval('#recent', (e) => !e.hidden), 5000);
   check('after leaving, the start page shows the room', !!recent);
   const entry = await friend.$eval('.recent-room', (a) => ({ href: a.getAttribute('href'), title: a.textContent }));
-  check('with who was there and the movie', entry.title.includes('With Cap') && entry.href === `#room=${roomId}`, JSON.stringify(entry));
+  check('with who was there and the movie', entry.title.includes('last with Cap') && entry.title.includes('test.mp4') && entry.href === `#room=${roomId}`, JSON.stringify(entry));
   await friend.click('.recent-room');
   const opened = await waitFor(() => friend.$eval('#lobby-title', (e) => e.textContent.includes('invited')), 10000);
   check('clicking it opens that room', !!opened && friend.url().includes(`room=${roomId}`));

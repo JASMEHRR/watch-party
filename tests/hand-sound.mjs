@@ -39,7 +39,8 @@ try {
   await waitFor(() => sam.frames().find((f) => f.url().includes('/earthrise/'))?.evaluate(() => document.getElementById('wheelLabel').textContent === 'Set The Sails').catch(() => false), 20000);
   await sam.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
   await sleep(600);
-  const top = await sam.evaluate(() => { const b = document.getElementById('viz-close').getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.id; });
+  // A passing notification is not what this is about
+  const top = await sam.evaluate(() => { document.querySelectorAll('.toast').forEach((x) => x.remove()); const b = document.getElementById('viz-close').getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.id; });
   check('on a phone the Hide button is not covered', top === 'viz-close', String(top));
   await sam.screenshot({ path: 'E:/imp/scratch/watch-party/shots/viz-phone.png' });
 } catch (err) {

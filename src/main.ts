@@ -16,6 +16,9 @@ import { isScene, paintThumb, Scenery, type SceneId } from './scenery';
 import { HandFigure } from './handfigure';
 import { BreathMeter, FogMirror } from './fogmirror';
 import { FIGURE_SOUND_STYLES, FigureSound, isFigureSoundStyle, type FigureSoundStyle } from './figuresound';
+import { camLimit, limitCameras } from './camquality';
+import { startTour, tourOpen, type TourStop } from './tour';
+import { BACKDROPS, dress, keepBackdrop, keepOwnPicture, ownPicture, savedBackdrop } from './backdrop';
 import { COMBO, EFFECTS, FREE_FX, fxTier, HAND_SIGNS, HandWatch, isFxId, isFxQuality, isHandSign, isTrailStyle, setFxQuality, Teleporter, type FxId, type FxTier, type HandSign, type TrailStyle } from './fx';
 import { canDenoise, denoiseTrack, type Denoised } from './denoise';
 import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
@@ -68,7 +71,9 @@ import {
 
 // ---------- DOM ----------
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
-  const el = document.getElementById(id);
+  // While something is popped out, the stage and what sits in it live in that window's page
+  const out = (window as unknown as { documentPictureInPicture?: { window: Window | null } }).documentPictureInPicture?.window;
+  const el = document.getElementById(id) ?? out?.document.getElementById(id);
   if (!el) throw new Error(`Missing #${id}`);
   return el as T;
 };
@@ -154,6 +159,10 @@ const proForm = $<HTMLFormElement>('pro-form');
 const proInput = $<HTMLInputElement>('pro-input');
 const proError = $('pro-error');
 const proUnlockBtn = $<HTMLButtonElement>('pro-unlock-btn');
+// Held here because the stage they sit in moves to another window while something is popped out
+const shareAsideBar = $('share-aside');
+const shareAsideName = $('share-aside-name');
+const shareAsideMute = $<HTMLButtonElement>('share-aside-mute');
 const proRemoveBtn = $<HTMLButtonElement>('pro-remove-btn');
 const guardCheck = $<HTMLInputElement>('guard-check');
 const guardMode = $<HTMLSelectElement>('guard-mode');
@@ -334,7 +343,7 @@ let userVolume = 1;
 let duckLevel = 1;
 let kicked = false;
 // Pro and seats. Free rooms fit FREE_SEATS people; if anyone in the room has Pro, PRO_SEATS.
-const FREE_SEATS = 4;
+const FREE_SEATS = 6;
 const PRO_SEATS = 12;
 const SEAT_WAIT_MS = 6000; // how long a newcomer looks around before taking a seat
 const SEAT_MAX_MS = 25000; // the longest a newcomer waits to see who else is here
@@ -581,6 +590,9 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   if (peekParty && !early) void peekParty.leave().catch(() => undefined);
   peekParty = null;
   party = early ?? new Party(roomId, await fetchTurnServers());
+  // Before anyone is sent the camera
+  const startCam = liveCamTrack();
+  if (startCam && camOn) await coverOrStop(startCam).catch((err: unknown) => toast(`Couldn't turn on the camera: ${errorText(err)}`, 'error', 9000));
   wireRoom();
   await party.start();
   if (party.removed.get().includes(party.selfId)) {
@@ -621,6 +633,7 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   if (party.isHost() && !party.movie.get()) {
     systemMessage('Room ready. Send the invite link.');
   }
+  offerTour();
 }
 
 /** How long the second person waits before sending their camera and mic to someone who just connected. */
@@ -1805,9 +1818,12 @@ function renderStatus(): void {
   // Someone with no profile is only looking in from the start page (peekRoom): not counted as aboard.
   const seen = aboard().size;
   const aboardText = roomProOn ? `${seen} aboard` : `${seen} of ${FREE_SEATS} aboard`;
-  statusEl.textContent = `${nameOfRoom(party.roomId, party.roomName.get())} · ${aboardText} · ${hostText}${controlText}`;
+  const more = document.createElement('span');
+  more.className = 'status-more'; // a phone's one row has no room for it; the People panel says the same
+  more.textContent = ` · ${hostText}${controlText}`;
+  statusEl.replaceChildren(`${nameOfRoom(party.roomId, party.roomName.get())} · ${aboardText}`, more);
   const hands = [...online].filter((id) => (id === party.selfId ? handUp : party.profiles.get(id)?.hand)).length;
-  peopleCount.textContent = hands ? `${seen} · ✋${hands}` : String(seen);
+  peopleCount.textContent = hands ? `${seen} ✋${hands}` : String(seen);
   hostBanner.hidden = party.isHost() || party.hostOnline();
   hostBanner.querySelector('span')!.textContent = hostId ? 'The captain left.' : 'Nobody is captain yet.';
 }
@@ -2333,7 +2349,6 @@ function aboard(): Set<string> {
 function renderPeople(): void {
   if (!party?.selfId) return;
   const online = aboard();
-  $('people-count').textContent = String(new Set([party.selfId, ...online]).size);
   const host = party.isHost();
   const hostId = party.host.get();
   const ids = [party.selfId, ...[...online].filter((id) => id !== party.selfId)];
@@ -2403,7 +2418,7 @@ function renderTiles(): void {
       const video = document.createElement('video');
       video.autoplay = true;
       video.playsInline = true;
-      video.muted = self;
+      video.muted = self || shieldUp || mutedForMe.has(userId);
       el.append(video);
       t = { el, video, stream: null };
       tiles.set(userId, t);
@@ -2539,7 +2554,7 @@ function renderScreens(): void {
       const video = document.createElement('video');
       video.autoplay = true;
       video.playsInline = true;
-      video.muted = self; // your own shared tab sound would echo
+      video.muted = self || mutedShares.has(shareId([userId, stream]));
       video.srcObject = stream;
       video.play().catch(() => undefined);
       const label = document.createElement('div');
@@ -2551,7 +2566,22 @@ function renderScreens(): void {
       big.className = 'make-host';
       big.textContent = 'Full screen';
       big.addEventListener('click', () => el.requestFullscreen().catch(() => undefined));
-      label.append(name, big);
+      const move = document.createElement('button');
+      move.type = 'button';
+      move.className = 'make-host share-move';
+      move.title = 'Only on your screen';
+      move.addEventListener('click', () => moveShare(!stage.classList.contains('share-on-stage')));
+      label.append(name);
+      if (!self) {
+        const mute = document.createElement('button');
+        mute.type = 'button';
+        mute.className = 'make-host share-mute';
+        mute.title = 'Its sound, only for you';
+        mute.addEventListener('click', () => muteShare([userId, stream]));
+        stream.addEventListener('addtrack', renderShareLabels);
+        label.append(mute);
+      }
+      label.append(move, big);
       if (self && canSteerTab()) label.append(...tabSteerButtons(video));
       if (!self) {
         const note = document.createElement('span');
@@ -2584,10 +2614,56 @@ function placeScreens(): void {
     screensHome.parent = screensEl.parentElement;
     screensHome.next = screensEl.nextSibling;
   }
-  const onStage = app.dataset.layout === 'big' && !party?.playback.get()?.playing && !screensEl.hidden;
+  const onStage = app.dataset.layout !== 'meet' && !gameUp() && !screensEl.hidden && shareTakesStage();
   stage.classList.toggle('share-on-stage', onStage);
   if (onStage && screensEl.parentElement !== stage) stage.append(screensEl);
   else if (!onStage && screensEl.parentElement === stage && screensHome.parent) screensHome.parent.insertBefore(screensEl, screensHome.next);
+  renderShareLabels();
+}
+
+/** Shares you muted, by person and stream, so a new share starts with its sound on. */
+const mutedShares = new Set<string>();
+const shareId = ([id, s]: [string, MediaStream]): string => `${id}:${s.id}`;
+function muteShare(share: [string, MediaStream]): void {
+  const key = shareId(share);
+  if (!mutedShares.delete(key)) mutedShares.add(key);
+  renderShareLabels();
+}
+/** The buttons on each shared screen, and the small bar that stands in for it on the Big screen while it is aside. */
+function renderShareLabels(): void {
+  if (!party?.selfId) return;
+  const list = sharers();
+  const middle = stage.classList.contains('share-on-stage');
+  for (const share of list) {
+    const t = screenTiles.get(share[0]);
+    if (!t) continue;
+    const self = share[0] === party.selfId;
+    const muted = mutedShares.has(shareId(share));
+    t.video.muted = self || muted; // your own shared tab sound would echo
+    const mute = t.el.querySelector<HTMLButtonElement>('.share-mute');
+    if (mute) {
+      mute.hidden = !share[1].getAudioTracks().length;
+      mute.textContent = muted ? 'Unmute' : 'Mute';
+      mute.dataset.icon = muted ? 'speakerOff' : 'speaker';
+      mute.classList.toggle('on', muted);
+    }
+    const move = t.el.querySelector<HTMLButtonElement>('.share-move');
+    if (move) {
+      move.hidden = share !== list[0] || !!gameUp();
+      move.textContent = middle ? 'Move aside' : 'Put in the middle';
+    }
+  }
+  const first = list[0];
+  const bar = shareAsideBar;
+  bar.hidden = !first || middle || !!gameUp() || app.dataset.layout !== 'big';
+  if (bar.hidden || !first) return;
+  shareAsideName.textContent = first[0] === party.selfId ? 'Your shared screen' : `${nameOf(first[0])}'s screen`;
+  const mute = shareAsideMute;
+  mute.hidden = first[0] === party.selfId || !first[1].getAudioTracks().length;
+  const off = mutedShares.has(shareId(first));
+  mute.dataset.icon = off ? 'speakerOff' : 'speaker';
+  mute.title = off ? 'Turn its sound on' : 'Mute its sound';
+  mute.setAttribute('aria-label', mute.title);
 }
 
 /** Chrome's Captured Surface Control (136+): whoever shares a tab can scroll and zoom it from the shared picture. */
@@ -2712,7 +2788,7 @@ const minis = new Map<string, { el: HTMLElement; video: HTMLVideoElement; name: 
 
 function renderFloat(): void {
   // The camera box shows over a movie, and over a shared screen in the middle so cameras stay in view.
-  const show = floatOn && (!!party.movie.get() || stage.classList.contains('share-on-stage') || stage.classList.contains('game-on-stage'));
+  const show = floatOn && (!!party.movie.get() || sharers().length > 0 || stage.classList.contains('share-on-stage') || stage.classList.contains('game-on-stage'));
   camFloat.hidden = !show;
   if (!show) return;
   const online = party.online();
@@ -2940,6 +3016,25 @@ function pipMode(): 'movie' | 'call' | null {
   return party.online().size > 1 || screenStream ? 'call' : null;
 }
 
+/** You took the shared screen out of the pop-out. */
+let pipNoShare = sessionStorage.getItem('wp-pip-no-share') === '1';
+function togglePipShare(): void {
+  pipNoShare = !pipNoShare;
+  sessionStorage.setItem('wp-pip-no-share', pipNoShare ? '1' : '0');
+  if (pipFilled === 'movie') pipShareInMovie();
+  renderPipCall();
+  renderPipBar();
+}
+/** The movie pop-out carries the whole stage, so there the screen leaves the middle and the camera box. */
+function pipShareInMovie(): void {
+  const id = sharers()[0]?.[0];
+  if (!id) return;
+  if (pipNoShare) {
+    moveShare(false);
+    boxHidden.add(`screen:${id}`);
+  } else moveShare(!party.playback.get()?.playing);
+  renderFloat();
+}
 let pipFilled: 'movie' | 'call' | null = null;
 let pipPlaceholder: HTMLElement | null = null;
 
@@ -2967,6 +3062,7 @@ function fillPip(w: Window, mode: 'movie' | 'call'): void {
   const before = yt?.snapshot();
   showPipPlaceholder(stage, 'The movie is playing in the pop-out window.');
   Object.assign(w, { opiGlass: tvHome.host, opiEarthrise: earthrise }); // their frames look for the room in the window they are in
+  if (pipNoShare) pipShareInMovie();
   body.append(stage);
   addPipBar(w, 'movie');
   if (yt && before) yt.rebuild(before); // YouTube has to be rebuilt in the new window
@@ -3089,6 +3185,7 @@ function addPipBar(w: Window, mode: 'movie' | 'call'): void {
   if (mode === 'movie') add('play', 'Play or pause', () => togglePlay());
   add('mic', 'Mic on or off', () => micBtn.click());
   add('cam', 'Camera on or off', () => camBtn.click());
+  add('share', 'Shared screen', togglePipShare);
   add('back', 'Back to the tab', () => w.close());
   add('leave', 'Leave the room', () => $('leave-btn').click());
   doc.body.append(bar);
@@ -3114,6 +3211,14 @@ function renderPipBar(): void {
     cam.dataset.icon = camOn ? 'cam' : 'camOff';
     cam.classList.toggle('off', !camOn);
   }
+  const share = btn('share');
+  if (share) {
+    share.hidden = !sharers().length;
+    share.dataset.icon = 'screen';
+    share.classList.toggle('off', pipNoShare);
+    share.title = pipNoShare ? 'Show the shared screen here' : 'Take the shared screen out of this window';
+    share.setAttribute('aria-label', share.title);
+  }
   const back = btn('back');
   if (back) back.dataset.icon = 'popout';
   const leave = btn('leave');
@@ -3133,7 +3238,7 @@ function renderPipCall(): void {
   const doc = pipCall.ownerDocument;
   const online = party.online();
   const people = [party.selfId, ...[...online].filter((id) => id !== party.selfId)];
-  const share = sharers()[0];
+  const share = pipNoShare ? undefined : sharers()[0];
   const keys = share ? [`screen:${share[0]}`, ...people] : people;
   pipCall.classList.toggle('has-share', !!share);
   pipCall.dataset.count = String(people.length);
@@ -3451,6 +3556,21 @@ async function swapVideoTrack(next: MediaStreamTrack): Promise<void> {
   }
 }
 
+/** Covers the room behind you, or turns the camera off again: someone who chose a blur never sends the plain picture. */
+async function coverOrStop(track: MediaStreamTrack): Promise<void> {
+  try {
+    await applyBackdrop();
+  } catch (err) {
+    console.warn('No backdrop:', err);
+    camOn = false;
+    track.enabled = false;
+    await swapVideoTrack(blankVideoTrack());
+    track.stop();
+    camCounts.stopped++;
+    throw new Error("your background could not be covered here, so it stays off. Choose My room under Effects to turn it on as it is.");
+  }
+}
+
 /** Turns the camera on (opens it again) or off (closes it, the light goes off). */
 async function setCamera(on: boolean): Promise<void> {
   if (camBusy || on === camOn) return;
@@ -3462,12 +3582,18 @@ async function setCamera(on: boolean): Promise<void> {
       const track = s.getVideoTracks()[0];
       if (!track) throw new Error('No camera was found.');
       camCounts.opened++;
+      // With a backdrop on, the plain picture stays black until the drawn one has taken its place
+      if (backdrop.kind !== 'none') track.enabled = false;
       await swapVideoTrack(track);
       camOn = true;
+      await coverOrStop(track);
+      track.enabled = true;
     } else {
       camOn = false;
       publishProfileNow();
       const cam = liveCamTrack();
+      // Dropping an effect hands back the plain camera for a moment: black by then, so a covered room stays covered
+      if (cam) cam.enabled = false;
       await swapVideoTrack(blankVideoTrack());
       if (cam) {
         cam.stop();
@@ -4981,30 +5107,37 @@ function shareKey(): string {
   const first = party?.selfId ? sharers()[0] : undefined;
   return first ? `${first[0]}:${first[1].id}` : '';
 }
-/** The share you moved away from by picking a layout yourself; it doesn't pull you back. */
-let shareDismissed = '';
+/** Where you put the shared screen yourself: in the middle, or aside with the cameras. A new share starts fresh. */
+let shareWish: { key: string; middle: boolean } | null = null;
 let shareToldFor = '';
-/** A shared screen takes the middle for everyone while no movie is playing. */
+/** A shared screen takes the middle while no movie is playing, unless you moved it. */
 function shareTakesStage(): boolean {
   const key = shareKey();
-  return !!key && key !== shareDismissed && !party.playback.get()?.playing;
+  if (!key) return false;
+  return shareWish?.key === key ? shareWish.middle : !party.playback.get()?.playing;
+}
+/** The button on a shared screen: take it out of the middle, or put it back. Only on your own screen. */
+function moveShare(middle: boolean): void {
+  shareWish = { key: shareKey(), middle };
+  if (!middle) boxHidden.delete(`screen:${sharers()[0]?.[0] ?? ''}`); // aside means the camera box, not gone
+  applyLayout();
+  renderShareLabels();
 }
 /**
- * A shared screen first (Big screen, screen in the middle), then the captain's locked layout,
- * else the layout you picked (Big screen while it's a Pro layout and nobody in the room has Pro).
+ * A shared screen in the middle needs a layout that has a middle, so Cameras only gives way to Big screen. After that
+ * the captain's locked layout, else the layout you picked (Big screen while it's a Pro layout and nobody has Pro).
  */
 function applyLayout(): void {
   const lock = lockedLayout();
   const sharing = shareTakesStage();
-  const layout = gameUp() ? gameLayout : sharing ? 'big' : lock ?? (roomProOn || FREE_LAYOUTS.includes(wantedLayout) ? wantedLayout : 'big');
-  if (app.dataset.layout !== layout) {
-    setLayout(layout, false);
-    const key = shareKey();
-    if (sharing && shareToldFor !== key) {
-      shareToldFor = key;
-      const who = sharers()[0]?.[0];
-      if (who && who !== party.selfId) toast(`${nameOf(who)} is sharing their screen, so it's in the middle. Pick another layout to move it aside.`);
-    }
+  const picked = lock ?? (roomProOn || FREE_LAYOUTS.includes(wantedLayout) ? wantedLayout : 'big');
+  const layout = gameUp() ? gameLayout : sharing && picked === 'meet' ? 'big' : picked;
+  if (app.dataset.layout !== layout) setLayout(layout, false);
+  const key = shareKey();
+  if (sharing && !gameUp() && shareToldFor !== key) {
+    shareToldFor = key;
+    const who = sharers()[0]?.[0];
+    if (who && who !== party.selfId) toast(`${nameOf(who)} is sharing their screen, so it's in the middle. "Move aside" on it puts it with the cameras.`);
   }
   placeScreens();
   if (party?.selfId) renderFloat();
@@ -5016,6 +5149,66 @@ applyLayout();
 layoutSelect.addEventListener('change', () => {
   $<HTMLDetailsElement>('settings').open = false;
 });
+// ---------- Show me around ----------
+const TOUR_KEY = 'opi-tour-seen';
+function showAround(): void {
+  const phone = phoneBar.matches;
+  const el = (id: string) => (): HTMLElement | null => document.getElementById(id);
+  const stops: TourStop[] = [
+    { title: 'Bring your crew', text: 'Invite copies the link to this room. Whoever opens it walks in from their browser: nothing to install, no account.', at: el('invite-btn') },
+    { title: 'Pick something to watch', text: 'A film from this device, a YouTube link, or a site. It plays for everyone at the same moment, and anyone can pause.', at: () => document.querySelector<HTMLElement>('#empty:not([hidden]) .empty-card') },
+    { title: 'You, on camera', text: 'Mic and camera. Press again to turn them off; the camera light goes off too.', at: el('cam-btn') },
+    ...(phone
+      ? [{ title: 'Chat and people', text: 'Chat opens over the film. People shows who is aboard, and the captain lets people in or mutes them from there.', at: el('chat-fab') }]
+      : [
+          { title: 'Effects', text: 'Blur your room or put a picture behind you. Or vanish in a flock of crows.', at: () => document.querySelector<HTMLElement>('#fx-menu > summary') },
+          { title: 'People and chat', text: 'Who is aboard, and the chat beside it. The captain lets people in, mutes, or hands over the wheel from here.', at: el('people-fab') },
+        ]),
+    { title: 'Everything else', text: `${phone ? 'Effects, reactions, the TV home, games, the music visualizer and recording' : 'Share your screen, pop out, the TV home, games, the music visualizer and recording'} are under More. This walkthrough is there too.`, at: () => document.querySelector<HTMLElement>('#more-menu > summary') },
+    { title: 'Make it yours', text: 'Settings has the layout (big screen, side by side with the cameras stacked, or cameras only), the theme, and what happens by itself.', at: () => document.querySelector<HTMLElement>('#settings > summary') },
+  ];
+  wakeControls();
+  startTour(stops);
+  try {
+    localStorage.setItem(TOUR_KEY, '1');
+  } catch {
+    // Not kept: it may offer itself once more.
+  }
+}
+/** The first time on this device: it opens for someone who starts a room, and only offers itself to a guest. */
+function offerTour(): void {
+  if (tvMode || localStorage.getItem(TOUR_KEY)) return;
+  window.setTimeout(() => {
+    if (app.hidden || kicked || document.querySelector('dialog[open]')) return;
+    if (party.isHost() && party.online().size < 2 && !party.movie.get()) showAround();
+    else {
+      localStorage.setItem(TOUR_KEY, '1');
+      toastAction('First time here? See what the buttons do.', 'Show me around', showAround);
+    }
+  }, 2500);
+}
+$('tour-room-btn').addEventListener('click', showAround);
+
+/** Buttons that only the phone's More has; each presses the real one, which a phone has no room for. */
+for (const b of $('more-pop').querySelectorAll<HTMLButtonElement>('[data-press]')) {
+  b.addEventListener('click', (e) => {
+    e.stopPropagation(); // or the menu it opens would count this as a click outside it
+    $<HTMLDetailsElement>('more-menu').open = false;
+    const to = $(b.dataset.press ?? '');
+    if (to instanceof HTMLDetailsElement) to.open = true;
+    else to.click();
+  });
+}
+/** On a phone, chat and people sit in the call bar instead of floating over the page. */
+const phoneBar = window.matchMedia('(max-width: 760px)');
+function placeRoundButtons(): void {
+  const fabs = [$('chat-fab'), $('people-fab')];
+  for (const f of fabs) f.classList.toggle('in-dock', phoneBar.matches);
+  if (phoneBar.matches) $('more-menu').before(...fabs);
+  else $('dock').parentElement?.append(...fabs);
+}
+phoneBar.addEventListener('change', placeRoundButtons);
+placeRoundButtons();
 $('more-pop').addEventListener('click', (e) => {
   if ((e.target as Element).closest('button')) $<HTMLDetailsElement>('more-menu').open = false;
 });
@@ -5032,9 +5225,15 @@ layoutSelect.addEventListener('change', () => {
     return;
   }
   wantedLayout = layout;
-  if (shareTakesStage()) shareDismissed = shareKey();
+  // Cameras only has no middle, so picking it moves the shared screen aside; the other layouts keep it where it is
+  if (layout === 'meet' && shareKey()) shareWish = { key: shareKey(), middle: false };
   setLayout(layout);
   syncLockToMe();
+});
+$('share-aside-show').addEventListener('click', () => moveShare(true));
+shareAsideMute.addEventListener('click', () => {
+  const first = sharers()[0];
+  if (first) muteShare(first);
 });
 crewBtn.addEventListener('click', () => {
   const open = app.classList.toggle('crew-open');
@@ -5317,11 +5516,16 @@ function setFxPreview(stream: MediaStream | null): void {
 }
 
 /** Loads the cut-out model for this camera once, and keeps a picture of the room behind you fresh. */
-async function ensureTeleporter(cam: MediaStreamTrack): Promise<Teleporter> {
-  if (teleporter?.source === cam) return teleporter;
+async function ensureTeleporter(cam: MediaStreamTrack, early = false): Promise<Teleporter> {
+  if (teleporter?.source !== cam) await startTeleporter(cam);
+  const t = teleporter!;
+  if (!early) await t.ready;
+  return t;
+}
+async function startTeleporter(cam: MediaStreamTrack): Promise<Teleporter> {
   teleporter?.stop();
   teleporter = null;
-  teleLoad ??= Teleporter.create(cam, fxFake).finally(() => {
+  teleLoad ??= Teleporter.create(cam, fxFake, true).finally(() => {
     teleLoad = null;
   });
   const t = await teleLoad;
@@ -5333,6 +5537,112 @@ async function ensureTeleporter(cam: MediaStreamTrack): Promise<Teleporter> {
   t.trailStyle = trailStyle;
   return t;
 }
+
+/** Something still needs the drawn picture instead of the plain camera. */
+const fxHolds = (t: Teleporter): boolean => t.trail || !!t.figure || !!t.fog || t.backdrop !== 'none';
+
+// ---------- Cameras get smaller as the room fills ----------
+function fitCameras(): void {
+  if (!party?.selfId) return;
+  const online = [...party.online()].filter((id) => id !== party.selfId && !isTvUser(id));
+  const mine = new Set([liveCamTrack(), teleporter?.output, blankTrack]);
+  const links = Object.values(party.room.getPeers()).map((p) => p.connection).filter((c): c is RTCPeerConnection => !!c);
+  limitCameras(links, (t) => mine.has(t), camLimit(online.length, hdCamera()));
+}
+window.setInterval(fitCameras, 2000);
+/** For tests and measuring: what each camera going out is set to, and how much has been sent. */
+(window as unknown as { opiCams: () => Promise<unknown> }).opiCams = async () => {
+  const out: Array<{ height: number; fps: number; bytes: number; max: number | undefined }> = [];
+  for (const p of Object.values(party.room.getPeers())) {
+    for (const s of p.connection?.getSenders() ?? []) {
+      if (s.track?.kind !== 'video') continue;
+      const max = s.getParameters().encodings?.[0]?.maxBitrate;
+      for (const r of (await s.getStats()).values()) {
+        if (r.type === 'outbound-rtp') out.push({ height: r.frameHeight ?? 0, fps: r.framesPerSecond ?? 0, bytes: r.bytesSent ?? 0, max });
+      }
+    }
+  }
+  return out;
+};
+
+// ---------- What is behind you: a blur or a picture ----------
+let backdrop = savedBackdrop();
+/** Puts the chosen backdrop on the camera the room gets. The room behind you is not sent in between. */
+async function applyBackdrop(): Promise<void> {
+  while (fxBusy) await new Promise((r) => window.setTimeout(r, 100)); // an effect is playing: right after it
+  const cam = liveCamTrack();
+  if (!party || !cam || !camOn) return;
+  if (backdrop.kind === 'none') {
+    if (teleporter?.source !== cam) return;
+    teleporter.setBackdrop('none');
+    if (!teleporter.gone && !fxHolds(teleporter)) await restoreCam();
+    return;
+  }
+  const t = await ensureTeleporter(cam, true);
+  await dress(t, backdrop);
+  if (!fxPreview) {
+    await party.room.replaceTrack(cam, t.output);
+    setFxPreview(new MediaStream([t.output]));
+  }
+  t.ready.catch(() => {
+    if (teleporter === t && t.backdrop !== 'none') toast("Couldn't cut you out on this device, so your whole camera is blurred. Choose My room under Effects to stop.", 'error', 9000);
+  });
+}
+async function setBackdrop(id: string): Promise<void> {
+  const next = BACKDROPS.find((b) => b.id === id) ?? BACKDROPS[0];
+  if (next.id === 'own' && !ownPicture()) return $<HTMLInputElement>('bd-file').click();
+  backdrop = next;
+  keepBackdrop(next.id);
+  renderBackdrops();
+  if (next.kind !== 'none' && (!liveCamTrack() || !camOn)) toast('Saved. It shows when your camera is on.');
+  try {
+    await applyBackdrop();
+  } catch (err) {
+    toast(`Couldn't change your background: ${errorText(err)}`, 'error');
+  }
+}
+function renderBackdrops(): void {
+  $<HTMLInputElement>('blur-check').checked = backdrop.kind !== 'none';
+  for (const b of $('bd-grid').querySelectorAll<HTMLButtonElement>('button')) b.setAttribute('aria-checked', String(b.dataset.id === backdrop.id));
+  const own = $('bd-grid').querySelector<HTMLElement>('[data-id="own"] .bd-pic');
+  const pic = ownPicture();
+  if (own) own.style.backgroundImage = pic ? `url(${pic})` : '';
+  $('bd-new').hidden = !pic;
+}
+for (const b of BACKDROPS) {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = 'bd-btn';
+  el.dataset.id = b.id;
+  el.setAttribute('role', 'radio');
+  const pic = document.createElement('span');
+  pic.className = `bd-pic ${b.id}`;
+  if (b.src) pic.style.setProperty('--pic', `url(${new URL(b.src.replace('.jpg', '-s.jpg'), document.baseURI).href})`); // from the page, not from the style sheet
+  const name = document.createElement('span');
+  name.textContent = b.name;
+  el.append(pic, name);
+  el.addEventListener('click', () => void setBackdrop(b.id));
+  $('bd-grid').append(el);
+}
+$('bd-new').addEventListener('click', () => $<HTMLInputElement>('bd-file').click());
+$<HTMLInputElement>('bd-file').addEventListener('change', async (e) => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    await keepOwnPicture(file);
+    await setBackdrop('own');
+  } catch (err) {
+    toast(`Couldn't use that picture: ${errorText(err)}`, 'error');
+  }
+});
+$<HTMLInputElement>('blur-check').addEventListener('change', (e) => void setBackdrop((e.target as HTMLInputElement).checked ? 'blur' : 'none'));
+renderBackdrops();
+document.addEventListener('opi-backdrop', () => {
+  backdrop = savedBackdrop(); // changed in the check before joining
+  renderBackdrops();
+});
 
 /** Vanish with the chosen effect (or the one a hand sign asks for), or come back if gone. */
 async function toggleFx(pick?: FxId): Promise<void> {
@@ -5365,7 +5675,7 @@ async function toggleFx(pick?: FxId): Promise<void> {
     await played;
   } catch (err) {
     toast(`Couldn't play the effect: ${errorText(err)}`, 'error');
-    await endFx();
+    await dropFx();
   } finally {
     fxBusy = false;
     fxLoading = false;
@@ -5382,7 +5692,7 @@ async function comeBack(): Promise<void> {
     await t.appear();
   } finally {
     // With the afterimage trail on, the call keeps getting the effect picture.
-    if (!t.trail && !t.figure && !t.fog) await restoreCam();
+    if (!fxHolds(t)) await restoreCam();
     fxBusy = false;
     renderFx();
   }
@@ -5401,6 +5711,18 @@ async function endFx(): Promise<void> {
   await restoreCam();
   teleporter?.stop();
   teleporter = null;
+  trailCheck.checked = false;
+  $<HTMLInputElement>('fx-figure-check').checked = false;
+  stopFog();
+  renderFx();
+}
+
+/** After an effect failed: drop the effects, but keep a covered room covered. */
+async function dropFx(): Promise<void> {
+  const t = teleporter;
+  if (!t || t.backdrop === 'none' || !fxPreview) return endFx();
+  t.trail = false;
+  t.figure = null;
   trailCheck.checked = false;
   $<HTMLInputElement>('fx-figure-check').checked = false;
   stopFog();
@@ -5445,6 +5767,7 @@ document.addEventListener('click', (e) => {
   effect: teleporter?.playing,
   tier: fxTier(),
   trail: !!teleporter?.trail,
+  backdrop: teleporter?.backdrop ?? 'none',
   trailStyle: teleporter?.trailStyle ?? trailStyle,
   figure: teleporter?.figure?.state ?? null,
   fog: teleporter?.fog ? { level: teleporter.fog.level, average: teleporter.fog.field.average(), mic: teleporter.fog.breath?.last ?? null, mouth: teleporter.fog.mouth } : null,
@@ -5509,11 +5832,11 @@ async function setTrail(on: boolean): Promise<void> {
       }
     } else if (teleporter) {
       teleporter.trail = false;
-      if (!teleporter.gone && !fxBusy && !teleporter.figure) await restoreCam();
+      if (!teleporter.gone && !fxBusy && !fxHolds(teleporter)) await restoreCam();
     }
   } catch (err) {
     toast(`Couldn't start the trail: ${errorText(err)}`, 'error');
-    await endFx();
+    await dropFx();
   } finally {
     trailBusy = false;
     fxLoading = false;
@@ -5597,12 +5920,12 @@ async function setFigure(on: boolean): Promise<void> {
     } else if (teleporter) {
       teleporter.figure = null;
       figureSound?.leave();
-      if (!teleporter.gone && !fxBusy && !teleporter.trail && !teleporter.fog) await restoreCam();
+      if (!teleporter.gone && !fxBusy && !fxHolds(teleporter)) await restoreCam();
     }
     await syncHandWatch();
   } catch (err) {
     toast(`Couldn't start the hand figure: ${errorText(err)}`, 'error');
-    await endFx();
+    await dropFx();
   } finally {
     figureBusy = false;
     fxLoading = false;
@@ -5662,13 +5985,13 @@ async function setFog(on: boolean): Promise<void> {
       renderFx();
     } else if (teleporter) {
       stopFog();
-      if (!teleporter.gone && !fxBusy && !teleporter.trail && !teleporter.figure) await restoreCam();
+      if (!teleporter.gone && !fxBusy && !fxHolds(teleporter)) await restoreCam();
     }
     await syncHandWatch();
     await syncFaceWatch();
   } catch (err) {
     toast(`Couldn't start the fog: ${errorText(err)}`, 'error');
-    await endFx();
+    await dropFx();
   } finally {
     fogBusy = false;
     fxLoading = false;
@@ -7191,7 +7514,10 @@ function lowerShield(): void {
 /** Call sound: everyone but you plays, except people you muted for yourself and while the privacy guard hides the screen. */
 function refreshCallAudio(): void {
   for (const [id, t] of tiles) t.video.muted = id === party?.selfId || shieldUp || mutedForMe.has(id);
-  for (const [id, s] of screenTiles) s.video.muted = id === party?.selfId || shieldUp || mutedForMe.has(id);
+  for (const [id, s] of screenTiles) {
+    const stream = s.video.srcObject as MediaStream | null;
+    s.video.muted = id === party?.selfId || shieldUp || mutedForMe.has(id) || (!!stream && mutedShares.has(shareId([id, stream])));
+  }
 }
 
 $('shield-btn').addEventListener('click', lowerShield);
@@ -8651,7 +8977,7 @@ function cinemaPlaying(): boolean {
 }
 
 function canRest(edge: Edge): boolean {
-  if (!autohideCheck.checked || app.hidden) return false;
+  if (!autohideCheck.checked || app.hidden || tourOpen()) return false;
   // Only a menu or sheet that is actually on screen holds the bars: an expanded section on the hidden
   // start page, or inside a closed sheet, must not keep them up for the whole call.
   const openMenu = [...document.querySelectorAll<HTMLElement>('dialog[open], details[open], #moviebar.open')].some(

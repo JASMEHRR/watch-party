@@ -54,7 +54,7 @@
             </div>
             <img class="ld-shot" src="./tour/film.webp" width="1440" height="860" alt="A room watching a film of a ship at night. Four friends are on camera in the corner and their chat sits over the film." />
             <ul class="ld-facts">
-              <li>Free for up to 4 people</li>
+              <li>Free for up to 6 people</li>
               <li>Nothing to install</li>
               <li>No account needed</li>
             </ul>
@@ -131,7 +131,7 @@
           <section class="ld-stop ld-price">
             <div>
               <h2>Free covers movie night</h2>
-              <p>Rooms of 4, files of any size, cameras, chat and games. No time limit.</p>
+              <p>Rooms of 6, files of any size, cameras, chat and games. No time limit.</p>
             </div>
             <div>
               <h2>Pro makes it bigger</h2>
@@ -192,6 +192,7 @@
               <div class="preview-frame"><video id="preview-video" muted playsinline autoplay></video><span class="preview-off">Camera off</span></div>
               <div class="preview-mic" aria-hidden="true"><span class="preview-level" id="preview-level"></span></div>
               <p class="hint" id="preview-note" aria-live="polite"></p>
+              <label class="field-row"><span>Behind you</span><select class="btn select" id="bd-select" aria-label="What is behind you"></select></label>
               <label class="field-row" hidden><span>Camera</span><select class="btn select" id="cam-device" aria-label="Which camera"></select></label>
               <label class="field-row" hidden><span>Mic</span><select class="btn select" id="mic-device" aria-label="Which mic"></select></label>
             </div>
@@ -309,6 +310,7 @@
               </section>
               <section class="settings-sec" data-sec="camera" hidden aria-label="Camera and mic">
                 <p class="eyebrow">Camera and mic</p>
+              <label class="switch-line" title="More choices, and pictures, under the Effects button"><span>Blur my background</span><input type="checkbox" role="switch" id="blur-check" /></label>
               <label class="switch-line"><span>HD camera (720p) <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="hd-check" /></label>
               <label class="switch-line" title="Takes fans, traffic, typing and other background noise out of your mic"><span>AI noise removal <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-check" /></label>
               <p class="hint" id="denoise-all-note" hidden>The captain turned this on for everyone.</p>
@@ -389,6 +391,11 @@
             <button class="mc-btn" id="mc-full" type="button" data-icon="maximize" aria-label="Full screen"></button>
           </div>
 
+          <div class="share-aside" id="share-aside" hidden>
+            <span id="share-aside-name"></span>
+            <button class="btn icon mini" id="share-aside-mute" type="button" data-icon="speaker"></button>
+            <button class="btn mini" id="share-aside-show" type="button">Put in the middle</button>
+          </div>
           <div class="cam-float" id="cam-float" hidden>
             <div class="cam-float-bar" id="cam-float-bar" title="Drag to move. Drag the bottom-right corner to resize.">
               <span>Cameras</span>
@@ -536,7 +543,7 @@
           <label class="switch-line control-row" id="everyone-row" hidden>
             <span>Everyone can play, pause and seek</span><input type="checkbox" role="switch" id="everyone-check" />
           </label>
-          <button class="btn ghost mini" id="crew-btn" type="button" data-icon="users"><span class="btn-label">Cameras beside the movie</span> <span class="count" id="people-count"></span></button>
+          <button class="btn ghost mini" id="crew-btn" type="button" data-icon="users"><span class="btn-label">Cameras beside the movie</span></button>
           <div class="waiting-list" id="waiting-list" hidden>
             <p class="eyebrow" id="waiting-count">Waiting to join</p>
             <ul class="waiting-people" id="waiting-people"></ul>
@@ -568,6 +575,12 @@
           <details class="react-menu fx-menu" id="fx-menu">
             <summary class="btn icon" data-icon="sparkles" aria-label="Camera effects" title="Camera effects"></summary>
             <div class="fx-pop" id="fx-pop">
+              <section class="fx-sec">
+                <h3 class="fx-title">Behind you</h3>
+                <div class="bd-grid" id="bd-grid" role="radiogroup" aria-label="What is behind you"></div>
+                <button class="btn ghost mini" id="bd-new" type="button" hidden>Pick another picture</button>
+                <input type="file" id="bd-file" accept="image/*" hidden />
+              </section>
               <section class="fx-sec">
                 <label class="switch-line fx-master"><span class="fx-title">Vanish</span><input type="checkbox" role="switch" id="fx-vanish-check" checked aria-label="Vanish effects" /></label>
                 <div class="fx-grid vanish-part" id="fx-grid"></div>
@@ -616,15 +629,22 @@
           <details class="react-menu more-menu" id="more-menu">
             <summary class="btn icon" data-icon="more" aria-label="More: share screen, pop out, raise hand, record" title="More: share screen, pop out, raise hand, record"></summary>
             <div class="react-pop more-pop" id="more-pop">
-              <button class="btn icon" id="share-btn" type="button" data-pro aria-label="Share your screen" title="Share your screen"></button>
-              <button class="btn icon" id="popout-btn" type="button" data-pro data-icon="popout" aria-label="Pop out" title="Pop out: keep the movie or the call in a small window on top"></button>
-              <button class="btn icon" id="hand-btn" type="button" data-icon="hand" aria-label="Raise your hand" title="Raise your hand"></button>
-              <button class="btn icon" id="rec-btn" type="button" data-icon="rec" aria-label="Record the room" title="Record the room to a file on this device" aria-pressed="false"></button>
-              <button class="btn icon" id="home-btn" type="button" data-icon="home" aria-label="TV home" title="TV home: apps on everyone's big screen"></button>
-              <button class="btn icon" id="games-btn" type="button" data-icon="game" aria-label="Games" title="Games: play right here"></button>
-              <button class="btn icon" id="tv-btn" type="button" data-icon="tv" aria-label="Send to TV" title="Send to TV: watch this room on a TV, run with its remote"></button>
-              <button class="btn icon" id="viz-btn" type="button" data-icon="disc" aria-label="Music visualizer" title="Music visualizer" aria-pressed="false"></button>
-              <button class="btn icon" id="creatures-btn" type="button" data-icon="fish" aria-label="Creatures" title="Creatures: ASCII animals, full screen"></button>
+              <button class="btn icon phone-only" type="button" data-press="react-menu" data-word="React" data-icon="smile" aria-label="Send a reaction"></button>
+              <button class="btn icon phone-only" type="button" data-press="fx-menu" data-word="Effects" data-icon="sparkles" aria-label="Camera effects"></button>
+              <button class="btn icon phone-only for-movie" type="button" data-press="movie-menu-btn" data-word="Movie" data-icon="film" aria-label="Movie options"></button>
+              <button class="btn icon phone-only for-movie" type="button" data-press="fullscreen-btn" data-word="Full screen" data-icon="maximize" aria-label="Full screen"></button>
+              <button class="btn icon" id="share-btn" type="button" data-word="Share screen" data-pro aria-label="Share your screen" title="Share your screen"></button>
+              <button class="btn icon" id="popout-btn" type="button" data-word="Pop out" data-pro data-icon="popout" aria-label="Pop out" title="Pop out: keep the movie or the call in a small window on top"></button>
+              <button class="btn icon" id="hand-btn" type="button" data-word="Raise hand" data-icon="hand" aria-label="Raise your hand" title="Raise your hand"></button>
+              <button class="btn icon" id="rec-btn" type="button" data-word="Record" data-icon="rec" aria-label="Record the room" title="Record the room to a file on this device" aria-pressed="false"></button>
+              <button class="btn icon" id="home-btn" type="button" data-word="TV home" data-icon="home" aria-label="TV home" title="TV home: apps on everyone's big screen"></button>
+              <button class="btn icon" id="games-btn" type="button" data-word="Games" data-icon="game" aria-label="Games" title="Games: play right here"></button>
+              <button class="btn icon" id="tv-btn" type="button" data-word="Send to TV" data-icon="tv" aria-label="Send to TV" title="Send to TV: watch this room on a TV, run with its remote"></button>
+              <button class="btn icon" id="viz-btn" type="button" data-word="Visualizer" data-icon="disc" aria-label="Music visualizer" title="Music visualizer" aria-pressed="false"></button>
+              <button class="btn icon" id="creatures-btn" type="button" data-word="Creatures" data-icon="fish" aria-label="Creatures" title="Creatures: ASCII animals, full screen"></button>
+              <button class="btn icon" id="tour-room-btn" type="button" data-word="Show me around" data-icon="compass" aria-label="Show me around" title="Show me around: what each button does"></button>
+              <button class="btn icon phone-only" type="button" data-press="profile-btn" data-word="Account" data-icon="user" aria-label="Your profile"></button>
+              <button class="btn icon phone-only" type="button" data-press="pro-btn" data-word="Pro" data-icon="diamond" aria-label="Pro"></button>
             </div>
           </details>
         </div>
@@ -807,7 +827,7 @@
       <p class="pro-why" id="pro-why" hidden></p>
       <ul class="pro-list" id="pro-list">
         <li data-icon="film">Find free films and YouTube videos inside the room: pick one and it plays for everyone</li>
-        <li data-icon="users">Up to 12 people instead of 4</li>
+        <li data-icon="users">Up to 12 people instead of 6</li>
         <li data-icon="link">YouTube, web and local links, and your sites</li>
         <li data-icon="screen">Screen share</li>
         <li data-icon="popout">Pop out, and pop out by itself when you switch tabs</li>

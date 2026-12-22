@@ -11,6 +11,8 @@ const browser = await launch([], headed !== 'headed');
 const toasts = (p) => p.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | '));
 try {
   const host = await person(browser, 'host');
+  const errors = [];
+  host.on('pageerror', (e) => errors.push(e.message));
   await join(host, 'Host', siteUrl);
   await waitFor(() => host.$eval('#status', (e) => e.textContent.includes('captain')));
   const friend = await person(browser, 'friend');
@@ -104,6 +106,7 @@ try {
     check('friend stays in sync through it', !!friendSync, JSON.stringify(await friend.evaluate(() => window.opiMedia())));
   }
 
+  check('no page errors', !errors.length, errors.join(' | '));
 } catch (err) {
   console.log('crashed:', err);
   state.failed++;

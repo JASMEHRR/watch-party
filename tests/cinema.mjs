@@ -112,7 +112,15 @@ try {
   await openPeople(cap);
   await cap.click('#crew-btn');
   const grip = await cap.waitForSelector('#side-grip', { state: 'visible' });
-  const box = await grip.boundingBox();
+  // The panel slides in: take hold of its edge once it has stopped
+  let box = await grip.boundingBox();
+  await waitFor(async () => {
+    await sleep(120);
+    const now = await grip.boundingBox();
+    const still = Math.abs(now.x - box.x) < 0.5;
+    box = now;
+    return still;
+  }, 3000);
   const before = await cap.$eval('.side', (e) => e.getBoundingClientRect().width);
   await cap.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await cap.mouse.down();

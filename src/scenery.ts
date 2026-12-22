@@ -1,6 +1,8 @@
 // The moving scenes behind everything. Each theme is one function that paints a moment in time, so nothing needs
 // keeping between frames. The loop holds still while a film, a share or a game is on, in a hidden tab, and with
 // Calm motion, and it draws less often on a slow computer.
+import './roundrect';
+
 type C = CanvasRenderingContext2D;
 type Scene = (c: C, w: number, h: number, t: number, u: number) => void;
 

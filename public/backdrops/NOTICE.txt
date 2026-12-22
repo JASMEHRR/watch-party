@@ -1,0 +1,3 @@
+Backgrounds for your camera (dawn, golden, fog, night): scene photos from tvOS Launcher,
+Apache License 2.0, Copyright 2026 techgenius, github.com/techgenius1/tvOS-Launcher.
+Resized for this site.

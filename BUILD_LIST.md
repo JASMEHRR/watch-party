@@ -17,14 +17,14 @@
 
 ### Asked 2026-12-23, after the walkthrough
 15. done Visualizer and TV home look and feel like the real Earthrise and Glass Home, or run the real ones
-16. doing Phone screen is filling up: make it calmer
-17. todo Take a screen share out of focus (and put it back)
-18. todo Side by side: cameras together at the side, one on top of the other, never dropped below
-19. todo Mute a screen share's sound
-20. todo Take the screen share out of picture in picture
-21. todo A walkthrough inside the app
-22. todo Why only 4 people: raise it as far as it really works
-23. todo Blur background, and more improvements worth having
+16. done Phone screen is filling up: make it calmer
+17. done Take a screen share out of focus (and put it back)
+18. done Side by side: cameras together at the side, one on top of the other, never dropped below
+19. done Mute a screen share's sound
+20. done Take the screen share out of picture in picture
+21. done A walkthrough inside the app
+22. done Why only 4 people: raise it as far as it really works
+23. doing Blur background (done), and more improvements worth having: volume for each person, brighten my camera in a dark room, vote on what to watch
 
 ## Blocked on JasMehr
 - Republish firestore.rules in the Firebase console.

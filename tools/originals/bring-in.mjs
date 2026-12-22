@@ -31,6 +31,8 @@ patch(`${er}/web/app.js`, `${E}/app.js`, [
   ["var SCENES_LIST = ['cover', 'artist', 'video', 'stars', 'aurora'];", "var SCENES_LIST = ROOM ? ['cover', 'stars', 'aurora'] : ['cover', 'artist', 'video', 'stars', 'aurora'];"],
   ['function connected() { return !!token || !!link || DEMO; }', 'function connected() { return !!token || !!link || DEMO || !!ROOM; }'],
   ['function control(action) {\n', 'function control(action) {\n  if (ROOM) { ROOM.control(action); return Promise.resolve(true); }\n'],
+  // Pause and play pressed quickly: ask the room first, or the second press would still say pause
+  ['function togglePlay() { return', 'function togglePlay() { if (ROOM) roomTick(); return'],
   ['function hideControls() {\n', 'function hideControls() {\n  if (ROOM && !np.item) return; // nothing plays yet: the buttons say how to start\n'],
   ['function connectSpotify() {\n', 'function connectSpotify() {\n  if (ROOM) { ROOM.connect(); return; }\n'],
   ['function playQueueFrom(index) {\n', 'function playQueueFrom(index) {\n  if (ROOM) { ROOM.pick(index - 1); return Promise.resolve(true); }\n'],

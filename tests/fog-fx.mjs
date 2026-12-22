@@ -80,7 +80,7 @@ try {
 
   await host.click('#fx-menu > summary');
   const groups = await host.$$eval('#fx-pop .fx-sec', (els) => els.length);
-  check('the effects panel is in three groups', groups === 3, String(groups));
+  check('the effects panel is in four groups', groups === 4, String(groups));
   check('Fog mirror is under On your camera', await host.$eval('#fx-fog-check', (e) => e.closest('.fx-sec')?.querySelector('h3')?.textContent === 'On your camera'));
   await host.click('label:has(#fx-fog-check)');
   check('switching it on starts the fog', !!(await waitFor(() => fxState(host).then((s) => !!s.fog && s.sending === 'effect'), 30000)));

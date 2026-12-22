@@ -1,20 +1,17 @@
 // Slow sender + movie whose index is at the end of the file.
 // A friend joining mid-movie should see the right frame quickly, not a black screen.
 // Usage: node tests/blackscreen.mjs <siteUrl> <videoPath> [delayMs]
-import { chromium } from 'playwright-core';
-import { steadyControls } from './helpers.mjs';
+import { launch, steadyControls, knownVisitor } from './helpers.mjs';
 
 const [siteUrl, videoPath, delay = '600'] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const browser = await chromium.launch({
-  executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  headless: true,
-  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
-});
+// One browser each: two people in one browser starve each other's video
+const browsers = await Promise.all([launch(), launch()]);
 let failed = 0;
 try {
   const mk = async (label) => {
-    const ctx = await browser.newContext({ permissions: ['camera', 'microphone'] });
+    const ctx = await browsers[label === 'host' ? 0 : 1].newContext({ permissions: ['camera', 'microphone'] });
+    await knownVisitor(ctx);
     await steadyControls(ctx);
     const p = await ctx.newPage();
     p.on('pageerror', (e) => console.log(`[${label} pageerror] ${e.message}`));
@@ -56,6 +53,6 @@ try {
   console.error(e);
   failed++;
 } finally {
-  await browser.close();
+  await Promise.all(browsers.map((b) => b.close()));
 }
 process.exit(failed ? 1 : 0);

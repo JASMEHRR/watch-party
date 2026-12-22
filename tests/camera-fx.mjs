@@ -62,7 +62,9 @@ try {
   await sleep(400);
   check('pressing G starts sending the effect', (await fxState(host)).sending === 'effect');
   await friend.screenshot({ path: `${shots}/fx-crows-mid.png` });
-  const mid = await tilePixels(friend, 'Host');
+  // Any moment of the flock counts: on a busy computer the picture can reach the friend a little late
+  let mid = await tilePixels(friend, 'Host');
+  await waitFor(async () => (mid = await tilePixels(friend, 'Host')) && mid.dark > (before?.dark ?? 0) + 5, 2500, 40);
   check('the friend sees the crows (dark birds on the picture)', mid && mid.dark > (before?.dark ?? 0) + 5, `${before?.dark} -> ${mid?.dark}`);
   const gone = await waitFor(() => fxState(host).then((s) => s.gone), 5000);
   check('the host is gone after the effect', !!gone);

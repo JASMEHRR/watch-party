@@ -1,4 +1,5 @@
 // Eight Ball's looks: the table (drawn once and kept), balls that really turn as they roll, the cue and the aim lines.
+import './roundrect';
 import { W, H, R, HEAD_X, POCKETS, type Ball, type Preview } from './pool-engine';
 
 export const RAIL = 46; // cushion and wood around the playing area, in table units

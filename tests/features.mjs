@@ -3,7 +3,7 @@
 // Usage: node tests/features.mjs <siteUrl> <videoPath>
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
-import { givePro, steadyControls, openPeople } from './helpers.mjs';
+import { givePro, steadyControls, openPeople, knownVisitor } from './helpers.mjs';
 
 const [siteUrl = 'http://localhost:4173/', videoPath] = process.argv.slice(2);
 if (!videoPath) {
@@ -51,6 +51,7 @@ const browser = await chromium.launch({
 });
 async function person(label) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
+  await knownVisitor(ctx);
   await steadyControls(ctx);
   await givePro(ctx);
   // The fake mic plays a beep, which AI noise removal takes out; ducking needs to hear it. tests/denoise.mjs covers the cleaner.

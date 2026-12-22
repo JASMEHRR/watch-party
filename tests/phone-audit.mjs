@@ -8,6 +8,8 @@ const phone = async (pro) => {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, permissions: ['camera', 'microphone'] });
   if (pro) await givePro(ctx);
   await steadyControls(ctx);
+  // The front page and the first-time walkthrough have their own tests
+  await ctx.addInitScript(() => { localStorage.setItem('opi-been', '1'); localStorage.setItem('opi-tour-seen', '1'); });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('pageerror', e.message));
   return p;
@@ -100,7 +102,9 @@ try {
   await shot(cap, '09-people');
   await cap.click('#people-fab').catch(() => undefined);
   await sleep(400);
-  await cap.click('#movie-menu-btn');
+  await cap.evaluate(() => (document.getElementById('more-menu').open = true));
+  await shot(cap, '16-more');
+  await cap.click('.more-pop [data-press="movie-menu-btn"]');
   await sleep(500);
   await shot(cap, '10-movie-menu');
   await cap.click('#browse-btn');
@@ -121,6 +125,21 @@ try {
   await cap.evaluate(() => document.getElementById('invite-btn').click());
   await sleep(600);
   await shot(cap, '15-invite');
+  await cap.evaluate(() => {
+    document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+    document.getElementById('settings').open = false;
+    document.getElementById('more-menu').open = true;
+  });
+  await cap.click('.more-pop [data-press="fx-menu"]');
+  await sleep(600);
+  await shot(cap, '17-effects');
+  await cap.evaluate(() => {
+    document.getElementById('fx-menu').open = false;
+    document.getElementById('tour-room-btn').click();
+  });
+  await sleep(700);
+  await shot(cap, '18-walkthrough');
+  console.log('looked at 18 screens');
 } catch (e) {
   console.log('crashed', e.message.split('\n')[0]);
 } finally {

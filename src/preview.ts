@@ -5,11 +5,42 @@
 export const CAM_DEVICE_KEY = 'opi-cam-device';
 export const MIC_DEVICE_KEY = 'opi-mic-device';
 
+import { BACKDROPS, dress, keepBackdrop, ownPicture, savedBackdrop } from './backdrop';
+import { Teleporter } from './fx';
+
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let stream: MediaStream | null = null;
 let audio: AudioContext | null = null;
 let raf = 0;
+let drawn: Teleporter | null = null;
+
+/** Shows the preview with the chosen backdrop, or the plain camera. */
+async function showBackdrop(): Promise<void> {
+  const from = stream;
+  const track = from?.getVideoTracks()[0];
+  const video = $<HTMLVideoElement>('preview-video');
+  if (!from || !track) return;
+  const b = savedBackdrop();
+  if (b.kind === 'none') {
+    drawn?.stop();
+    drawn = null;
+    if (video.srcObject !== from) video.srcObject = from;
+  } else {
+    if (drawn?.source !== track) {
+      drawn?.stop();
+      drawn = await Teleporter.create(track, localStorage.getItem('opi-test') === 'fx', true);
+      if (stream !== from) {
+        drawn.stop();
+        drawn = null;
+        return;
+      }
+    }
+    await dress(drawn, b);
+    video.srcObject = new MediaStream([drawn.output]);
+  }
+  void video.play().catch(() => undefined);
+}
 
 function saved(key: string): string | undefined {
   try {
@@ -23,6 +54,8 @@ function saved(key: string): string | undefined {
 export function stopPreview(): void {
   cancelAnimationFrame(raf);
   raf = 0;
+  drawn?.stop();
+  drawn = null;
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
   void audio?.close().catch(() => undefined);
@@ -108,8 +141,8 @@ async function start(): Promise<void> {
     return;
   }
   const video = $<HTMLVideoElement>('preview-video');
-  video.srcObject = stream;
-  void video.play().catch(() => undefined);
+  if (savedBackdrop().kind === 'none') video.srcObject = stream;
+  void showBackdrop().catch(() => (note.textContent = "This browser can't change your background."));
   render();
   meter(stream);
   await fillDevices();
@@ -139,6 +172,21 @@ export function initPreview(): void {
     }
     btn.textContent = 'Stop the check';
     void start();
+  });
+  const pick = $<HTMLSelectElement>('bd-select');
+  pick.replaceChildren(
+    ...BACKDROPS.filter((b) => b.id !== 'own' || ownPicture()).map((b) => {
+      const o = document.createElement('option');
+      o.value = b.id;
+      o.textContent = b.name;
+      return o;
+    }),
+  );
+  pick.value = savedBackdrop().id;
+  pick.addEventListener('change', () => {
+    keepBackdrop(pick.value);
+    pick.dispatchEvent(new CustomEvent('opi-backdrop', { bubbles: true }));
+    void showBackdrop().catch(() => undefined);
   });
   $('cam-check').addEventListener('change', render);
   $('mic-check').addEventListener('change', render);

@@ -536,7 +536,7 @@ function control(action) {
   }).catch(function () { toast('Could not reach Spotify.'); return false; })
     .then(function (ok) { setTimeout(poll, 450); return ok; });
 }
-function togglePlay() { return control(np.playing ? 'pause' : 'play'); }
+function togglePlay() { if (ROOM) roomTick(); return control(np.playing ? 'pause' : 'play'); }
 
 /* Plays a track list or a playlist. Falls back to the first available device when none is active. */
 /* On the TV, songs picked here (or asked for through Jarvis) play on this TV's own Spotify: the

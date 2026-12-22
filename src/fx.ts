@@ -8,6 +8,9 @@ import type { ImageSegmenter } from '@mediapipe/tasks-vision';
 import type { VisionFrame, VisionInit, VisionKind, VisionReply } from './visionworker';
 import { makeVisionWorker } from './visionthread';
 
+/** What is behind you: your real room, the room blurred a little or a lot, or a picture. */
+export type Backdrop = 'none' | 'soft' | 'blur' | 'picture';
+
 export type FxId = 'crows' | 'logswap' | 'teleport' | 'dust' | 'smoke' | 'flash' | 'beam' | 'swirl' | 'ring' | 'glitch' | 'zap' | 'scatter' | 'poof';
 
 export const EFFECTS: ReadonlyArray<{ id: FxId; name: string }> = [
@@ -175,7 +178,7 @@ function ramp(hue: number, v: number): [number, number, number] {
 }
 
 /** One stamp: the person's edges in the hue of the moment, the room's edges in green. */
-function stampEdges(e: Edges, video: HTMLVideoElement, mask: HTMLCanvasElement, hue: number): void {
+function stampEdges(e: Edges, video: CanvasImageSource, mask: HTMLCanvasElement, hue: number): void {
   const { w, h, lum, mag, img } = e;
   const [, sx] = e.src;
   sx.drawImage(video, 0, 0, w, h);
@@ -1144,8 +1147,8 @@ export class Teleporter {
   private constructor(
     readonly source: MediaStreamTrack,
     private readonly video: HTMLVideoElement,
-    private readonly seg: ImageSegmenter | null,
-    private readonly segOff: OffThread<Float32Array> | null = null,
+    /** Tests: an oval stands in for the model. */
+    private readonly fake: boolean,
   ) {
     const vw = video.videoWidth || 640;
     const vh = video.videoHeight || 360;
@@ -1171,11 +1174,37 @@ export class Teleporter {
     this.timer = new Ticker(TIERS[tier].frameMs, this.tick);
   }
 
-  /** Loads the model (or a stand-in oval for tests) and starts watching the camera. */
-  static async create(source: MediaStreamTrack, fake = false): Promise<Teleporter> {
+  private seg: ImageSegmenter | null = null;
+  private segOff: OffThread<Float32Array> | null = null;
+  /** Settles when the cut-out model is there. */
+  ready: Promise<void> = Promise.resolve();
+  /** True once a person has been looked for, so there is a cut-out to use. */
+  private seen = false;
+  backdrop: Backdrop = 'none';
+  private picture: HTMLImageElement | null = null;
+  private wall: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
+  private wallDone = false;
+  private haze: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
+  private scene: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
+
+  /** Chooses what is behind you. It stays under every other effect. */
+  setBackdrop(kind: Backdrop, picture: HTMLImageElement | null = null): void {
+    this.backdrop = kind === 'picture' && !picture ? 'blur' : kind;
+    this.picture = picture;
+    this.wallDone = false;
+  }
+
+  private async loadModel(): Promise<void> {
     // A background thread where possible; the page itself where not (the extension, older browsers).
-    const segOff = fake ? null : await segmenterThread();
-    const seg = fake || segOff ? null : await model();
+    this.segOff = await segmenterThread();
+    if (!this.segOff) this.seg = await model();
+  }
+
+  /**
+   * Starts watching the camera and loads the model (or a stand-in oval for tests). With `early` it does not wait for
+   * the model: a chosen backdrop blurs the whole picture until you can be cut out, so the room is never shown.
+   */
+  static async create(source: MediaStreamTrack, fake = false, early = false): Promise<Teleporter> {
     const video = await hiddenVideo(source);
     if (!video.videoWidth) {
       await new Promise<void>((resolve) => {
@@ -1186,7 +1215,18 @@ export class Teleporter {
         }, { once: true });
       });
     }
-    return new Teleporter(source, video, seg, segOff);
+    const t = new Teleporter(source, video, fake);
+    if (!fake) t.ready = t.loadModel();
+    if (early) t.ready.catch(() => undefined);
+    else {
+      try {
+        await t.ready;
+      } catch (err) {
+        t.stop();
+        throw err;
+      }
+    }
+    return t;
   }
 
   get gone(): boolean {
@@ -1264,7 +1304,7 @@ export class Teleporter {
     if (this.video.readyState < 2 || this.source.readyState !== 'live') return;
     const now = performance.now();
     // Effects and the trail need the cut-out every few frames; the hand figure alone only draws over the camera.
-    const masked = this.phase !== 'idle' || this.trailOn;
+    const masked = this.phase !== 'idle' || this.trailOn || this.backdrop !== 'none';
     const active = masked || !!this.figure || !!this.fog;
     if (!active && !this.passthrough && now - this.lastWarm < WARM_MS) return;
     try {
@@ -1283,10 +1323,11 @@ export class Teleporter {
       const t1 = performance.now();
       if (fresh) this.updatePlate(active);
       const t2 = performance.now();
+      if (this.backdrop !== 'none') this.paintBackdrop(fresh);
       if (this.phase !== 'idle') this.compose(now);
       else if (this.trailOn && this.trailStyle === 'ghost') this.composeGhosts(now, fresh);
       else if (this.trailOn) this.composeTrail();
-      else if (this.figure || this.fog) this.out.drawImage(this.video, 0, 0, this.W, this.H);
+      else if (this.figure || this.fog || this.backdrop !== 'none') this.out.drawImage(this.shot, 0, 0, this.W, this.H);
       this.figure?.draw(this.out, this.W, this.H, now);
       if (this.fog) this.drawFog(this.fog, now);
       if (active) {
@@ -1305,6 +1346,67 @@ export class Teleporter {
       console.warn('Camera effect frame failed:', err);
     }
   };
+
+  /** What the effects draw from: the camera, or you in front of your chosen backdrop. */
+  private get shot(): CanvasImageSource {
+    return this.backdrop !== 'none' && this.scene ? this.scene[0] : this.video;
+  }
+
+  /** The room with nobody in it: the real one, or your chosen backdrop. */
+  private get empty(): HTMLCanvasElement {
+    return this.backdrop !== 'none' && this.wall ? this.wall[0] : this.plate[0];
+  }
+
+  /** You, cut out of the camera and laid over a blur or a picture. */
+  private paintBackdrop(fresh: boolean): void {
+    const { W, H } = this;
+    const [wall, wc] = (this.wall ??= makeCanvas(W, H));
+    const [, sc] = (this.scene ??= makeCanvas(W, H));
+    if (!this.seen) {
+      this.blurInto(wc, this.video, true); // nobody cut out yet: all of it stays blurred
+      sc.drawImage(wall, 0, 0);
+      return;
+    }
+    if (this.backdrop === 'picture' && this.picture) {
+      if (!this.wallDone) {
+        const { naturalWidth: pw, naturalHeight: ph } = this.picture;
+        const k = Math.max(W / pw, H / ph);
+        wc.imageSmoothingQuality = 'high';
+        wc.drawImage(this.picture, (W - pw * k) / 2, (H - ph * k) / 2, pw * k, ph * k);
+        this.wallDone = true;
+      }
+      // The picture of the empty room has you painted out, so its blur has no glow of you around your outline.
+    } else if (fresh || !this.wallDone) {
+      this.blurInto(wc, this.plate[0], this.backdrop === 'blur');
+      this.wallDone = true;
+    }
+    const [personCanvas, pc] = this.person;
+    pc.globalCompositeOperation = 'source-over';
+    pc.clearRect(0, 0, W, H);
+    pc.drawImage(this.video, 0, 0, W, H);
+    pc.globalCompositeOperation = 'destination-in';
+    pc.drawImage(this.mask[0], 0, 0, W, H);
+    pc.globalCompositeOperation = 'source-over';
+    sc.drawImage(wall, 0, 0);
+    sc.drawImage(personCanvas, 0, 0);
+  }
+
+  private blurInto(to: CanvasRenderingContext2D, src: CanvasImageSource, strong: boolean): void {
+    const { W, H } = this;
+    // Blurred small and drawn large: it looks the same and costs a fraction.
+    const w = Math.max(8, Math.round(W / (canBlur ? 4 : strong ? 24 : 12)));
+    const h = Math.max(4, Math.round((w * H) / W));
+    if (!this.haze || this.haze[0].width !== w) this.haze = makeCanvas(w, h);
+    const [haze, hc] = this.haze;
+    const r = canBlur ? w * (strong ? 0.024 : 0.009) : 0;
+    const m = Math.ceil(r * 3); // past the edges, where a blur would fade out
+    if (canBlur) hc.filter = `blur(${r.toFixed(2)}px)`;
+    hc.imageSmoothingQuality = 'high';
+    hc.drawImage(src, -m, -m, w + 2 * m, h + 2 * m);
+    hc.filter = 'none';
+    to.imageSmoothingQuality = 'high';
+    to.drawImage(haze, 0, 0, W, H);
+  }
 
   /** Mirrors the picture, then lays the fog over it. */
   private drawFog(fog: FogMirror, now: number): void {
@@ -1350,7 +1452,7 @@ export class Teleporter {
       res.close();
       this.checkInvert();
     } else {
-      if (!send) return false;
+      if (!send || !this.fake) return false;
       // Test stand-in: an oval where a person would sit (a test can move it sideways with opiFxFakeX).
       const cx = (globalThis as { opiFxFakeX?: number }).opiFxFakeX ?? 0.5;
       for (let y = 0; y < this.mh; y++) {
@@ -1380,6 +1482,7 @@ export class Teleporter {
       }
     }
     this.mask[1].putImageData(this.maskImg, 0, 0);
+    this.seen = true;
     const [, fctx] = this.fat;
     fctx.clearRect(0, 0, MW, this.mh);
     fctx.globalCompositeOperation = 'lighter';
@@ -1471,12 +1574,12 @@ export class Teleporter {
     const [fillCanvas, fc] = this.fill;
     fc.globalCompositeOperation = 'source-over';
     fc.clearRect(0, 0, W, H);
-    fc.drawImage(this.plate[0], 0, 0);
+    fc.drawImage(this.empty, 0, 0);
     fc.globalCompositeOperation = 'destination-in';
     fc.drawImage(this.fat[0], 0, 0, W, H);
     fc.globalCompositeOperation = 'source-over';
     const ctx = this.out;
-    ctx.drawImage(this.video, 0, 0, W, H);
+    ctx.drawImage(this.shot, 0, 0, W, H);
     ctx.drawImage(fillCanvas, 0, 0);
     const frame = (p: number): Frame => ({ ctx, person: personCanvas, pctx: pc, W, H, box: this.box, p, seed: this.seed, now, pts: this.pts });
     if (this.phase === 'gone') {
@@ -1524,7 +1627,7 @@ export class Teleporter {
       this.spare.push(this.ghosts.shift()!);
     }
     const ctx = this.out;
-    ctx.drawImage(this.video, 0, 0, W, H);
+    ctx.drawImage(this.shot, 0, 0, W, H);
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     for (const [gc, , at] of this.ghosts) {
@@ -1563,7 +1666,7 @@ export class Teleporter {
       fx.globalCompositeOperation = 'lighter';
     }
     if (this.trailFrame++ % TRAIL_EVERY === 0) {
-      stampEdges(e, this.video, this.mask[0], this.hue);
+      stampEdges(e, this.shot, this.mask[0], this.hue);
       this.hue = (this.hue + TRAIL_HUE_STEP) % 360;
     }
     const ctx = this.out;

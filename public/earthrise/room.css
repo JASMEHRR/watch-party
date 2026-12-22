@@ -6,3 +6,5 @@
 /* The room's own bars lie over the top and bottom edge */
 .in-room .stage .controls { bottom: calc(max(4vh, var(--room-bottom, 0px) + 12px)); }
 .in-room .stage .corner { top: calc(max(3.2vh, var(--room-top, 0px))); }
+/* On a phone the room's own button sits in the top left corner: the words start under it */
+.in-room .stage.portrait .lyrics { top: max(6vh, calc(var(--room-top, 0px) + 58px)); }

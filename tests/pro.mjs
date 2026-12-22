@@ -1,5 +1,6 @@
 // Pro: what is locked without a code, codes (wrong shape, wrong, right, from a link, taken back,
-// run out, removed), one person's Pro covering the whole room, and the 4 person limit of free rooms.
+// run out, removed) and one person's Pro covering the whole room. How many people fit is in tests/pro-seats.mjs.
+// Typing codes needs the build with Google sign-in off: npm run build:test, then serve that folder.
 // Needs the test code in private/pro-codes.csv (node tools/pro-codes.mjs new 1 --lifetime --note test).
 // Usage: node tests/pro.mjs <siteUrl>
 import { pbkdf2Sync } from 'node:crypto';
@@ -31,7 +32,7 @@ try {
   const host = await person(browser, 'host', { pro: false });
   await join(host, 'Host', siteUrl, { cam: false, mic: false });
   await waitFor(() => host.$eval('#status', (e) => e.textContent.includes('captain')));
-  check('a free room shows its 4 person limit', (await status(host)).startsWith('1 of 4 aboard'), await status(host));
+  check('a free room shows its 6 person limit', (await status(host)).includes('1 of 6 aboard'), await status(host));
   check('the top button says Get Pro', (await host.textContent('#pro-btn-label')) === 'Get Pro');
 
   await host.click('#share-btn');
@@ -81,7 +82,7 @@ try {
   await host.click('#pro-unlock-btn');
   check('the real code unlocks Pro, even typed loosely', !!(await waitFor(() => hasPro(host), 8000)));
   check('the sheet says Pro is on', await host.$eval('#pro-status-text', (e) => e.textContent.includes('Pro is on for this device')));
-  check('the room drops the 4 person limit', !!(await waitFor(async () => (await status(host)).startsWith('1 aboard'), 5000)));
+  check('the room drops the 6 person limit', !!(await waitFor(async () => /(^|· )1 aboard/.test(await status(host)), 5000)));
   await closeSheet(host);
 
   // ----- One person's Pro covers the room -----
@@ -135,36 +136,6 @@ try {
     !!(await waitFor(() => old.$eval('#pro-error', (e) => !e.hidden && e.textContent.includes('run out')), 8000)),
   );
   await old.context().close();
-
-  // ----- Seats: a free room fits 4 -----
-  const a = await person(browser, 'A', { pro: false });
-  await join(a, 'A', siteUrl, { cam: false, mic: false });
-  await waitFor(() => a.$eval('#status', (e) => e.textContent.includes('captain')));
-  const room = a.url();
-  for (const name of ['B', 'C', 'D']) {
-    const p = await person(browser, name, { pro: false });
-    await join(p, name, room, { cam: false, mic: false });
-  }
-  const allSeated = await waitFor(
-    async () => (await systemSaid(a, 'B joined')) && (await systemSaid(a, 'C joined')) && (await systemSaid(a, 'D joined')),
-    90000,
-  );
-  check('4 people fit in a free room', !!allSeated && (await status(a)).startsWith('4 of 4 aboard'), await status(a));
-
-  const e = await person(browser, 'E', { pro: false });
-  await join(e, 'E', room, { cam: false, mic: false });
-  const away = await waitFor(
-    () => e.evaluate(() => !document.getElementById('lobby').hidden && document.getElementById('lobby-title').textContent === 'This room is full'),
-    60000,
-  );
-  check('a 5th person is turned away from a free room', !!away);
-  check('the room is told why', !!(await waitFor(() => systemSaid(a, "E couldn't join"), 10000)));
-  check('the 4 who were there keep their seats', !!(await waitFor(async () => (await status(a)).startsWith('4 of 4'), 15000)), await status(a));
-
-  const f = await person(browser, 'F'); // has the test code
-  await join(f, 'F', room, { cam: false, mic: false });
-  check('someone with Pro gets in, and the room fits 12', !!(await waitFor(() => systemSaid(a, 'F joined'), 60000)));
-  check('the room shows Pro for everyone', !!(await waitFor(async () => (await hasPro(a)) && (await status(a)).startsWith('5 aboard'), 10000)));
 } catch (err) {
   console.log('test crashed:', err);
   state.failed++;

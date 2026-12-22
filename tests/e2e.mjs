@@ -1,7 +1,7 @@
 // End-to-end check with real Chrome windows talking to each other.
 // Usage: node tests/e2e.mjs <siteUrl> <videoPath> [file|link]
 import { chromium } from 'playwright-core';
-import { givePro, steadyControls, openPeople } from './helpers.mjs';
+import { givePro, steadyControls, openPeople, knownVisitor } from './helpers.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -78,6 +78,7 @@ const browser = await chromium.launch({
 
 async function newPerson(label) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
+  await knownVisitor(ctx);
   await steadyControls(ctx);
   await givePro(ctx);
   // This test drives the side panel layouts, so people keep their layout when the movie starts.
@@ -111,7 +112,7 @@ try {
   await friend.goto(roomUrl);
   await friend.fill('#name-input', 'Friend');
   await friend.click('#lobby-btn');
-  const connected = await waitFor(() => host.$eval('#status', (e) => e.textContent.startsWith('2 aboard')), 45000);
+  const connected = await waitFor(() => host.$eval('#status', (e) => e.textContent.includes('2 aboard')), 45000);
   check('friend connects to host', !!connected);
   check('friend sees host', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('captain: Host')), 20000)));
 
@@ -264,7 +265,7 @@ try {
   await third.goto(roomUrl);
   await third.fill('#name-input', 'Third');
   await third.click('#lobby-btn');
-  await waitFor(() => third.$eval('#status', (e) => e.textContent.startsWith('3 aboard')), 45000);
+  await waitFor(() => third.$eval('#status', (e) => e.textContent.includes('3 aboard')), 45000);
   await host.close();
   const thirdReady = await waitFor(() => third.$eval('#movie-sub', (e) => e.textContent.includes('Saved on this device')), 60000);
   check('third gets the movie from the friend after host leaves', !!thirdReady, await third.$eval('#movie-sub', (e) => e.textContent));
@@ -285,6 +286,7 @@ try {
 
   // Phone layout screenshot for a visual check
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, permissions: ['camera', 'microphone'] });
+  await knownVisitor(phone);
   await steadyControls(phone);
   await givePro(phone);
   const pp = await phone.newPage();
