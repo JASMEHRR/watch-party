@@ -8,22 +8,33 @@ const SHOTS = 'E:/imp/scratch/watch-party/shots/';
 const { check, state } = makeChecker();
 const browser = await launch();
 const viz = (p) => p.evaluate(() => window.opiViz());
+/** Earthrise's own window inside a person's page. */
+const er = (p) => p.frames().find((f) => f.url().includes('/earthrise/'));
+const inside = (p, fn) => er(p)?.evaluate(fn).catch(() => null);
+const text = (p, sel) => er(p)?.$eval(sel, (e) => e.textContent).catch(() => null);
 const shown = (p) => p.$eval('#viz', (e) => !e.hidden);
 const lrc = Array.from({ length: 30 }, (_, i) => `[00:${String(i * 2).padStart(2, '0')}.00] We sail tonight across the silver water ${i}`).join('\n');
 const cover = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#e0552b"/><circle cx="90" cy="110" r="70" fill="#ffd27a"/><rect y="200" width="300" height="100" fill="#17365c"/></svg>');
 let sp = { is_playing: true, progress_ms: 6000, item: { id: 'track1', name: 'Harbour Lights', duration_ms: 180000, artists: [{ name: 'The Crew' }], album: { name: 'Voyage', images: [{ url: 'https://i.scdn.co/image/one' }] } } };
 const asked = [];
+const pressed = [];
 async function stubs(p) {
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
   await p.route('https://lrclib.net/**', (r) => { asked.push(r.request().url()); return r.fulfill({ json: r.request().url().includes('/search') ? [{ syncedLyrics: lrc, duration: 40 }] : { syncedLyrics: lrc }, headers: cors }); });
   await p.route('https://i.scdn.co/**', (r) => r.fulfill({ body: cover, contentType: 'image/svg+xml', headers: cors }));
-  await p.route('https://api.spotify.com/**', (r) => r.fulfill({ json: sp, headers: cors }));
+  await p.route('https://api.spotify.com/**', (r) => {
+    const u = r.request().url();
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-methods': '*' } });
+    if (/\/(play|pause|next|previous)$/.test(u)) { pressed.push(u.split('/').pop()); return r.fulfill({ status: 204, headers: cors }); }
+    if (u.endsWith('/queue')) return r.fulfill({ json: { queue: [{ name: 'Second Song', artists: [{ name: 'The Crew' }], album: { name: 'Voyage', images: [{ url: 'https://i.scdn.co/image/two' }] } }] }, headers: cors });
+    return r.fulfill({ json: sp, headers: cors });
+  });
   await p.route('https://accounts.spotify.com/**', (r) => r.fulfill({ json: { access_token: 'a', refresh_token: 'r', expires_in: 3600 }, headers: cors }));
   p.on('pageerror', (e) => check('no page error', false, e.message));
 }
 /** The most the picture changes: how many bright pixels sit in the ring of bars, sampled over a while. */
-const motion = (p) => p.evaluate(async () => {
-  const c = document.querySelector('#viz canvas');
+const motion = (p) => er(p).evaluate(async () => {
+  const c = document.getElementById('scene');
   const t = document.createElement('canvas'); t.width = 160; t.height = 90;
   const g = t.getContext('2d', { willReadFrequently: true });
   const sums = [];
@@ -45,7 +56,8 @@ try {
   // The captain turns it on with nothing playing
   await cap.evaluate(() => document.getElementById('viz-btn').click());
   check('the captain turning it on shows it to everyone', !!(await waitFor(async () => (await shown(cap)) && (await shown(sam)), 10000)));
-  check('with nothing playing it says what to do', /song file/.test(await cap.textContent('#viz-hint')) && (await cap.isVisible('#viz-hint')));
+  check('with nothing playing it says what to do', !!(await waitFor(async () => /Play.*song.*file/i.test((await text(cap, '#lyrics')) ?? ''), 12000)));
+  await sleep(900);
   await cap.screenshot({ path: `${SHOTS}viz-empty.png` });
   await sam.click('#viz-close');
   check('someone else can hide it just for themselves', !(await shown(sam)) && (await shown(cap)));
@@ -63,8 +75,8 @@ try {
   check('the friend hears it and their bars follow it too', !!(await waitFor(async () => (await viz(sam)).from === 'music', 30000)), JSON.stringify(await viz(sam)));
   const moved = await motion(cap);
   check('the picture moves', moved > 0.4, moved.toFixed(2));
-  check('artist and title come from the file name', (await cap.textContent('.viz-title')) === 'Set The Sails' && (await cap.textContent('.viz-artist')) === 'Test Crew');
-  check('lyrics come in', !!(await waitFor(() => sam.$$eval('.viz-line:not(.out) .viz-w.on', (w) => w.length > 3), 15000)));
+  check('artist and title come from the file name', (await text(cap, '#iTitle')) === 'Set The Sails' && (await text(cap, '#iArtist')) === 'Test Crew');
+  check('lyrics come in', !!(await waitFor(() => inside(sam, () => document.querySelectorAll('#lyrics .block:not(.out) .on').length > 3), 15000)));
   const quiet = await cap.evaluate(async () => { const p = document.getElementById('player'); p.muted = true; await new Promise((r) => setTimeout(r, 2500)); const f = window.opiViz().from; p.muted = false; return f; });
   check('muting it for yourself keeps the bars moving', quiet === 'music', quiet);
   check('the song still plays out loud', await cap.evaluate(() => { const p = document.getElementById('player'); return !p.paused && !p.muted && p.volume > 0 && p.currentTime > 1; }));
@@ -74,6 +86,12 @@ try {
   await sleep(4200);
   const said = await cap.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | '));
   check('no false "no picture" warning for a song', !/picture format/.test(said), said);
+
+  // Earthrise's own buttons run the room's song
+  await er(cap).evaluate(() => document.getElementById('btnPlay').click());
+  check("Earthrise's pause button pauses it for everyone", !!(await waitFor(async () => (await cap.$eval('#player', (v) => v.paused)) && (await sam.$eval('#player', (v) => v.paused)), 8000)));
+  await er(cap).evaluate(() => document.getElementById('btnPlay').click());
+  check('and its play button starts it again', !!(await waitFor(() => sam.$eval('#player', (v) => !v.paused), 8000)));
 
   // Off for all, then a song by itself (auto) in a fresh choice
   await cap.evaluate(() => document.getElementById('viz-close').click());
@@ -90,7 +108,11 @@ try {
   const got = await waitFor(async () => (await viz(sam))?.song?.title === 'Harbour Lights', 30000);
   check("the captain's Spotify song reaches the friend", !!got, JSON.stringify(await viz(sam)));
   check('its sound cannot be read, so a made-up beat moves the bars', !!(await waitFor(async () => (await viz(sam)).from === 'beat', 8000)));
-  await sleep(4500);
+  check('what Spotify plays next shows too', !!(await waitFor(async () => (await text(sam, '#iNextTitle')) === 'Second Song', 12000)));
+  await er(cap).evaluate(() => document.getElementById('btnNext').click());
+  check("the captain's skip goes to Spotify", !!(await waitFor(() => pressed.includes('next'), 5000)), pressed.join());
+  check('a friend has no skip button for it', await inside(sam, () => getComputedStyle(document.getElementById('btnNext')).display === 'none'));
+  await sleep(2500);
   await sam.mouse.move(500, 300);
   await sam.screenshot({ path: `${SHOTS}viz-spotify.png` });
   sp = { ...sp, progress_ms: 1000, item: { ...sp.item, id: 'track2', name: 'Second Song' } };

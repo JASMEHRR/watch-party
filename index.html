@@ -459,26 +459,16 @@
               <button class="btn icon ghost" id="stage-game-full" type="button" data-icon="maximize" aria-label="Full screen" title="Full screen"></button>
               <button class="btn mini" id="stage-game-close" type="button"></button>
             </div>
-            <div class="tv-home" id="tv-home" role="group" aria-label="TV home" hidden>
-              <canvas aria-hidden="true"></canvas>
-              <div class="tvh-top"><p class="tvh-hello"></p><p class="tvh-date"></p></div>
-              <p class="tvh-label" aria-hidden="true"></p>
-              <div class="tvh-rail"><div class="tvh-dock"><i class="tvh-drop" aria-hidden="true"></i></div></div>
-              <p class="tvh-remote"></p>
-            </div>
+            <iframe class="tv-home" id="tv-home" title="TV home" hidden></iframe>
             <iframe id="stage-game-frame" title="Game" allow="camera; microphone; fullscreen; autoplay"></iframe>
           </div>
 
           <div class="viz" id="viz" hidden>
-            <canvas aria-hidden="true"></canvas>
-            <div class="viz-now"><b class="viz-title"></b><span class="viz-artist"></span></div>
-            <div class="viz-lyrics" aria-hidden="true"></div>
+            <iframe id="viz-frame" title="Earthrise music visualizer"></iframe>
             <div class="viz-bar">
-              <button class="btn ghost mini" id="viz-song" type="button" data-icon="upload">Play a song file</button>
               <button class="btn ghost mini" id="viz-spotify" type="button" data-icon="link" hidden>Connect Spotify</button>
               <button class="btn ghost mini" id="viz-close" type="button">Hide</button>
             </div>
-            <p class="viz-hint" id="viz-hint" hidden></p>
           </div>
           <div class="stage-overlay dim" id="tap-overlay" hidden>
             <button class="btn primary big" id="tap-btn" type="button" data-icon="play">Tap to start watching</button>

@@ -36,7 +36,7 @@ try {
   await cap.evaluate(() => document.getElementById('viz-btn').click());
   await waitFor(() => sam.$eval('#viz', (e) => !e.hidden), 8000);
   await cap.setInputFiles('#file-input', 'E:/imp/scratch/watch-party/Test Crew - Set The Sails.mp3');
-  await waitFor(() => sam.evaluate(() => document.querySelector('.viz-title').textContent === 'Set The Sails'), 20000);
+  await waitFor(() => sam.frames().find((f) => f.url().includes('/earthrise/'))?.evaluate(() => document.getElementById('wheelLabel').textContent === 'Set The Sails').catch(() => false), 20000);
   await sam.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
   await sleep(600);
   const top = await sam.evaluate(() => { const b = document.getElementById('viz-close').getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.id; });

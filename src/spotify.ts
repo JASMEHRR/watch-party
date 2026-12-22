@@ -1,10 +1,11 @@
 // Spotify for the visualizer, optional: the captain connects their own Spotify, and this reads which song is playing.
 // The login is PKCE (no secret anywhere) and stays in this browser. Only the song's name, artist, cover and position
-// are passed to the room (NowPlaying). Spotify does not give websites its sound.
+// are passed to the room (NowPlaying), with the next few songs. Play, pause and skip on Earthrise go to their Spotify
+// (Spotify allows that for Premium accounts). Spotify does not give websites its sound.
 
 /** Public app id, the same one the Earthrise web link uses. Not a secret: it is part of every Spotify login address. */
 const CLIENT_ID = '5eae3d5d4aed429daabfca97e4720896';
-const SCOPES = 'user-read-currently-playing user-read-playback-state';
+const SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
 const TOKEN_KEY = 'opi-spotify';
 const LOGIN_KEY = 'opi-spotify-login';
 /** public/spotify.html leaves Spotify's answer here, and the room picks it up. */
@@ -158,4 +159,32 @@ export async function spotifySong(): Promise<SpotifySong | null | undefined> {
     pos: (j.progress_ms ?? 0) + (playing ? (performance.now() - sent) / 2 : 0),
     playing,
   };
+}
+
+/** The next few songs in the captain's Spotify queue. */
+export async function spotifyNext(): Promise<{ title: string; artist: string; cover: string }[]> {
+  const t = await access();
+  if (!t || Date.now() < waitUntil) return [];
+  const res = await fetch('https://api.spotify.com/v1/me/player/queue', { headers: { Authorization: `Bearer ${t}` } });
+  if (!res.ok) return [];
+  const j = (await res.json().catch(() => ({}))) as { queue?: RawItem[] };
+  return (j.queue ?? []).slice(0, 6).map((it) => ({
+    title: (it.name ?? '').slice(0, 120),
+    artist: (it.artists?.map((a) => a.name).join(', ') ?? it.show?.name ?? '').slice(0, 120),
+    cover: (it.album?.images ?? it.images)?.at(-1)?.url ?? '',
+  }));
+}
+
+/** Play, pause or skip on the captain's own Spotify. Returns why not, or null when it worked. */
+export async function spotifyControl(action: 'play' | 'pause' | 'next' | 'prev'): Promise<string | null> {
+  const t = await access();
+  if (!t) return 'Spotify is not connected.';
+  const path = { play: 'play', pause: 'pause', next: 'next', prev: 'previous' }[action];
+  const res = await fetch(`https://api.spotify.com/v1/me/player/${path}`, { method: action === 'play' || action === 'pause' ? 'PUT' : 'POST', headers: { Authorization: `Bearer ${t}` } });
+  if (res.ok) return null;
+  if (res.status === 404) return 'Start a song in Spotify first, on any of your devices.';
+  const j = (await res.json().catch(() => ({}))) as { error?: { message?: string; reason?: string } };
+  if (j.error?.reason === 'PREMIUM_REQUIRED') return 'Spotify only lets Premium accounts play, pause and skip from here.';
+  if (/scope/i.test(j.error?.message ?? '')) return 'Disconnect Spotify and connect it again, so this can play and skip.';
+  return 'Spotify did not take that. Try it in the Spotify app.';
 }

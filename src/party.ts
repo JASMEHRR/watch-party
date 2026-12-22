@@ -138,6 +138,8 @@ export type NowPlaying = {
   at: number;
   playing: boolean;
   by: string;
+  /** What Spotify plays after this one. */
+  next?: { title: string; artist: string; cover: string }[];
 };
 
 export class Party {

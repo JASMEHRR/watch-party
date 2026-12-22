@@ -5,13 +5,13 @@ import type { JsonValue } from 'trystero';
 import { ICONS, installIconStyles } from './icons';
 import { buy, paymentsLive, recoverPayment, type Plan } from './pay';
 import { initPreview, stopPreview } from './preview';
-import { songFromFile, Visualizer, type Song } from './visualizer';
-import { connectSpotify, spotifyOff, spotifyOn, spotifySong } from './spotify';
+import { coverInFile, Ear, songFromFile, type EarthriseHost, type QueuedSong, type Song } from './visualizer';
+import { connectSpotify, spotifyControl, spotifyNext, spotifyOff, spotifyOn, spotifySong } from './spotify';
 import { TRIAL_DAYS, formatCode, normalizeCode, onProChange, proState, recheckCode, recheckGift, redeemCode, redeemGift, removeCode, startTrialIfNew } from './pro';
 import { createGift, formatGift, giftBody, giftId, giftLink, isOwner, listGifts, revokeGift } from './account';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
-import { TvHome, type TvApp } from './tvhome';
+import { TvHome, type GlassAsk, type TvApp } from './tvhome';
 import { isScene, paintThumb, Scenery, type SceneId } from './scenery';
 import { HandFigure } from './handfigure';
 import { BreathMeter, FogMirror } from './fogmirror';
@@ -2966,6 +2966,7 @@ function fillPip(w: Window, mode: 'movie' | 'call'): void {
   }
   const before = yt?.snapshot();
   showPipPlaceholder(stage, 'The movie is playing in the pop-out window.');
+  Object.assign(w, { opiGlass: tvHome.host, opiEarthrise: earthrise }); // their frames look for the room in the window they are in
   body.append(stage);
   addPipBar(w, 'movie');
   if (yt && before) yt.rebuild(before); // YouTube has to be rebuilt in the new window
@@ -3645,8 +3646,9 @@ resumeBtn.addEventListener('click', () => {
   if (!handle || !m) return;
   useHandle(handle, m.id, true).catch((err) => toast(errorText(err), 'error'));
 });
-// ---------- Music visualizer: Earthrise on the big screen (visualizer.ts), with the captain's Spotify if they want ----------
+// ---------- Music visualizer: the real Earthrise in a frame (visualizer.ts, public/earthrise), with the captain's Spotify ----------
 const vizEl = $('viz');
+const vizFrame = $<HTMLIFrameElement>('viz-frame');
 const vizBtn = $<HTMLButtonElement>('viz-btn');
 const vizSpotifyBtn = $<HTMLButtonElement>('viz-spotify');
 /** This person's own choice (show or hide), until the captain changes it for everyone. */
@@ -3695,17 +3697,32 @@ async function measureSpotifyClock(): Promise<void> {
   spotifyOffset = await party.clockOffsetTo(by);
 }
 
+/** The cover inside the song file that is on, once it has been read. */
+let fileCover = { movie: '', url: '' };
+async function readFileCover(m: MovieMeta): Promise<void> {
+  if (fileCover.movie === m.id || !player.currentSrc || m.size > 60_000_000) return;
+  if (fileCover.url) URL.revokeObjectURL(fileCover.url);
+  fileCover = { movie: m.id, url: '' };
+  try {
+    const picture = await coverInFile(await (await fetch(player.currentSrc)).blob());
+    if (picture && fileCover.movie === m.id) fileCover.url = URL.createObjectURL(picture);
+  } catch {
+    // no cover to show: the record stays plain
+  }
+}
+const spotifyCover = (u: unknown): string => (typeof u === 'string' && u.startsWith('https://i.scdn.co/') ? u : '');
+
 function vizSong(): Song | null {
   const m = party?.movie.get() ?? null;
   const moviePlaying = !!m && !media.paused;
   const s = spotifyNow();
   if (s && !moviePlaying) {
-    const cover = typeof s.cover === 'string' && s.cover.startsWith('https://i.scdn.co/') ? s.cover : '';
-    return { id: `sp:${s.id}`, title: s.title.slice(0, 200), artist: s.artist.slice(0, 200), album: String(s.album ?? '').slice(0, 200), cover, duration: Number(s.duration) || 0 };
+    return { id: `sp:${s.id}`, title: s.title.slice(0, 200), artist: s.artist.slice(0, 200), album: String(s.album ?? '').slice(0, 200), cover: spotifyCover(s.cover), duration: Number(s.duration) || 0 };
   }
   if (m) {
     const named = isSong(m) ? songFromFile(m.name) : { title: m.name.replace(/\.[a-z0-9]{2,4}$/i, ''), artist: '' };
-    return { id: m.id, ...named, cover: '', duration: Number.isFinite(media.duration) ? media.duration * 1000 : 0 };
+    if (isSong(m)) void readFileCover(m);
+    return { id: m.id, ...named, cover: fileCover.movie === m.id ? fileCover.url : '', duration: Number.isFinite(media.duration) ? media.duration * 1000 : 0 };
   }
   const share = sharers()[0];
   return share ? { id: `share:${share[0]}`, title: 'Shared sound', artist: '', cover: '', duration: 0 } : null;
@@ -3714,22 +3731,88 @@ function onSpotify(): boolean {
   return !!spotifyNow() && !(party.movie.get() && !media.paused);
 }
 
-const viz = new Visualizer(vizEl, {
+function vizPosition(): number {
+  const s = onSpotify() ? spotifyNow() : null;
+  if (!s) return media.currentTime * 1000;
+  return s.pos + (s.playing ? Date.now() + spotifyOffset - s.at : 0);
+}
+const ear = new Ear({
   audio: () => audioCtx,
   music: () => [tapMovie(), ...sharers().map(([, s]) => s)].filter((s): s is MediaStream => !!s),
   voices: () => [...meters.values()].map((m) => m.stream),
-  song: vizSong,
-  position: () => {
-    const s = onSpotify() ? spotifyNow() : null;
-    if (!s) return media.currentTime * 1000;
-    return s.pos + (s.playing ? Date.now() + spotifyOffset - s.at : 0);
-  },
+  position: vizPosition,
   // Only what can't be heard here needs the made-up beat: Spotify, YouTube, and films from other sites.
-  playing: () => (onSpotify() ? !!spotifyNow()?.playing : !!party?.movie.get() && !media.paused && !tapMovie()?.getAudioTracks().length),
-  calm: calmMotion,
+  silent: () => (onSpotify() ? !!spotifyNow()?.playing : !!party?.movie.get() && !media.paused && !tapMovie()?.getAudioTracks().length),
 });
+/** Up next as Earthrise shows it: the captain's Spotify queue, or the room's own list. */
+function vizQueue(): QueuedSong[] {
+  if (!onSpotify()) return upNextItems().slice(0, 6).map((i) => ({ title: i.name }));
+  const next = spotifyNow()?.next;
+  if (!Array.isArray(next)) return [];
+  return next.slice(0, 6).filter((n) => typeof n?.title === 'string').map((n) => ({ title: n.title.slice(0, 120), artist: String(n.artist ?? '').slice(0, 120), cover: spotifyCover(n.cover) }));
+}
+/** Whether this person's Earthrise buttons do something for the song that is on. */
+const vizDrives = (): boolean => (onSpotify() ? spotifyNow()?.by === party.selfId && spotifyOn() : !!party?.movie.get() && mayControl());
+async function vizControl(action: 'play' | 'pause' | 'next' | 'prev'): Promise<void> {
+  if (!vizDrives()) return;
+  if (onSpotify()) {
+    const why = await spotifyControl(action).catch(errorText);
+    if (why) toast(why, 'error');
+    window.setTimeout(() => void readSpotify(), 500);
+  } else if (action === 'next') {
+    const next = upNextItems()[0];
+    if (next && party.isHost()) await playUpNext(next.id);
+    else toast('Nothing is waiting in Up next.');
+  } else if (action === 'prev') media.currentTime = 0;
+  else if ((action === 'play') === media.paused) togglePlay();
+}
+/** How far down the small cameras reach when they sit in the top right corner, where Earthrise has its clock. */
+function camsAtTopRight(): number {
+  if (camFloat.hidden || camFloat.offsetParent === null) return 0;
+  const c = camFloat.getBoundingClientRect();
+  const s = stage.getBoundingClientRect();
+  return c.right > s.left + s.width * 0.8 && c.top < s.top + s.height * 0.25 ? Math.round(c.bottom - s.top + 14) : 0;
+}
+const earthrise: EarthriseHost = {
+  state: () => {
+    const m = party?.movie.get() ?? null;
+    const host = !!party?.selfId && party.isHost();
+    const wide = app.dataset.layout === 'big' && !document.fullscreenElement && window.innerWidth > 900;
+    return {
+      song: vizSong(),
+      pos: vizPosition(),
+      playing: onSpotify() ? !!spotifyNow()?.playing : m ? !media.paused : sharers().length > 0,
+      queue: vizQueue(),
+      drives: vizDrives(),
+      connect: host && !spotifyOn(),
+      add: !!party?.selfId && party.mayAddMovie(),
+      device: spotifyNow() && onSpotify() ? 'Spotify' : '',
+      idle: host ? '*Play* a song file / or *connect Spotify*' : '*Waiting* for / *music*',
+      calm: calmMotion(),
+      top: Math.max(wide ? 84 : 0, camsAtTopRight()),
+      bottom: (m ? 58 : 0) + (wide ? 76 : 0),
+    };
+  },
+  bars: (into) => ear.bars(into),
+  control: (action) => void vizControl(action),
+  pick: (i) => {
+    if (i < 0) return void vizControl(media.paused ? 'play' : 'pause');
+    if (!onSpotify()) {
+      const item = upNextItems()[i];
+      if (item && party.isHost()) void playUpNext(item.id);
+      return;
+    }
+    void (async () => {
+      for (let n = 0; n <= i; n++) await vizControl('next');
+    })();
+  },
+  connect: () => vizSpotifyBtn.click(),
+  music: () => fileInput.click(),
+  poke: () => pokeMovieControls(),
+};
+Object.assign(window, { opiEarthrise: earthrise });
 // For the tests: what moves the bars.
-(window as unknown as { opiViz?: () => unknown }).opiViz = () => ({ from: viz.from, song: vizSong() });
+(window as unknown as { opiViz?: () => unknown }).opiViz = () => ({ from: ear.from, song: vizSong() });
 
 function renderViz(): void {
   const show = vizShown();
@@ -3741,17 +3824,13 @@ function renderViz(): void {
   vizBtn.title = show ? (host ? 'Turn off the music visualizer for everyone' : 'Hide the music visualizer for you') : host ? 'Music visualizer for everyone' : 'Music visualizer, just for you';
   vizBtn.setAttribute('aria-label', vizBtn.title);
   $('viz-close').textContent = host ? 'Turn off' : 'Hide';
-  $('viz-song').hidden = !party?.selfId || !party.mayAddMovie();
-  vizSpotifyBtn.hidden = !host;
-  vizSpotifyBtn.textContent = spotifyOn() ? 'Disconnect Spotify' : 'Connect Spotify';
-  const hint = $('viz-hint');
-  hint.hidden = !show || !!vizSong();
-  hint.textContent = host ? 'Play a song file, connect Spotify, or share a tab with its sound.' : 'Waiting for music. The bars follow your voices until then.';
+  vizSpotifyBtn.hidden = !host || !spotifyOn(); // connecting is on Earthrise itself
   if (show) {
     ensureAudio();
-    viz.start();
+    if (!vizFrame.hasAttribute('src')) vizFrame.src = 'earthrise/index.html';
   } else {
-    viz.stop();
+    vizFrame.removeAttribute('src');
+    ear.stop();
     vizTap?.getTracks().forEach((t) => t.stop());
     vizTap = null;
   }
@@ -3783,7 +3862,6 @@ function toggleViz(): void {
 }
 vizBtn.addEventListener('click', toggleViz);
 $('viz-close').addEventListener('click', toggleViz);
-$('viz-song').addEventListener('click', () => fileInput.click());
 vizSpotifyBtn.addEventListener('click', () => {
   if (spotifyOn()) {
     spotifyOff();
@@ -3819,7 +3897,10 @@ async function readSpotify(): Promise<void> {
     if (s) {
       const expected = was ? was.pos + (was.playing ? Date.now() - was.at : 0) : 0;
       const same = was && was.by === party.selfId && was.id === s.id && was.playing === s.playing && Math.abs(expected - s.pos) < 1200;
-      if (!same) await party.nowPlaying.set({ ...s, at: Date.now(), by: party.selfId });
+      if (!same) {
+        const next = was?.id === s.id && was.next ? was.next : await spotifyNext().catch(() => []);
+        await party.nowPlaying.set({ ...s, next, at: Date.now(), by: party.selfId });
+      }
     }
   } catch (err) {
     wait = 20000;
@@ -4517,6 +4598,7 @@ function renderStageGame(): void {
   stageGameFrame.hidden = g === HOME;
   $('stage-game-list').hidden = g === HOME;
   tvHome.show(g === HOME);
+  stage.classList.toggle('with-remote', g === HOME && mayDriveHome());
   if (g) {
     const s = roomGame();
     const shared = s?.g === g ? s : null;
@@ -4574,7 +4656,7 @@ function playGame(game: string): void {
   applyLayout();
 }
 
-// ---------- TV home: apps on the big screen, run by whoever opened it (tvhome.ts) ----------
+// ---------- TV home: the real Glass Home on the big screen, run by whoever opened it (tvhome.ts, public/glass) ----------
 /** What is on the big screen besides the TV home, so the home can step aside when the person with the remote starts something. */
 const bigScreenNow = () => `${party?.movie.get()?.id ?? ''}|${shareTakesStage()}`;
 let homeSince = '';
@@ -4585,36 +4667,99 @@ function leaveHome(): void {
     renderStageGame();
   }
 }
+function musicFromHome(): void {
+  leaveHome();
+  if (!vizShown()) window.setTimeout(() => !vizShown() && toggleViz(), 400);
+}
+// The ids are the ones Glass Home knows, so its own line icons and Jarvis's names for them work.
 const tvApps: TvApp[] = [
-  { name: 'YouTube', icon: 'play2', run: () => openBrowse('youtube') },
-  { name: 'Free films', icon: 'film', run: () => openBrowse('films') },
-  { name: 'Stremio', icon: 'diamond', run: () => showSiteOnScreen('https://web.stremio.com/', 'Stremio') },
-  { name: 'A film from this computer', icon: 'upload', run: () => fileInput.click() },
-  {
-    name: 'Music',
-    icon: 'disc',
-    run: () => {
-      leaveHome();
-      if (!vizShown()) window.setTimeout(() => !vizShown() && toggleViz(), 400);
-    },
-  },
-  { name: 'Eight Ball', icon: 'game', run: () => playGame('pool.html') },
-  { name: 'Pinch Shot', icon: 'target', run: () => playGame('play.html') },
-  { name: 'An app or window', icon: 'window', run: () => presentApp() },
-  { name: 'Send to a real TV', icon: 'tv', run: () => $('tv-btn').click() },
-  { name: 'Change the view', icon: 'wallpaper', run: () => tvHome.nextScene() },
+  { id: 'org.smarttube.stable', name: 'YouTube', run: () => openBrowse('youtube') },
+  { id: 'opi.films', name: 'Free films', run: () => openBrowse('films') },
+  { id: 'com.stremio.one', name: 'Stremio', run: () => showSiteOnScreen('https://web.stremio.com/', 'Stremio') },
+  { id: 'opi.file', name: 'A film from here', run: () => fileInput.click() },
+  { id: 'opi.music', name: 'Music', run: musicFromHome },
+  { id: 'opi.pool', name: 'Eight Ball', run: () => playGame('pool.html') },
+  { id: 'opi.pinch', name: 'Pinch Shot', run: () => playGame('play.html') },
+  { id: 'opi.window', name: 'An app or window', run: () => presentApp() },
+  { id: 'local.sendtotv', name: 'Send to a real TV', run: () => $('tv-btn').click() },
 ];
-const tvHome = new TvHome($('tv-home'), {
-  apps: () => tvApps,
-  sites: () => loadSites().map((s) => ({ name: s.name, run: () => openSite(s) })),
-  mayDrive: () => !roomGame() || roomGame()?.by === party.selfId,
+let tvSleepAt = 0;
+let tvSleepTimer = 0;
+function tvSleep(minutes: number): void {
+  window.clearTimeout(tvSleepTimer);
+  tvSleepAt = minutes > 0 ? Date.now() + minutes * 60_000 : 0;
+  if (!tvSleepAt) return;
+  tvSleepTimer = window.setTimeout(() => {
+    tvSleepAt = 0;
+    if (party?.selfId && mayControl() && !media.paused) media.pause();
+    leaveHome();
+    toast('The sleep timer ended, so the big screen is off.');
+  }, minutes * 60_000);
+}
+function askedByHome(a: GlassAsk): void {
+  if (!tvHome.shown || !mayDriveHome()) return;
+  if (a.do === 'stremio') {
+    const type = /^[a-z]{2,12}$/.test(a.type) ? a.type : 'movie';
+    const id = encodeURIComponent(String(a.id).slice(0, 80));
+    showSiteOnScreen(`https://web.stremio.com/#/detail/${type}/${id}${type === 'movie' ? `/${id}` : ''}`, 'Stremio');
+  } else if (a.do === 'search') {
+    const q = encodeURIComponent(a.text);
+    if (a.where === 'stremio') showSiteOnScreen(`https://web.stremio.com/#/search?search=${q}`, 'Stremio');
+    else if (a.where === 'spotify') showSiteOnScreen(`https://open.spotify.com/search/${q}`, 'Spotify');
+    else {
+      browseInput.value = a.text;
+      openBrowse('youtube');
+    }
+  } else if (a.do === 'media') {
+    if (a.action === 'next') void vizControl('next');
+    else if (a.action === 'previous') void vizControl('prev');
+    else if (vizDrives()) {
+      const playing = earthrise.state().playing;
+      if (a.action === 'play_pause' || (a.action === 'play') !== playing) void vizControl(playing ? 'pause' : 'play');
+    }
+  } else if (a.do === 'sleep') tvSleep(Number(a.minutes) || 0);
+  else if (a.do === 'invite') void copyInvite();
+  else if (a.do === 'music') musicFromHome();
+  else if (a.do === 'share') presentApp();
+  else if (a.do === 'games') openGames();
+  else if (a.do === 'send') $('tv-btn').click();
+  else if (a.do === 'settings') $<HTMLDetailsElement>('settings').open = true;
+  else if (a.do === 'close') closeStageGame();
+}
+const mayDriveHome = (): boolean => !roomGame() || roomGame()?.by === party.selfId;
+const tvHome = new TvHome($<HTMLIFrameElement>('tv-home'), {
+  apps: () => [...tvApps, ...loadSites().slice(0, 12).map((s) => ({ id: `site:${s.url}`.slice(0, 60), name: s.name, run: () => openSite(s) }))],
+  mayDrive: mayDriveHome,
   driver: () => nameOf(roomGame()?.by ?? ''),
   calm: calmMotion,
+  crew: () => party?.online().size ?? 1,
+  sleepAt: () => tvSleepAt,
+  nowPlaying: () => {
+    const s = party ? vizSong() : null;
+    return s && { title: s.title, artist: s.artist, app: onSpotify() ? 'Spotify' : 'the big screen', duration: s.duration, position: vizPosition(), playing: earthrise.state().playing };
+  },
+  ask: askedByHome,
   send: (d) => {
-    if (roomGame()?.g === HOME) party.game.send({ g: HOME, d }).catch(() => undefined);
+    if (roomGame()?.g === HOME) party.game.send({ g: HOME, d: d as JsonValue }).catch(() => undefined);
   },
   say: (text) => toast(text),
 });
+Object.assign(window, { opiGlass: tvHome.host });
+/** The remote works while the room has the keyboard too, not only after a click on the TV home. */
+const REMOTE_KEYS: Record<string, string> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'ok', Backspace: 'back' };
+document.addEventListener(
+  'keydown',
+  (e) => {
+    const k = REMOTE_KEYS[e.key];
+    if (!k || !tvHome.shown || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open], details[open]')) return;
+    const at = e.target as HTMLElement | null;
+    if (at?.closest?.('input, textarea, select, [contenteditable]') || (k === 'ok' && at?.closest?.('button, summary, a'))) return;
+    if (!tvHome.key(k)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  },
+  true,
+);
 window.setInterval(() => {
   if (gameUp() === HOME && roomGame()?.by === party.selfId && bigScreenNow() !== homeSince) leaveHome();
 }, 400);
@@ -7711,6 +7856,8 @@ function renderMovieControls(): void {
   const show = media.paused || Date.now() < mcHideAt || mc.matches(':hover, :focus-within');
   mc.classList.toggle('show', show);
   stage.classList.toggle('mc-idle', !show);
+  // While Spotify plays, the bar of the song file waiting behind it would only confuse
+  stage.classList.toggle('on-spotify', vizShown() && onSpotify() && !!spotifyNow()?.playing);
 }
 
 function pokeMovieControls(): void {

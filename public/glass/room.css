@@ -1,0 +1,47 @@
+/* OnePieceIt: only what a room needs on top of Glass Home's own style.css. */
+html, body { overflow: hidden; background: #05070c; user-select: none; }
+#phoneBtn, #homeWxSep:has(+ #homeWx:empty) { display: none; }
+#home .dock .tile, .cc-btn, .pill, .sqb, .opt, .ni, #fyRow img, #fyCats b, #fyPlay, #fyWant { cursor: pointer; }
+.watching #home .dock .tile, .watching .cc-btn, .watching .pill, .watching .sqb, .watching .opt, .watching .ni, .watching #fyRow img { cursor: default; }
+#settings .pane { overflow-y: auto; scrollbar-width: none; }
+
+#roomBack { position: absolute; left: 60px; top: 56px; z-index: 40; width: 92px; height: 92px; border-radius: 50%; border: 2px solid rgba(255,255,255,.22); background: rgba(24,28,38,.42);
+  display: none; align-items: center; justify-content: center; cursor: pointer; backdrop-filter: blur(16px) saturate(1.3); transition: background .2s, transform .2s; }
+#roomBack:hover { background: rgba(255,255,255,.24); transform: scale(1.06); }
+body:not(.watching):not([data-screen='home']):not([data-screen='ambient']) #roomBack { display: flex; }
+[data-screen='foryou'] #roomBack { left: 40px; top: 34px; }
+[data-screen='foryou'] #foryou .word { left: 160px; }
+body:not(.watching) #settings .nav h2 { padding-left: 84px; }
+[data-screen='settings'] #roomBack { left: 92px; top: 74px; width: 76px; height: 76px; }
+#roomWho { position: absolute; left: 50%; bottom: 14px; z-index: 40; transform: translateX(-50%); margin: 0; padding: 8px 24px; border-radius: 999px; font-weight: 600; font-size: 24px; color: #fff;
+  background: rgba(16,20,30,.42); border: 1px solid rgba(255,255,255,.2); backdrop-filter: blur(16px); }
+#roomWho:empty { display: none; }
+
+#jarvis .link { bottom: 70px; }
+#jForm { display: flex; align-items: center; gap: 12px; width: 860px; padding: 10px 12px 10px 34px; border-radius: 999px; background: rgba(255,255,255,.1); border: 2px solid rgba(255,255,255,.22); backdrop-filter: blur(18px); }
+#jForm:focus-within { border-color: rgba(125,211,252,.8); }
+#jSay { flex: 1; min-width: 0; height: 68px; border: 0; outline: 0; background: none; color: #fff; font: 500 30px Inter, sans-serif; user-select: text; }
+#jSay::placeholder { color: rgba(255,255,255,.6); }
+#jMic { width: 68px; height: 68px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+#jMic.on { background: #0ea5e9; }
+.watching #jForm { visibility: hidden; }
+
+/* A remote under the picture, for a phone held upright */
+#pad { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: auto auto; grid-template-rows: auto 1fr; justify-content: center; align-items: center; gap: 6px 22px; padding: 10px 14px 14px; }
+#pad[hidden] { display: none; }
+#padAt { grid-column: 1 / -1; margin: 0; min-height: 22px; text-align: center; font: 600 16px/22px Inter, sans-serif; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100vw - 28px); }
+#pad .ring { position: relative; width: min(190px, calc(100vh - 56vw - 60px)); min-width: 132px; aspect-ratio: 1; border-radius: 50%; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.2); }
+#pad button { border: 0; color: #fff; background: none; font: 600 15px Inter, sans-serif; touch-action: manipulation; }
+#pad .ring button { position: absolute; width: 34%; height: 34%; }
+#pad .ring button::after { content: ''; position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; border: solid #fff; border-width: 2.4px 0 0 2.4px; }
+#pad [data-k='up'] { left: 33%; top: 0; } #pad .ring [data-k='up']::after { transform: translate(-50%, -30%) rotate(45deg); }
+#pad [data-k='down'] { left: 33%; bottom: 0; } #pad .ring [data-k='down']::after { transform: translate(-50%, -70%) rotate(225deg); }
+#pad [data-k='left'] { left: 0; top: 33%; } #pad .ring [data-k='left']::after { transform: translate(-30%, -50%) rotate(-45deg); }
+#pad [data-k='right'] { right: 0; top: 33%; } #pad .ring [data-k='right']::after { transform: translate(-70%, -50%) rotate(135deg); }
+#pad .ring [data-k='ok'] { left: 32%; top: 32%; width: 36%; height: 36%; border-radius: 50%; background: rgba(255,255,255,.18); }
+#pad .ring [data-k='ok']::after { display: none; }
+#pad button:active { background: rgba(255,255,255,.28); border-radius: 50%; }
+#pad .side { display: flex; flex-direction: column; gap: 12px; }
+#pad .side button { min-width: 84px; min-height: 48px; border-radius: 999px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); }
+#pad .side button:active { border-radius: 999px; }
+.calm *, .calm *::before, .calm *::after { animation-duration: .01s !important; transition-duration: .01s !important; }

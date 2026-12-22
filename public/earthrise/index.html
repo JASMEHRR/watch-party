@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Earthrise</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@700&family=Noto+Sans+Gurmukhi:wght@700&display=swap">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="room.css">
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="video" id="video" aria-hidden="true"><div id="ytFrame"></div></div>
+  <canvas id="scene" aria-label="Spinning record with sound bars"></canvas>
+  <div class="corner">
+    <div class="clock" id="clock"></div>
+    <div class="device" id="device"></div>
+  </div>
+  <div class="lyrics" id="lyrics" aria-live="polite"></div>
+
+  <div class="info" id="info" hidden>
+    <div class="eyebrow">Now playing</div>
+    <div class="ititle" id="iTitle"></div>
+    <div class="iartist" id="iArtist"></div>
+    <div class="ialbum" id="iAlbum"></div>
+    <div class="itime"><span id="iElapsed">0:00</span><span class="ibar"><i id="iBar"></i></span><span id="iTotal"></span></div>
+    <div class="inext" id="iNext" hidden>
+      <div class="eyebrow">Up next</div>
+      <b id="iNextTitle"></b>
+      <small id="iNextArtist"></small>
+    </div>
+  </div>
+
+  <canvas id="mini" aria-hidden="true"></canvas>
+  <button type="button" class="wheel-btn" id="wheelBtn" aria-label="Song wheel. Press, scroll or swipe to pick a song."></button>
+  <div class="wheel-label" id="wheelLabel" aria-hidden="true"></div>
+  <div class="wheel-list" id="wheelList" aria-live="polite"></div>
+  <div id="rows" role="listbox" aria-label="Now playing and up next"></div>
+  <div class="dim" id="dim" aria-hidden="true"></div>
+
+  <div class="controls" id="controls">
+    <button type="button" class="ctl" id="btnPrev" aria-label="Previous song">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+    </button>
+    <button type="button" class="ctl main" id="btnPlay" aria-label="Play">
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="i-play"><path d="M7 4v16l13-8z"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="i-pause"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+    </button>
+    <button type="button" class="ctl" id="btnNext" aria-label="Next song">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+    </button>
+    <button type="button" class="ctl wide" id="btnConnect">Connect Spotify</button>
+    <button type="button" class="ctl" id="btnMusic" aria-label="Your music">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm14-8h4v2h-2v9.5a2.5 2.5 0 1 1-2-2.45z"/></svg>
+    </button>
+    <button type="button" class="ctl" id="btnSettings" aria-label="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 4.6.1-1.1-.1-1.1 2-1.6-2-3.4-2.4 1a8 8 0 0 0-1.9-1.1L15.8 3h-4l-.3 2.7a8 8 0 0 0-1.9 1.1l-2.4-1-2 3.4 2 1.6-.1 1.1.1 1.1-2 1.6 2 3.4 2.4-1c.6.5 1.2.8 1.9 1.1l.3 2.7h4l.3-2.7c.7-.3 1.3-.6 1.9-1.1l2.4 1 2-3.4z" transform="translate(-1.8 0)"/></svg>
+    </button>
+  </div>
+
+  <aside class="drawer" id="drawer" aria-label="Earthrise menu">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" class="tab" data-tab="music">Music</button>
+      <button type="button" role="tab" class="tab" data-tab="connect">Connect</button>
+      <button type="button" role="tab" class="tab" data-tab="settings">Settings</button>
+      <button type="button" class="tab close" id="drawerClose" aria-label="Close menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4z"/></svg>
+      </button>
+    </div>
+
+    <section class="pane" data-pane="music">
+      <form class="inline msearch" id="searchForm" role="search">
+        <input id="searchQ" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search songs, artists, albums" aria-label="Search Spotify">
+        <button type="submit" class="pbtn">Search</button>
+      </form>
+      <div id="musicBody"></div>
+    </section>
+
+    <section class="pane" data-pane="connect" hidden>
+      <p class="lead">Earthrise shows whatever your Spotify account is playing, on any device.</p>
+      <div class="linkbox" id="linkBox" hidden>
+        <h3 class="sub">Use your laptop's Spotify login</h3>
+        <p class="small" id="linkText"></p>
+        <p class="linkcode" id="linkCode" hidden></p>
+        <span class="inline" id="linkManual" hidden>
+          <input id="linkIp" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Laptop address, like 192.168.1.20" aria-label="Laptop address">
+          <button type="button" class="pbtn" id="linkIpGo">Connect</button>
+        </span>
+        <span class="inline"><button type="button" class="pbtn primary" id="linkBtn">Find my laptop</button></span>
+        <p class="small" id="linkNote"></p>
+        <h3 class="sub">Or set up this TV on its own</h3>
+      </div>
+      <p class="small">Set it up once:</p>
+      <ol class="steps">
+        <li><b>Make a free Spotify app.</b> On your phone or PC open <code>developer.spotify.com/dashboard</code>, log in, and press <b>Create app</b>. Any name and description work.</li>
+        <li><b>Add the redirect address.</b> Under <b>Redirect URIs</b> type exactly <code id="redirMain"></code> and press Add.
+          <span id="redirTv"> If you will also use the TV app, add <code>earthrise://callback</code> too.</span></li>
+        <li><b>Tick Web API</b>, agree to Spotify's terms, and press <b>Save</b>.</li>
+        <li><b>Copy your Client ID</b> from the app's Basic Information page and paste it here.
+          <span class="inline" id="cidInput">
+            <input id="cid" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="32 letters and numbers" aria-label="Spotify Client ID">
+            <button type="button" class="pbtn" id="cidSave">Save</button>
+          </span>
+          <span class="done" id="cidBaked" hidden>Already built into this app.</span>
+        </li>
+        <li><b>Connect.</b> <span id="spStatus"></span>
+          <span class="inline"><button type="button" class="pbtn primary" id="spBtn">Connect Spotify</button></span>
+          Log in with your email and password (Google and Facebook buttons do not work inside TV apps), then press <b>Agree</b>.</li>
+        <li><b>Play any song</b> on your phone, PC or TV. It shows up here within a few seconds.</li>
+      </ol>
+      <p class="small">Choosing, pausing and skipping songs from here need Spotify Premium. Showing songs, lyrics and visuals works on free accounts. If Spotify says your account is not registered, add your email under <b>User Management</b> in the dashboard.</p>
+
+      <h3 class="sub">Music video background (optional)</h3>
+      <p class="small">Earthrise can play each song's music video, muted, behind the record. Finding the videos needs a free YouTube key:</p>
+      <ol class="steps">
+        <li><b>Open</b> <code>console.cloud.google.com</code>, log in, and create a project. Any name works.</li>
+        <li>Search for <b>YouTube Data API v3</b> and press <b>Enable</b>.</li>
+        <li>Open <b>Credentials</b>, press <b>Create credentials</b>, then <b>API key</b>. Under API restrictions, allow only <b>YouTube Data API v3</b>.</li>
+        <li><b>Paste the key here.</b>
+          <span class="inline" id="ytInput">
+            <input id="ytk" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Starts with AIza" aria-label="YouTube API key">
+            <button type="button" class="pbtn" id="ytSave">Save</button>
+          </span>
+          <span class="done" id="ytBaked" hidden>Already built into this app.</span>
+        </li>
+        <li>In <b>Settings</b>, set Background to <b>Music video</b>.</li>
+      </ol>
+      <p class="small">The free limit covers about 100 new songs a day. Songs already found are remembered, so replays cost nothing.</p>
+    </section>
+
+    <section class="pane" data-pane="settings" hidden>
+      <div class="field">
+        <div class="label"><b>Lyric animation</b><span>How each line comes in</span></div>
+        <div class="chips" id="textChips"></div>
+      </div>
+      <div class="field">
+        <div class="label"><b>Background</b><span id="sceneNote"></span></div>
+        <div class="chips" id="sceneChips"></div>
+      </div>
+      <div class="field">
+        <div class="label"><b>Show</b></div>
+        <div class="chips">
+          <button type="button" class="tog" data-key="lyrics">Lyrics</button>
+          <button type="button" class="tog" data-key="clock">Clock</button>
+          <button type="button" class="tog" data-key="info">Song info</button>
+          <button type="button" class="tog" data-key="ring">Progress ring</button>
+          <button type="button" class="tog" data-key="colour">Album colours</button>
+          <button type="button" class="tog" data-key="motion">Motion</button>
+          <button type="button" class="tog" data-key="drift">Screen-safe drift</button>
+          <button type="button" class="tog" data-key="liveAudio" id="togAudio">TV audio for bars</button>
+        </div>
+        <p class="small" id="audioNote"></p>
+      </div>
+      <div class="field">
+        <div class="label"><b>Lyrics timing</b><span>Nudge if lyrics run ahead of or behind the song</span></div>
+        <div class="inline stepper">
+          <button type="button" class="pbtn" id="lyrEarlier">Earlier</button>
+          <span class="val" id="lyrOffset">0.0 s</span>
+          <button type="button" class="pbtn" id="lyrLater">Later</button>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+</div>
+<script src="room.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

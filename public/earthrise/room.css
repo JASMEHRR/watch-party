@@ -1,0 +1,8 @@
+/* OnePieceIt: only what a room changes in Earthrise. Its Spotify pages are left out: the room does that part. */
+.in-room .tab[data-tab="music"], .in-room .tab[data-tab="connect"] { display: none; }
+.in-room .stage.watching #btnPrev, .in-room .stage.watching #btnPlay, .in-room .stage.watching #btnNext { display: none; }
+.in-room .stage:not(.no-spotify) #btnConnect { display: block; }
+.in-room .stage.no-spotify #btnConnect, .in-room .stage.no-add #btnMusic { display: none; }
+/* The room's own bars lie over the top and bottom edge */
+.in-room .stage .controls { bottom: calc(max(4vh, var(--room-bottom, 0px) + 12px)); }
+.in-room .stage .corner { top: calc(max(3.2vh, var(--room-top, 0px))); }
