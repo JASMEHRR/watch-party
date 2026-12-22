@@ -388,6 +388,7 @@
               <p class="eyebrow">Tonight's movie</p>
               <h2 id="add-title">Add a movie</h2>
               <p id="add-lead">It plays from here and streams to everyone.</p>
+              <button class="btn" id="add-home-btn" type="button" data-icon="home">Open the TV home</button>
               <div class="add-options">
                 <label class="option">
                   <input type="file" id="file-input" accept="video/*,audio/*,.mkv,.mov,.m4v,.mp3,.m4a,.flac,.opus" hidden />
@@ -435,6 +436,13 @@
               <button class="btn ghost mini" id="stage-game-list" type="button">All games</button>
               <button class="btn icon ghost" id="stage-game-full" type="button" data-icon="maximize" aria-label="Full screen" title="Full screen"></button>
               <button class="btn mini" id="stage-game-close" type="button"></button>
+            </div>
+            <div class="tv-home" id="tv-home" role="group" aria-label="TV home" hidden>
+              <canvas aria-hidden="true"></canvas>
+              <div class="tvh-top"><p class="tvh-hello"></p><p class="tvh-date"></p></div>
+              <p class="tvh-label" aria-hidden="true"></p>
+              <div class="tvh-rail"><div class="tvh-dock"><i class="tvh-drop" aria-hidden="true"></i></div></div>
+              <p class="tvh-remote"></p>
             </div>
             <iframe id="stage-game-frame" title="Game" allow="camera; microphone; fullscreen; autoplay"></iframe>
           </div>
@@ -600,6 +608,7 @@
               <button class="btn icon" id="popout-btn" type="button" data-pro data-icon="popout" aria-label="Pop out" title="Pop out: keep the movie or the call in a small window on top"></button>
               <button class="btn icon" id="hand-btn" type="button" data-icon="hand" aria-label="Raise your hand" title="Raise your hand"></button>
               <button class="btn icon" id="rec-btn" type="button" data-icon="rec" aria-label="Record the room" title="Record the room to a file on this device" aria-pressed="false"></button>
+              <button class="btn icon" id="home-btn" type="button" data-icon="home" aria-label="TV home" title="TV home: apps on everyone's big screen"></button>
               <button class="btn icon" id="games-btn" type="button" data-icon="game" aria-label="Games" title="Games: play right here"></button>
               <button class="btn icon" id="tv-btn" type="button" data-icon="tv" aria-label="Send to TV" title="Send to TV: watch this room on a TV, run with its remote"></button>
               <button class="btn icon" id="viz-btn" type="button" data-icon="disc" aria-label="Music visualizer" title="Music visualizer" aria-pressed="false"></button>

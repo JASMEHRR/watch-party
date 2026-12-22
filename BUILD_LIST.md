@@ -8,8 +8,8 @@
 6. done  Landing page at / (add the walkthrough, TV screen and new themes to it as they land)
 7. done  Animated themes (seven moving scenes, picked by picture)
 8. done  Earthrise visualizer (room audio + optional Spotify)
-9. doing In-room TV screen (Glass Home style launcher)
-10. todo Walkthrough video (60 to 90 s mp4, on the landing page)
+9. done  In-room TV home (Glass Home style, one remote for the room)
+10. doing Walkthrough video (60 to 90 s mp4, on the landing page)
 11. done  Camera and mic preview before joining
 12. done  Sound when someone raises a hand (asked 2026-12-22)
 13. done  All games open on the big screen like a screen share, cameras on the side, never as a window (asked 2026-12-23)

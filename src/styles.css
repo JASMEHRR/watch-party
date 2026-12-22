@@ -7387,3 +7387,171 @@ body[data-theme='map'] .hero .link-btn {
 body[data-theme='map'] .hero h1 {
   font-size: clamp(31px, 4vw, 51px);
 }
+
+/* ---------- TV home (tvhome.ts): a big clock in a moving scene, and a glass dock of apps ---------- */
+#add-home-btn {
+  justify-self: start;
+  margin: 0 auto 4px 0;
+}
+.stage-game > iframe[hidden] {
+  display: none;
+}
+.tv-home {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  container-type: size;
+  color: #fff;
+  text-shadow: 0 1px 12px rgba(4, 14, 40, 0.6);
+}
+.tv-home[hidden] {
+  display: none;
+}
+.tv-home canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(160deg, #efdfba, #d9bd86);
+}
+.tvh-top {
+  position: absolute;
+  inset: 5.5cqh 0 auto;
+  text-align: center;
+}
+.tv-home p {
+  margin: 0;
+}
+.tvh-hello {
+  font-size: clamp(14px, 2.6cqh, 22px);
+  font-weight: 600;
+}
+.tvh-date {
+  margin-top: 4px !important;
+  font-size: clamp(16px, 3.6cqh, 30px);
+  font-weight: 700;
+}
+.tvh-rail {
+  position: absolute;
+  bottom: 10cqh;
+  left: 50%;
+  max-width: calc(100% - 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  translate: -50% 0;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: clamp(20px, 4.6cqh, 34px);
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(16px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 20px 46px -16px rgba(2, 8, 30, 0.6);
+}
+.tvh-dock {
+  position: relative;
+  display: flex;
+  gap: clamp(8px, 1.4cqw, 16px);
+  width: max-content;
+  padding: clamp(9px, 1.7cqh, 14px);
+}
+.tvh-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(50px, min(12cqh, 7.2cqw), 88px);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 28%;
+  background: rgba(12, 16, 32, 0.66);
+  color: #fff;
+  font: 800 clamp(20px, 4cqh, 32px) / 1 var(--font);
+  cursor: pointer;
+  transition:
+    translate 0.25s var(--ease),
+    background 0.2s ease;
+}
+.tvh-tile[data-icon]::before {
+  width: 44%;
+  height: 44%;
+}
+.tvh-tile.on {
+  translate: 0 -3px;
+  background: rgba(70, 80, 112, 0.6);
+}
+.tvh-tile:focus-visible {
+  outline: none;
+}
+.tvh-drop {
+  position: absolute;
+  top: clamp(9px, 1.7cqh, 14px);
+  left: 0;
+  aspect-ratio: 1;
+  translate: 0 -3px;
+  z-index: 1;
+  border: 2.5px solid #fff;
+  border-radius: 20px;
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.34), transparent 45%);
+  box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  transition:
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.2s ease;
+}
+body.calm .tvh-drop,
+body.calm .tvh-tile {
+  transition: none;
+}
+.tvh-label {
+  position: absolute;
+  bottom: calc(10cqh + clamp(50px, min(12cqh, 7.2cqw), 88px) + clamp(18px, 3.4cqh, 28px) + 14px);
+  translate: -50% 0;
+  padding: 8px 15px;
+  border-radius: 12px;
+  background: rgba(12, 16, 32, 0.62);
+  backdrop-filter: blur(10px);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tvh-remote {
+  position: absolute;
+  inset: auto 0 3.2cqh;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.tv-home.watching .tvh-tile {
+  cursor: default;
+}
+/* Eight buttons sit in the call bar on a phone once a film is loaded: they share the width, so Leave stays whole */
+@media (max-width: 480px) {
+  .dock {
+    gap: 3px;
+  }
+  .dock-group {
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: 3px;
+  }
+  .dock .dock-sep {
+    display: none;
+  }
+  .dock-group > .btn.icon,
+  .dock-group > .react-menu,
+  .dock > .btn.icon,
+  .dock #leave-btn {
+    flex: 0 1 42px;
+    min-width: 34px;
+  }
+  .dock-group > .react-menu > summary {
+    width: 100%;
+    min-width: 0;
+  }
+}
+/* The glow around the film stops at the edge of a phone, or the whole page slides sideways */
+@media (max-width: 760px) {
+  body {
+    overflow-x: clip;
+  }
+}

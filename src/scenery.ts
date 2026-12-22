@@ -4,6 +4,11 @@
 type C = CanvasRenderingContext2D;
 type Scene = (c: C, w: number, h: number, t: number, u: number) => void;
 
+/** Something hung in the far distance, behind the ships: the clock on the TV home. base is how far down its foot is. */
+type Hang = (c: C, w: number, h: number, base: number) => void;
+let hung: Hang | null = null;
+const hang: Hang = (c, w, h, base) => hung?.(c, w, h, base);
+
 const TAU = Math.PI * 2;
 const { sin, cos, PI, floor, min, max, abs, sqrt } = Math;
 const clamp = (v: number, a = 0, b = 1) => max(a, min(b, v));
@@ -330,7 +335,7 @@ const swells = (h: number, u: number, from: number, rows: [string, string, strin
 
 const voyage: Scene = (c, w, h, t, u) => {
   sky(c, w, h, [[0, '#1a62bf'], [0.35, '#4793e2'], [0.62, '#b4dcf6'], [1, '#b4dcf6']]);
-  const sx = w > h ? w * 0.53 : w * 0.86;
+  const sx = hung ? w * 0.9 : w > h ? w * 0.53 : w * 0.86;
   glow(c, sx, h * 0.15, 300 * u, '255,244,206', 0.75 + 0.1 * sin(t * 0.7));
   c.fillStyle = '#fffbe9';
   c.beginPath();
@@ -341,6 +346,7 @@ const voyage: Scene = (c, w, h, t, u) => {
   isle(c, w * 0.31, h * 0.63, 0.62 * u, '#7fb2de');
   isle(c, w * 0.93, h * 0.63, 0.9 * u, '#6fa6d6');
   birds(c, w, h * 0.12, t, 7, 11 * u, 'rgba(255,255,255,.9)');
+  hang(c, w, h, 0.63);
   c.fillStyle = '#4aa0e0';
   c.fillRect(0, h * 0.625, w, h);
   const sea = swells(h, u, 0.63, [['#4ba3e3', '#3389cf', 'rgba(255,255,255,.35)'], ['#3f98dc', '#2a7dc4', 'rgba(255,255,255,.3)'], ['#2f86cf', '#1f6cb2', 'rgba(255,255,255,.38)'], ['#2173bd', '#14569a', 'rgba(255,255,255,.42)'], ['#145c9f', '#0b3d74', 'rgba(255,255,255,.5)']], 30);
@@ -414,7 +420,7 @@ const night: Scene = (c, w, h, t, u) => {
     c.lineTo(x - 130 * u, y - 45 * u);
     c.stroke();
   }
-  const mx = w > h ? w * 0.5 : w * 0.8;
+  const mx = hung ? w * 0.9 : w > h ? w * 0.5 : w * 0.8;
   glow(c, mx, h * 0.17, 210 * u, '214,224,255', 0.5);
   c.fillStyle = '#f8f1da';
   c.beginPath();
@@ -424,6 +430,7 @@ const night: Scene = (c, w, h, t, u) => {
   c.beginPath();
   for (const [a, b, r] of [[-12, -8, 9], [12, 9, 12], [9, -17, 5], [-10, 17, 6]]) dot(c, mx + a * u, h * 0.17 + b * u, r * u);
   c.fill();
+  hang(c, w, h, 0.63);
   isle(c, w * 0.12, h * 0.63, 0.9 * u, '#10214a');
   const sea = swells(h, u, 0.63, [['#1d3a70', '#142b58'], ['#17305f', '#0f2249', 'rgba(150,190,255,.22)'], ['#10244c', '#0a1938', 'rgba(110,240,230,.3)'], ['#0a1936', '#040b1c', 'rgba(110,250,235,.5)']], 24, 0.75);
   water(c, w, h, t, sea[0]);
@@ -443,7 +450,7 @@ const night: Scene = (c, w, h, t, u) => {
 
 const straw: Scene = (c, w, h, t, u) => {
   sky(c, w, h, [[0, '#0a74da'], [0.4, '#3fb2f7'], [0.6, '#b8ebfd'], [1, '#b8ebfd']]);
-  const sx = w > h ? w * 0.56 : w * 0.88;
+  const sx = hung ? w * 0.9 : w > h ? w * 0.56 : w * 0.88;
   glow(c, sx, h * 0.13, 280 * u, '255,249,205', 0.85);
   c.fillStyle = '#fffdf0';
   c.beginPath();
@@ -451,6 +458,7 @@ const straw: Scene = (c, w, h, t, u) => {
   c.fill();
   clouds(c, w, t, 4, h * 0.05, h * 0.2, 0.9 * u, 11, 'rgba(255,255,255,.7)', 'rgba(150,210,248,.6)', 12);
   birds(c, w, h * 0.16, t, 5, 11 * u, 'rgba(255,255,255,.95)');
+  hang(c, w, h, 0.61);
   c.fillStyle = '#27b4e6';
   c.fillRect(0, h * 0.605, w, h);
   const sea = swells(h, u, 0.61, [['#38c3ec', '#1fa3dc', 'rgba(255,255,255,.45)'], ['#25b0e4', '#148dce', 'rgba(255,255,255,.45)'], ['#1698d8', '#0c74b8', 'rgba(255,255,255,.55)'], ['#0d7fc6', '#085a9c', 'rgba(255,255,255,.6)']], 22);
@@ -540,8 +548,9 @@ const storm: Scene = (c, w, h, t, u) => {
   }
   bank(c, w, h, t, h * 0.09, 1.7 * u, 24, '#2f4453', '#16222d', 80, true);
   bank(c, w, h, t, h * 0.02, 1.8 * u, 36, '#1d2d3a', '#0d1620', 120, true);
+  hang(c, w, h, 0.63);
   // The lighthouse and its turning beam
-  const bx = w > h ? w * 0.5 : w * 0.82;
+  const bx = hung ? w * 0.88 : w > h ? w * 0.5 : w * 0.82;
   const by = h * 0.63;
   const top = by - 150 * u;
   const turn = t * 0.8;
@@ -655,6 +664,7 @@ const deep: Scene = (c, w, h, t, u) => {
     c.fill();
   }
   c.globalCompositeOperation = 'source-over';
+  hang(c, w, h, 0.58);
   // A whale goes by, far off
   const wx = wrap(w * 0.75 - (t * w) / 75, w * 1.7) - w * 0.35;
   const wy = h * 0.3 + sin(t * 0.3) * 18 * u;
@@ -826,6 +836,7 @@ const isles: Scene = (c, w, h, t, u) => {
   c.fill();
   clouds(c, w, t, 6, h * 0.12, h * 0.4, 0.55 * u, 4, 'rgba(255,190,190,.4)', 'rgba(150,96,150,.35)', 7);
   birds(c, w, h * 0.3, t, 6, 9 * u, 'rgba(60,34,74,.75)');
+  hang(c, w, h, 0.7);
   // A sea of cloud, row by row
   bank(c, w, h, t, h * 0.735, 0.6 * u, 5, '#f7b09a', '#d9808f', 100);
   skyIsle(c, w * (w > h ? 0.5 : 0.24), h * 0.5, 0.95 * u, t, 0);
@@ -914,6 +925,7 @@ const map: Scene = (c, w, h, t, u) => {
     c.quadraticCurveTo(x + 24, y - 8, x + 32, y);
   }
   c.stroke();
+  hang(c, w, h, 0.56);
   // Islands
   for (const [ix, iy, s, seed] of [[0.36, 0.9, 0.85, 1], [0.64, 0.3, 0.7, 5], [0.9, 0.47, 0.95, 9], [0.13, 0.13, 0.8, 14]]) {
     if (h > w && iy < 0.4) continue;
@@ -1085,9 +1097,11 @@ export class Scenery {
   private yields = false;
   frames = 0;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly hooks: SceneryHooks) {
+  /** box: fill this element instead of the window. hang: see Hang. */
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly hooks: SceneryHooks, private readonly box?: HTMLElement, private readonly hangs: Hang | null = null) {
     this.c = canvas.getContext('2d');
-    addEventListener('resize', () => this.size());
+    if (box) new ResizeObserver(() => this.size()).observe(box);
+    else addEventListener('resize', () => this.size());
     this.size();
     requestAnimationFrame(this.step);
   }
@@ -1096,8 +1110,8 @@ export class Scenery {
     this.dirty = true;
   }
   private size(): void {
-    this.w = innerWidth;
-    this.h = innerHeight;
+    this.w = this.box ? this.box.clientWidth : innerWidth;
+    this.h = this.box ? this.box.clientHeight : innerHeight;
     // About a million dots is plenty for soft shapes behind glass
     this.scale = min(devicePixelRatio || 1, sqrt((this.slow ? 5.5e5 : 1.1e6) / max(1, this.w * this.h)));
     this.canvas.width = Math.round(this.w * this.scale);
@@ -1123,7 +1137,9 @@ export class Scenery {
     if (!still) this.clock += min(gap, 100) / 1000;
     this.dirty = false;
     const before = performance.now();
+    hung = this.hangs;
     paint(this.c, this.id, this.w, this.h, this.scale, this.clock);
+    hung = null;
     this.frames++;
     // A computer that struggles gets a smaller picture, less often
     this.cost = this.cost * 0.94 + (performance.now() - before) * 0.06;

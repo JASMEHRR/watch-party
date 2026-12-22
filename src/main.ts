@@ -11,6 +11,7 @@ import { TRIAL_DAYS, formatCode, normalizeCode, onProChange, proState, recheckCo
 import { createGift, formatGift, giftBody, giftId, giftLink, isOwner, listGifts, revokeGift } from './account';
 import { account, accountNow, accountsOn, onAccountChange, signIn, signOut } from './account';
 import { startLens } from './lens';
+import { TvHome, type TvApp } from './tvhome';
 import { isScene, paintThumb, Scenery, type SceneId } from './scenery';
 import { HandFigure } from './handfigure';
 import { BreathMeter, FogMirror } from './fogmirror';
@@ -4467,6 +4468,11 @@ const stageGameEl = $('stage-game');
 const stageGameFrame = $<HTMLIFrameElement>('stage-game-frame');
 const GAME_NAMES: Record<string, string> = { 'play.html': 'Pinch Shot', 'pool.html': 'Eight Ball' };
 const isGame = (g: unknown): g is string => typeof g === 'string' && Object.hasOwn(GAME_NAMES, g);
+/** The TV home takes the same place on the big screen as a game. */
+const HOME = 'home';
+const bigName = (g: string) => (g === HOME ? 'TV home' : GAME_NAMES[g]);
+/** This person opened the current game from the TV home, so closing it goes back there. */
+let fromHome = false;
 
 /** Your own choice while the room has a game on: a game just for you, null when you hid it, undefined to follow the room. */
 let myGame: string | null | undefined;
@@ -4476,7 +4482,7 @@ let gameLayout: Layout = 'split';
 /** The game the room has on, checked, as it comes from another browser. */
 function roomGame(): StageGame | null {
   const s = party?.selfId ? party.stageGame.get() : null;
-  return s && isGame(s.g) && typeof s.by === 'string' ? s : null;
+  return s && (isGame(s.g) || s.g === HOME) && typeof s.by === 'string' ? s : null;
 }
 /** The game on this big screen, or null. */
 function gameUp(): string | null {
@@ -4507,11 +4513,14 @@ function renderStageGame(): void {
   stageGameEl.hidden = !g;
   stage.classList.toggle('game-on-stage', !!g);
   app.classList.toggle('gaming', !!g);
-  if (inRoomNow() || !g) loadGame(stageGameFrame, g);
+  if (inRoomNow() || !g) loadGame(stageGameFrame, g === HOME ? null : g);
+  stageGameFrame.hidden = g === HOME;
+  $('stage-game-list').hidden = g === HOME;
+  tvHome.show(g === HOME);
   if (g) {
     const s = roomGame();
     const shared = s?.g === g ? s : null;
-    $('stage-game-name').textContent = GAME_NAMES[g];
+    $('stage-game-name').textContent = bigName(g);
     $('stage-game-by').textContent = !shared ? 'Only on your screen' : shared.by === party.selfId ? "On everyone's screen" : `${nameOf(shared.by)} opened it`;
     $('stage-game-close').textContent = shared && mayCloseGame() ? 'Close for everyone' : shared ? 'Hide' : 'Close';
   }
@@ -4528,13 +4537,14 @@ function onStageGame(): void {
   if (s && s.by !== party.selfId && party.online().has(s.by) && party.playback.get()?.playing) {
     // Never over a film someone is watching: they get to choose.
     myGame = null;
-    toastAction(`${nameOf(s.by)} opened ${GAME_NAMES[s.g]}`, 'Open', () => openGames(s.g));
+    toastAction(`${nameOf(s.by)} opened ${bigName(s.g)}`, 'Open', () => openGames(s.g));
   }
   renderStageGame();
 }
 
 function closeStageGame(): void {
   const s = roomGame();
+  if (fromHome && s && s.g !== HOME && s.by === party.selfId && s.g === gameUp()) return playGame(HOME);
   if (s && s.g === gameUp() && mayCloseGame()) party.stageGame.set(null).then(onStageGame, (e) => toast(errorText(e), 'error'));
   else {
     myGame = s ? null : undefined;
@@ -4548,10 +4558,14 @@ function playGame(game: string): void {
   gamesSheet.close();
   gameLayout = 'split';
   const s = roomGame();
+  fromHome = game !== HOME && (fromHome || gameUp() === HOME);
+  if (game === HOME) homeSince = bigScreenNow();
   if (s && s.g !== game && !mayCloseGame()) myGame = game;
   else {
     myGame = undefined;
-    if (s?.g !== game) {
+    // The captain can take the remote of a TV home someone else opened
+    const take = game === HOME && s?.by !== party.selfId && mayCloseGame();
+    if (s?.g !== game || take) {
       party.stageGame.set({ g: game, by: party.selfId, at: Date.now() }).then(onStageGame, (e) => toast(errorText(e), 'error'));
       return;
     }
@@ -4559,6 +4573,53 @@ function playGame(game: string): void {
   renderStageGame();
   applyLayout();
 }
+
+// ---------- TV home: apps on the big screen, run by whoever opened it (tvhome.ts) ----------
+/** What is on the big screen besides the TV home, so the home can step aside when the person with the remote starts something. */
+const bigScreenNow = () => `${party?.movie.get()?.id ?? ''}|${shareTakesStage()}`;
+let homeSince = '';
+function leaveHome(): void {
+  if (roomGame()?.g === HOME && mayCloseGame()) party.stageGame.set(null).then(onStageGame, (e) => toast(errorText(e), 'error'));
+  else if (gameUp() === HOME) {
+    myGame = roomGame() ? null : undefined;
+    renderStageGame();
+  }
+}
+const tvApps: TvApp[] = [
+  { name: 'YouTube', icon: 'play2', run: () => openBrowse('youtube') },
+  { name: 'Free films', icon: 'film', run: () => openBrowse('films') },
+  { name: 'Stremio', icon: 'diamond', run: () => showSiteOnScreen('https://web.stremio.com/', 'Stremio') },
+  { name: 'A film from this computer', icon: 'upload', run: () => fileInput.click() },
+  {
+    name: 'Music',
+    icon: 'disc',
+    run: () => {
+      leaveHome();
+      if (!vizShown()) window.setTimeout(() => !vizShown() && toggleViz(), 400);
+    },
+  },
+  { name: 'Eight Ball', icon: 'game', run: () => playGame('pool.html') },
+  { name: 'Pinch Shot', icon: 'target', run: () => playGame('play.html') },
+  { name: 'An app or window', icon: 'window', run: () => presentApp() },
+  { name: 'Send to a real TV', icon: 'tv', run: () => $('tv-btn').click() },
+  { name: 'Change the view', icon: 'wallpaper', run: () => tvHome.nextScene() },
+];
+const tvHome = new TvHome($('tv-home'), {
+  apps: () => tvApps,
+  sites: () => loadSites().map((s) => ({ name: s.name, run: () => openSite(s) })),
+  mayDrive: () => !roomGame() || roomGame()?.by === party.selfId,
+  driver: () => nameOf(roomGame()?.by ?? ''),
+  calm: calmMotion,
+  send: (d) => {
+    if (roomGame()?.g === HOME) party.game.send({ g: HOME, d }).catch(() => undefined);
+  },
+  say: (text) => toast(text),
+});
+window.setInterval(() => {
+  if (gameUp() === HOME && roomGame()?.by === party.selfId && bigScreenNow() !== homeSince) leaveHome();
+}, 400);
+$('home-btn').addEventListener('click', () => openGames(HOME));
+$('add-home-btn').addEventListener('click', () => openGames(HOME));
 
 /** The start page has no big screen, so there a game covers the whole page. */
 function showGame(game: string | null): void {
@@ -4652,6 +4713,7 @@ function toastAction(text: string, label: string, act: () => void, ms = 20000): 
 }
 
 function onGameMessage(msg: { g?: unknown; d?: unknown }, userId: string): void {
+  if (msg?.g === HOME && userId === roomGame()?.by) return tvHome.mirror(msg.d);
   if (!isGame(msg?.g) || party.isWaiting(userId)) return;
   if (gameHello === msg.g) return toGame({ opi: 'game-msg', from: userId, d: msg.d });
   const d = msg.d as { t?: unknown } | null;
