@@ -8,7 +8,7 @@ if (!videoPath) {
   process.exit(2);
 }
 const { check, state } = makeChecker();
-const browser = await launch();
+const [browser, browser2] = await Promise.all([launch(), launch()]); // one each: sharing makes the film stand still
 const has = (p, sel, cls) => p.$eval(sel, (e, c) => e.classList.contains(c), cls);
 const isOpen = (p, id) => p.evaluate((i) => document.getElementById(i).open, id);
 const blur = (p) => p.evaluate(() => document.activeElement?.blur());
@@ -19,7 +19,7 @@ try {
   await join(cap, 'Cap', siteUrl, { cam: true, mic: true });
   await waitFor(() => cap.$eval('#status', (e) => e.textContent.includes('captain')));
   const roomUrl = cap.url();
-  const friend = await person(browser, 'friend', { pro: false });
+  const friend = await person(browser2, 'friend', { pro: false });
   await join(friend, 'Friend', roomUrl, { cam: false, mic: true });
   check('two people in the room', !!(await waitFor(async () => (await cap.$$('.tile')).length === 2 && (await friend.$$('.tile')).length === 2, 30000)));
 
@@ -120,7 +120,7 @@ try {
   console.log('test crashed:', err);
   state.failed++;
 } finally {
-  await browser.close();
+  await Promise.all([browser.close(), browser2.close()]);
 }
 console.log(`\n${state.passed}/${state.passed + state.failed} passed`);
 process.exit(state.failed ? 1 : 0);

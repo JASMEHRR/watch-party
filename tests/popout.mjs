@@ -7,7 +7,7 @@ import { launch, person, join, waitFor, makeChecker, sleep } from './helpers.mjs
 const [siteUrl = 'http://localhost:4173/', headed] = process.argv.slice(2);
 const YT_LINK = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
 const { check, state } = makeChecker();
-const browser = await launch([], headed !== 'headed');
+const [browser, browser2] = await Promise.all([1, 2].map(() => launch([], headed !== 'headed'))); // one each: sharing makes the film stand still
 const toasts = (p) => p.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | '));
 try {
   const host = await person(browser, 'host');
@@ -15,7 +15,7 @@ try {
   host.on('pageerror', (e) => errors.push(e.message));
   await join(host, 'Host', siteUrl);
   await waitFor(() => host.$eval('#status', (e) => e.textContent.includes('captain')));
-  const friend = await person(browser, 'friend');
+  const friend = await person(browser2, 'friend');
   await join(friend, 'Friend', host.url());
   await waitFor(() => host.$$eval('.tile', (t) => t.length === 2), 30000);
 
@@ -111,7 +111,7 @@ try {
   console.log('crashed:', err);
   state.failed++;
 } finally {
-  await browser.close();
+  await Promise.all([browser.close(), browser2.close()]);
 }
 console.log(`${state.passed}/${state.passed + state.failed} passed`);
 process.exit(state.failed ? 1 : 0);

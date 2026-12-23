@@ -36,7 +36,9 @@ function check(name, ok, note = '') {
 }
 
 const SPEECH = process.env.OPI_SPEECH || 'E:/imp/scratch/watch-party/speech.wav';
-const browser = await chromium.launch({
+// A browser each, as in real life: two people sharing one make the film stand still
+const browsers = [];
+const open = () => chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: true,
   args: [
@@ -50,6 +52,8 @@ const browser = await chromium.launch({
   ],
 });
 async function person(label) {
+  const browser = await open();
+  browsers.push(browser);
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
   await knownVisitor(ctx);
   await steadyControls(ctx);
@@ -131,7 +135,7 @@ try {
   const webOk = await waitFor(() => friend.evaluate(() => document.getElementById('player').readyState >= 2 && /Downloaded|Saved on this device/.test(document.getElementById('movie-sub').textContent)), 30000);
   check('a pasted web video is sent ahead to the friend', !!webOk, (await host.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | '))) + ' friend:' + JSON.stringify(await friend.evaluate(() => ({ src: document.getElementById('player').src, rs: document.getElementById('player').readyState, m: window.opiMedia() }))) + ' host:' + JSON.stringify(await host.evaluate(() => ({ src: document.getElementById('player').src, m: window.opiMedia() }))));
   if (webOk) {
-    await host.$eval('#player', (v) => v.play());
+    await host.$eval('#player', (v) => void v.play().catch(() => undefined));
     const synced = await waitFor(() => friend.$eval('#player', (v) => !v.paused), 10000);
     check('web link plays in sync', !!synced);
     await host.$eval('#player', (v) => v.pause());
@@ -206,7 +210,7 @@ try {
   });
   await host.$eval('#player', async (v) => {
     v.currentTime = v.duration - 2;
-    await v.play();
+    v.play().catch(() => undefined);
   });
   const warned = await waitFor(() => friend.$eval('.leave-warning', (e) => e.textContent.includes('Leaving the room in')).catch(() => false), 20000);
   check('auto leave warns when the movie ends', !!warned);
@@ -251,7 +255,7 @@ try {
   console.error('Test crashed:', err);
   failed++;
 } finally {
-  await browser.close();
+  await Promise.all(browsers.map((b) => b.close()));
   console.log(`\n${passed}/${passed + failed} passed`);
   process.exit(failed ? 1 : 0);
 }
