@@ -31,6 +31,15 @@
 27. done Found while filming: the first blur hid your face too for about 9 seconds. Now about 2 on a quiet laptop (about 5 the very first time, with the download), and it says "Finding you" meanwhile.
 28. done Design check: clearer example text in boxes, a more readable TV pairing page, no wrong poster on the TV home.
 29. done Landing page pictures and the walkthrough video show the real TV home, the real Earthrise and the blur
+30. done Hide a shared screen completely, in every layout, with a way to bring it back
+31. done Pool: the guide lines are too big
+32. done Pool: the cue swings when you try to pull it back
+33. done Pool: an aim wheel for fine turns
+34. done Pool: click to aim
+35. done Pool: tick tick tick when your time runs out
+36. done Pool: keep score when you play the same person again
+37. done Pool: if both ask for a rematch it starts by itself
+38. done Pool: play for something: money (pretend coins), a wish or a dare; both agree first, and what is owed stays listed
 
 ## Blocked on JasMehr
 - Republish firestore.rules in the Firebase console.

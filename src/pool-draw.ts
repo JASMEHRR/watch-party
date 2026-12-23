@@ -374,8 +374,9 @@ export function drawShadow(ctx: CanvasRenderingContext2D, x: number, y: number, 
 }
 
 // ---------- The cue and the aim lines (ctx in table units) ----------
+export const CUE_LENGTH = 470;
 export function drawCue(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, back: number, alpha = 1): void {
-  const LEN = 470;
+  const LEN = CUE_LENGTH;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle + Math.PI); // along the stick, away from the ball
@@ -419,39 +420,37 @@ export function drawCue(ctx: CanvasRenderingContext2D, x: number, y: number, ang
   ctx.restore();
 }
 
-export function drawAimLines(ctx: CanvasRenderingContext2D, cue: Ball, pv: Preview, legal: boolean): void {
+/** Thin lines, the same on every screen: px is one screen pixel in table units. */
+export function drawAimLines(ctx: CanvasRenderingContext2D, cue: Ball, pv: Preview, legal: boolean, px: number): void {
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const main = legal ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 132, 118, 0.95)';
-  const line = (pts: Array<{ x: number; y: number }>, color: string, width: number) => {
+  const main = legal ? 'rgba(255, 255, 255, 0.62)' : 'rgba(255, 132, 118, 0.85)';
+  const line = (pts: Array<{ x: number; y: number }>, color: string) => {
     if (pts.length < 2) return;
     ctx.beginPath();
     pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
     ctx.strokeStyle = color;
-    ctx.lineWidth = width;
     ctx.stroke();
   };
+  ctx.lineWidth = px;
   const d = Math.hypot(pv.x - cue.x, pv.y - cue.y) || 1;
   const ux = (pv.x - cue.x) / d;
   const uy = (pv.y - cue.y) / d;
-  if (d > R * 2) line([{ x: cue.x + ux * R, y: cue.y + uy * R }, { x: pv.x - ux * R, y: pv.y - uy * R }], main, 1.5);
+  if (d > R * 2) line([{ x: cue.x + ux * R, y: cue.y + uy * R }, { x: pv.x - ux * R, y: pv.y - uy * R }], main);
   ctx.beginPath();
-  ctx.arc(pv.x, pv.y, R - 0.6, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-  ctx.fill();
+  ctx.arc(pv.x, pv.y, R - 1.5, 0, Math.PI * 2);
   ctx.strokeStyle = main;
-  ctx.lineWidth = 1.5;
   ctx.stroke();
   if (!legal) {
     // A crossed ring: this ball is not yours to hit first.
     ctx.beginPath();
-    ctx.moveTo(pv.x - R * 0.6, pv.y - R * 0.6);
-    ctx.lineTo(pv.x + R * 0.6, pv.y + R * 0.6);
+    ctx.moveTo(pv.x - R * 0.5, pv.y - R * 0.5);
+    ctx.lineTo(pv.x + R * 0.5, pv.y + R * 0.5);
     ctx.stroke();
   } else {
-    line(pv.object, 'rgba(255, 224, 138, 0.95)', 2);
-    line(pv.white, 'rgba(255, 255, 255, 0.55)', 1.5);
+    line(pv.object, 'rgba(255, 224, 138, 0.9)');
+    line(pv.white, 'rgba(255, 255, 255, 0.4)');
   }
   ctx.restore();
 }

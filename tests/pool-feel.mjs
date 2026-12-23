@@ -22,19 +22,50 @@ async function mouse() {
   await p.click('#vs-friend');
   check('the power bar and the spin ball are there', (await p.isVisible('#power')) && (await p.isVisible('#spin-btn')));
   const rack = await at(p, 750, 250);
-  await p.mouse.move(rack.x, rack.y - 6);
+  const first = (await waitFor(() => aim(p), 3000, 30)).angle; // the cue shows with the next drawn picture
+  await p.mouse.move(rack.x, rack.y + 150);
+  await p.mouse.move(rack.x - 700, rack.y - 100, { steps: 5 });
+  await p.waitForTimeout(60);
+  check('moving the mouse around does not move the cue', (await aim(p)).angle === first);
+  await p.mouse.click(rack.x, rack.y - 6);
   await p.waitForTimeout(80);
-  check('the cue points where the mouse is', Math.abs((await aim(p)).angle) < 0.05, JSON.stringify(await aim(p)));
+  const white = await at(p, (await st(p)).cue.x, (await st(p)).cue.y);
+  const want = Math.atan2(rack.y - 6 - white.y, rack.x - white.x);
+  check('a click points the cue there and does not shoot', Math.abs((await aim(p)).angle - want) < 0.002 && (await st(p)).phase === 'aim', JSON.stringify(await aim(p)));
   const lines = await p.evaluate(() => window.opiPool.lines());
   check('lines show where both balls go', lines.ball !== null && lines.object > 1 && lines.white.length > 1, JSON.stringify(lines));
-  await p.mouse.down();
-  await p.mouse.up();
+  // Taking the cue itself, off its middle and with a shaky hand: the aim must not move at all.
   const held = (await aim(p)).angle;
-  await p.mouse.move(rack.x - 300, rack.y + 200, { steps: 4 });
-  check('a plain click holds the aim still and does not shoot', (await aim(p)).angle === held && (await aim(p)).locked && (await st(p)).phase === 'aim');
+  await p.mouse.move(white.x - 90, white.y + 9);
+  check('over the cue the pointer turns into a hand', (await p.$eval('#stage', (c) => c.style.cursor)) === 'grab');
+  await p.mouse.down();
+  const seen = [];
+  for (const [dx, dy] of [[-12, 5], [-40, -14], [-70, 22], [-95, -25], [-60, 30], [-30, -20]]) {
+    await p.mouse.move(white.x - 90 + dx, white.y + 9 + dy, { steps: 3 });
+    seen.push(await aim(p));
+  }
+  check('pulling the cue back changes only the power', seen.every((a) => a.angle === held && a.drag === 'pull') && seen[3].power > seen[0].power, JSON.stringify(seen.map((a) => [a.angle, +a.power.toFixed(2)])));
+  await p.mouse.move(white.x - 86, white.y + 9, { steps: 3 });
+  await p.mouse.up();
+  check('pushing it back in takes no shot and keeps the aim', (await st(p)).phase === 'aim' && (await aim(p)).angle === held);
+  // A drag on the table turns the cue, gently even right beside the white.
+  await p.mouse.move(white.x + 20, white.y + 60);
+  await p.mouse.down();
+  await p.mouse.move(white.x + 60, white.y + 60, { steps: 4 });
+  await p.mouse.up();
+  const near = Math.abs((await aim(p)).angle - held);
+  check('dragging close to the white turns it gently', near > 0.02 && near < 0.35, near.toFixed(3));
+  await p.mouse.click(rack.x, rack.y - 6);
+  const again = (await aim(p)).angle;
   await p.mouse.wheel(0, 100);
   await p.waitForTimeout(60);
-  check('the wheel turns the cue by a hair', Math.abs((await aim(p)).angle - held - 0.0025) < 1e-6);
+  check('the mouse wheel turns the cue by a hair', Math.abs((await aim(p)).angle - again - 0.00252) < 1e-6);
+  const aw = await p.locator('#aim-wheel').boundingBox();
+  await p.mouse.move(aw.x + aw.width / 2, aw.y + 100);
+  await p.mouse.down();
+  await p.mouse.move(aw.x + aw.width / 2, aw.y + 200, { steps: 5 });
+  await p.mouse.up();
+  check('the aim wheel turns it finely: 100 pixels are about 5 degrees', Math.abs((await aim(p)).angle - again - 0.00252 - 0.09) < 1e-6, String((await aim(p)).angle - again));
 
   await p.click('#spin-btn');
   const b = await p.locator('#spin-ball').boundingBox();
@@ -63,7 +94,17 @@ async function mouse() {
   check('spin goes back to the middle after a shot', (await p.evaluate(() => window.opiPool.aim()?.spin.y ?? 0)) === 0);
   const s = await st(p);
   if (s.phase === 'aim') {
-    await p.evaluate(() => window.opiPool.clock(4000));
+    await p.evaluate(() => window.opiPool.clock(14000));
+    await p.waitForTimeout(700);
+    const quiet = await p.evaluate(() => window.opiPool.ticks());
+    await p.evaluate(() => window.opiPool.clock(8100));
+    await p.waitForTimeout(2150);
+    const slow = (await p.evaluate(() => window.opiPool.ticks())) - quiet;
+    await p.evaluate(() => window.opiPool.clock(5100));
+    await p.waitForTimeout(2150);
+    const fast = (await p.evaluate(() => window.opiPool.ticks())) - quiet - slow;
+    check('the clock ticks once a second near the end, then twice a second', quiet === 0 && slow >= 2 && slow <= 3 && fast >= 4 && fast <= 5, JSON.stringify([quiet, slow, fast]));
+    await p.evaluate(() => window.opiPool.clock(2900));
     await p.waitForTimeout(400);
     check('the clock runs around whose turn it is', await p.$eval(`#seat-${s.turn}`, (e) => e.classList.contains('hurry') && Number(e.style.getPropertyValue('--left')) < 0.2));
     await p.evaluate(() => window.opiPool.clock(0));
@@ -90,13 +131,30 @@ async function phone() {
   await touch('#stage', 'pointerup', cue.x + 40, cue.y + 200);
   const turned = (await aim(p)).angle - before;
   check('on a phone a drag turns the cue and does not shoot', Math.abs(Math.abs(turned) - Math.atan2(40, 200)) < 0.02 && (await st(p)).phase === 'aim', String(turned));
+  // A finger on the cue itself pulls it back, and a wobble sideways does not turn it. The table stands upright here.
+  const start = (await aim(p)).angle;
+  await p.evaluate(() => window.opiPool.toScreen(750, 250)).then((to) => touch('#stage', 'pointerdown', to.x, to.y).then(() => touch('#stage', 'pointerup', to.x, to.y)));
+  const kept = (await aim(p)).angle;
+  check('a tap points the cue there', Math.abs(kept) < 0.01 && kept !== start, String(kept));
+  await touch('#stage', 'pointerdown', cue.x + 14, cue.y - 60);
+  for (const [x, y] of [[4, -72], [30, -90], [-2, -110]]) await touch('#stage', 'pointermove', cue.x + x, cue.y + y);
+  const pulled = await aim(p);
+  check('a finger pulls the cue back without turning it', pulled.angle === kept && pulled.power > 0.1, JSON.stringify(pulled));
+  await touch('#stage', 'pointermove', cue.x + 14, cue.y - 58);
+  await touch('#stage', 'pointerup', cue.x + 14, cue.y - 58);
+  check('and pushed back it takes no shot', (await st(p)).phase === 'aim');
+  const wheel = await p.locator('#aim-wheel').boundingBox();
+  await touch('#aim-wheel', 'pointerdown', wheel.x + 100, wheel.y + 15);
+  await touch('#aim-wheel', 'pointermove', wheel.x + 140, wheel.y + 15);
+  await touch('#aim-wheel', 'pointerup', wheel.x + 140, wheel.y + 15);
+  check('the wheel under the table turns it finely', Math.abs((await aim(p)).angle - kept + 0.036) < 1e-6, String((await aim(p)).angle - kept));
   await p.screenshot({ path: `${shots}/pool-phone.png` });
   const bar = await p.locator('#power').boundingBox();
   await touch('#power', 'pointerdown', bar.x + 10, bar.y + 20);
   await touch('#power', 'pointermove', bar.x + 10, bar.y + 20 + bar.height);
   await touch('#power', 'pointerup', bar.x + 10, bar.y + 20 + bar.height);
   check('and the bar shoots', (await st(p)).phase === 'rolling');
-  const fit = await p.evaluate(() => [...document.querySelectorAll('.hud .seat, .hud .icon, #power, #spin-btn')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }));
+  const fit = await p.evaluate(() => [...document.querySelectorAll('.hud .seat, .hud .icon, #power, #spin-btn, #aim-wheel')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }));
   check('everything fits the phone', fit);
 }
 

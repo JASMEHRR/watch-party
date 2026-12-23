@@ -2608,8 +2608,27 @@ function sharers(): Array<[string, MediaStream]> {
   return list;
 }
 
+/**
+ * Shared screens you hid, for yourself only: gone from the middle, the cameras and the pop-out until you press Show.
+ * The sound goes on (it has its own Mute). A new share is a new choice, so it shows.
+ */
+const hiddenShares = new Set<string>(JSON.parse(sessionStorage.getItem('wp-hidden-shares') ?? '[]') as string[]);
+const shownShares = (): Array<[string, MediaStream]> => sharers().filter((s) => !hiddenShares.has(shareId(s)));
+function hideShare(share: [string, MediaStream], hide: boolean): void {
+  shareTold?.remove();
+  if (hide) hiddenShares.add(shareId(share));
+  else hiddenShares.delete(shareId(share));
+  sessionStorage.setItem('wp-hidden-shares', JSON.stringify([...hiddenShares].slice(-20)));
+  if (document.fullscreenElement?.classList.contains('screen-tile')) void document.exitFullscreen();
+  renderScreens();
+  renderPipCall();
+  renderPipBar();
+  repaintMovie();
+}
+
 function renderScreens(): void {
-  const list = sharers();
+  const shown = shownShares();
+  const list = [...shown, ...sharers().filter((s) => !shown.some(([id]) => id === s[0]))]; // hidden ones last
   const keep = new Set(list.map(([id]) => id));
   for (const [id, t] of screenTiles) {
     if (!keep.has(id) || !list.some(([i, s]) => i === id && s === t.stream)) {
@@ -2633,6 +2652,13 @@ function renderScreens(): void {
       label.className = 'screen-label';
       const name = document.createElement('span');
       name.textContent = self ? 'You are sharing your screen' : `${nameOf(userId)}'s screen`;
+      const hide = document.createElement('button');
+      hide.type = 'button';
+      hide.className = 'make-host share-hide';
+      hide.dataset.icon = 'eyeOff';
+      hide.textContent = 'Hide';
+      hide.title = self ? 'Take it off your own screen. The others still see it.' : 'Take it off your screen. The others still see it.';
+      hide.addEventListener('click', () => hideShare([userId, stream], true));
       const big = document.createElement('button');
       big.type = 'button';
       big.className = 'make-host';
@@ -2653,7 +2679,7 @@ function renderScreens(): void {
         stream.addEventListener('addtrack', renderShareLabels);
         label.append(mute);
       }
-      label.append(move, big);
+      label.append(hide, move, big);
       if (self && canSteerTab()) label.append(...tabSteerButtons(video));
       if (!self) {
         const note = document.createElement('span');
@@ -2673,9 +2699,10 @@ function renderScreens(): void {
       t = { el, video, stream };
       screenTiles.set(userId, t);
     }
+    t.el.hidden = i >= shown.length; // still playing, so its sound goes on
     if (screensEl.children[i] !== t.el) screensEl.insertBefore(t.el, screensEl.children[i] ?? null);
   });
-  screensEl.hidden = list.length === 0;
+  screensEl.hidden = shown.length === 0;
   applyLayout(); // a new share takes the middle; when it ends, your own layout comes back
 }
 
@@ -2701,9 +2728,10 @@ function muteShare(share: [string, MediaStream]): void {
   if (!mutedShares.delete(key)) mutedShares.add(key);
   renderShareLabels();
 }
-/** The buttons on each shared screen, and the small bar that stands in for it on the Big screen while it is aside. */
+/** The buttons on each shared screen, and the small bar that stands in for one that is aside or hidden. */
 function renderShareLabels(): void {
   if (!party?.selfId) return;
+  const shown = shownShares();
   const list = sharers();
   const middle = stage.classList.contains('share-on-stage');
   for (const share of list) {
@@ -2721,15 +2749,24 @@ function renderShareLabels(): void {
     }
     const move = t.el.querySelector<HTMLButtonElement>('.share-move');
     if (move) {
-      move.hidden = share !== list[0] || !!gameUp();
+      move.hidden = share[0] !== shown[0]?.[0] || !!gameUp();
       move.textContent = middle ? 'Move aside' : 'Put in the middle';
     }
   }
-  const first = list[0];
+  const gone = list.find((s) => hiddenShares.has(shareId(s)));
+  const first = gone ?? shown[0];
   const bar = shareAsideBar;
-  bar.hidden = !first || middle || !!gameUp() || app.dataset.layout !== 'big';
+  bar.hidden = !first || (!gone && (middle || !!gameUp() || app.dataset.layout !== 'big'));
+  // Over the picture on the Big screen; in the other layouts it stands where the shared screen would be, with the cameras
+  const side = app.dataset.layout !== 'big' && !!screensHome.parent;
+  if (side && bar.parentElement !== screensHome.parent) screensHome.parent!.prepend(bar);
+  else if (!side && bar.parentElement !== stage) stage.append(bar);
   if (bar.hidden || !first) return;
-  shareAsideName.textContent = first[0] === party.selfId ? 'Your shared screen' : `${nameOf(first[0])}'s screen`;
+  bar.classList.toggle('gone', !!gone);
+  const whose = first[0] === party.selfId ? 'Your shared screen' : `${nameOf(first[0])}'s screen`;
+  shareAsideName.textContent = gone ? `${whose} is hidden` : whose;
+  $('share-aside-show').textContent = gone ? 'Show' : 'Put in the middle';
+  $('share-aside-hide').hidden = !!gone;
   const mute = shareAsideMute;
   mute.hidden = first[0] === party.selfId || !first[1].getAudioTracks().length;
   const off = mutedShares.has(shareId(first));
@@ -2928,7 +2965,7 @@ function renderFloat(): void {
 const screenMinis = new Map<string, { el: HTMLElement; stream: MediaStream }>();
 function renderFloatScreens(): void {
   // A screen already filling the middle doesn't need a second copy in the camera box.
-  const list = stage.classList.contains('share-on-stage') ? [] : sharers().filter(([id]) => id !== party.selfId && !boxHidden.has(`screen:${id}`));
+  const list = stage.classList.contains('share-on-stage') ? [] : shownShares().filter(([id]) => id !== party.selfId && !boxHidden.has(`screen:${id}`));
   for (const [id, t] of screenMinis) {
     if (!list.some(([i, s]) => i === id && s === t.stream)) {
       t.el.remove();
@@ -2951,13 +2988,9 @@ function renderFloatScreens(): void {
     close.type = 'button';
     close.className = 'mini-hide';
     close.textContent = '×';
-    close.title = 'Take this screen out of the box';
+    close.title = 'Hide this screen';
     close.setAttribute('aria-label', close.title);
-    close.addEventListener('click', () => {
-      boxHidden.add(`screen:${userId}`);
-      sessionStorage.setItem('wp-box-hidden', JSON.stringify([...boxHidden]));
-      renderFloat();
-    });
+    close.addEventListener('click', () => hideShare([userId, stream], true));
     el.append(video, name, close);
     camFloatTiles.append(el); // after the cameras, so their order stays put
     screenMinis.set(userId, { el, stream });
@@ -3091,7 +3124,10 @@ function pipMode(): 'movie' | 'call' | null {
 /** You took the shared screen out of the pop-out. */
 let pipNoShare = sessionStorage.getItem('wp-pip-no-share') === '1';
 function togglePipShare(): void {
-  pipNoShare = !pipNoShare;
+  const first = sharers()[0];
+  const hidden = !!first && !shownShares().length;
+  pipNoShare = hidden ? false : !pipNoShare;
+  if (hidden) hideShare(first, false); // it was hidden everywhere, so this brings it back
   sessionStorage.setItem('wp-pip-no-share', pipNoShare ? '1' : '0');
   if (pipFilled === 'movie') pipShareInMovie();
   renderPipCall();
@@ -3287,8 +3323,9 @@ function renderPipBar(): void {
   if (share) {
     share.hidden = !sharers().length;
     share.dataset.icon = 'screen';
-    share.classList.toggle('off', pipNoShare);
-    share.title = pipNoShare ? 'Show the shared screen here' : 'Take the shared screen out of this window';
+    const off = pipNoShare || !shownShares().length;
+    share.classList.toggle('off', off);
+    share.title = off ? 'Show the shared screen here' : 'Take the shared screen out of this window';
     share.setAttribute('aria-label', share.title);
   }
   const back = btn('back');
@@ -3310,7 +3347,7 @@ function renderPipCall(): void {
   const doc = pipCall.ownerDocument;
   const online = party.online();
   const people = [party.selfId, ...[...online].filter((id) => id !== party.selfId)];
-  const share = pipNoShare ? undefined : sharers()[0];
+  const share = pipNoShare ? undefined : shownShares()[0];
   const keys = share ? [`screen:${share[0]}`, ...people] : people;
   pipCall.classList.toggle('has-share', !!share);
   pipCall.dataset.count = String(people.length);
@@ -5179,12 +5216,14 @@ const savedLayout = localStorage.getItem('wp-layout') as Layout | null;
 let wantedLayout: Layout = savedLayout && LAYOUTS.includes(savedLayout) ? savedLayout : 'big';
 /** Who shares first, as a key that changes each time a new share starts. Empty when nobody shares. */
 function shareKey(): string {
-  const first = party?.selfId ? sharers()[0] : undefined;
+  const first = party?.selfId ? shownShares()[0] : undefined;
   return first ? `${first[0]}:${first[1].id}` : '';
 }
 /** Where you put the shared screen yourself: in the middle, or aside with the cameras. A new share starts fresh. */
 let shareWish: { key: string; middle: boolean } | null = null;
 let shareToldFor = '';
+/** The notice that someone shares. It goes once you moved or hid the screen, so it never covers the Show button. */
+let shareTold: Element | null = null;
 /** A shared screen takes the middle while no movie is playing, unless you moved it. */
 function shareTakesStage(): boolean {
   const key = shareKey();
@@ -5193,8 +5232,9 @@ function shareTakesStage(): boolean {
 }
 /** The button on a shared screen: take it out of the middle, or put it back. Only on your own screen. */
 function moveShare(middle: boolean): void {
+  shareTold?.remove();
   shareWish = { key: shareKey(), middle };
-  if (!middle) boxHidden.delete(`screen:${sharers()[0]?.[0] ?? ''}`); // aside means the camera box, not gone
+  if (!middle) boxHidden.delete(`screen:${shownShares()[0]?.[0] ?? ''}`); // aside means the camera box, not gone
   applyLayout();
   renderShareLabels();
 }
@@ -5211,8 +5251,11 @@ function applyLayout(): void {
   const key = shareKey();
   if (sharing && !gameUp() && shareToldFor !== key) {
     shareToldFor = key;
-    const who = sharers()[0]?.[0];
-    if (who && who !== party.selfId) toast(`${nameOf(who)} is sharing their screen, so it's in the middle. "Move aside" on it puts it with the cameras.`);
+    const who = shownShares()[0]?.[0];
+    if (who && who !== party.selfId) {
+      toast(`${nameOf(who)} is sharing their screen. Hide or Move aside, on the picture, take it out of your way.`);
+      shareTold = toastsEl.lastElementChild;
+    }
   }
   placeScreens();
   if (party?.selfId) renderFloat();
@@ -5305,10 +5348,20 @@ layoutSelect.addEventListener('change', () => {
   setLayout(layout);
   syncLockToMe();
 });
-$('share-aside-show').addEventListener('click', () => moveShare(true));
+/** The share the small bar speaks for: a hidden one first, else the one that is aside. */
+const barShare = (): [string, MediaStream] | undefined => sharers().find((s) => hiddenShares.has(shareId(s))) ?? shownShares()[0];
+$('share-aside-show').addEventListener('click', () => {
+  const s = barShare();
+  if (s && hiddenShares.has(shareId(s))) hideShare(s, false);
+  else moveShare(true);
+});
+$('share-aside-hide').addEventListener('click', () => {
+  const s = barShare();
+  if (s) hideShare(s, true);
+});
 shareAsideMute.addEventListener('click', () => {
-  const first = sharers()[0];
-  if (first) muteShare(first);
+  const s = barShare();
+  if (s) muteShare(s);
 });
 crewBtn.addEventListener('click', () => {
   const open = app.classList.toggle('crew-open');

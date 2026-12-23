@@ -14,8 +14,9 @@
     <div id="hand-dot" hidden></div>
     <p class="hint" id="cam-tip" aria-live="polite" hidden></p>
     <header class="hud">
-      <div class="seat" id="seat-0"><span class="seat-face" aria-hidden="true"></span><span class="seat-text"><b class="seat-name"></b><span class="seat-group"></span></span></div>
-      <div class="seat right" id="seat-1"><span class="seat-face" aria-hidden="true"></span><span class="seat-text"><b class="seat-name"></b><span class="seat-group"></span></span></div>
+      <div class="seat" id="seat-0"><span class="seat-face" aria-hidden="true"></span><span class="seat-text"><b class="seat-name"></b><span class="seat-group"></span></span><b class="seat-wins" hidden></b></div>
+      <div class="seat right" id="seat-1"><span class="seat-face" aria-hidden="true"></span><span class="seat-text"><b class="seat-name"></b><span class="seat-group"></span></span><b class="seat-wins" hidden></b></div>
+      <p class="deal" id="deal" hidden></p>
       <div class="tools">
         <button type="button" class="icon" id="camera" aria-label="Play with your hand on the camera" title="Play with your hand on the camera" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg></button>
         <button type="button" class="icon" id="restart" aria-label="New game" title="New game (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg></button>
@@ -31,23 +32,49 @@
         <button type="button" id="spin-none">Centre</button>
       </div>
     </div>
+    <div class="aim-wheel" id="aim-wheel" role="slider" aria-label="Fine aim. Slide it to turn the cue a little" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0" title="Slide to turn the cue a little" hidden></div>
     <div class="card" id="card">
       <h1 id="card-title">Eight Ball</h1>
-      <p id="card-text">Point, pull back, let go. Sink your seven, then the eight.</p>
+      <p id="card-text">Click where to aim, pull the cue back, let go. Sink your seven, then the eight.</p>
+      <p class="score-line" id="score-line" hidden></p>
+      <p class="offer" id="offer" hidden></p>
       <div class="level-pick" id="levels" role="group" aria-label="How good the computer is">
         <span>Computer</span>
         <button type="button" data-level="easy">Easy</button>
         <button type="button" data-level="normal">Normal</button>
         <button type="button" data-level="hard">Hard</button>
       </div>
+      <div class="stake" id="stake" hidden>
+        <div class="level-pick" id="stake-kinds" role="group" aria-label="What you play for">
+          <span>Play for</span>
+          <button type="button" data-kind="fun">Fun</button>
+          <button type="button" data-kind="coins">Money</button>
+          <button type="button" data-kind="wish">A wish</button>
+          <button type="button" data-kind="dare">A dare</button>
+        </div>
+        <div class="level-pick" id="stake-coins" role="group" aria-label="How many coins">
+          <button type="button" data-coins="50">50</button>
+          <button type="button" data-coins="100">100</button>
+          <button type="button" data-coins="250">250</button>
+          <button type="button" data-coins="500">500</button>
+        </div>
+        <input id="stake-words" type="text" maxlength="120" autocomplete="off" />
+        <p class="small" id="stake-note"></p>
+      </div>
       <div class="card-btns">
         <button type="button" class="go" id="vs-room" hidden>Play someone here</button>
         <button type="button" class="go" id="join-room" hidden></button>
+        <button type="button" class="go" id="deal-yes" hidden>Deal, play</button>
+        <button type="button" id="for-fun" hidden>Play for fun</button>
         <button type="button" id="watch-room" hidden></button>
         <button type="button" id="cancel-room" hidden>Cancel</button>
         <button type="button" class="go" id="vs-computer">Play the computer</button>
         <button type="button" id="vs-friend">Two players here</button>
       </div>
+      <section class="owed" id="owed" aria-label="Wishes and dares not done yet" hidden>
+        <h2>Not done yet</h2>
+        <ul id="owed-list"></ul>
+      </section>
     </div>
     <p class="hint" id="turn-line" aria-live="polite" hidden></p>
     <script type="module" src="/src/pool.ts"></script>

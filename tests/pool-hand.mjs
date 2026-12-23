@@ -28,9 +28,13 @@ try {
   let t = 1000;
   const feed = async (x, y, open, n = 1) => { for (let i = 0; i < n; i++) { await p.evaluate(([h, tt]) => window.opiPool.hands([h], tt), [hand(x, y, open), (t += 40)]); await sleep(40); } };
   await feed(start.x, start.y, true, 6);
-  check('a hand over the table shows the marker', await p.$eval('#hand-dot', (e) => !e.hidden));
-  await feed(start.x, start.y, false, 4); // pinch
-  check('pinching takes the cue', await p.$eval('#hand-dot', (e) => e.classList.contains('pinched')));
+  check('a hand over the table shows the marker', !!(await waitFor(() => p.$eval('#hand-dot', (e) => !e.hidden), 1500, 30)));
+  const pointed = (await p.evaluate(() => window.opiPool.aim())).angle;
+  for (const dip of [0.015, 0.03]) await feed(start.x, start.y + dip, true); // closing the fingers pulls the hand down a little
+  await feed(start.x, start.y + 0.04, false, 4); // pinch
+  const taken = (await p.evaluate(() => window.opiPool.aim())).angle;
+  check('closing the fingers does not turn the cue', Math.abs(taken - pointed) < 0.01, (taken - pointed).toFixed(4));
+  check('pinching takes the cue', !!(await waitFor(() => p.$eval('#hand-dot', (e) => e.classList.contains('pinched')), 1500, 30)) && (await p.evaluate(() => window.opiPool.aim()?.drag)) === 'pull');
   // Pull back (away from the cue ball, to the left on screen = right on the mirrored camera picture).
   for (let i = 1; i <= 12; i++) {
     const s = toCam(cue.x + 240 - i * 15, cue.y);

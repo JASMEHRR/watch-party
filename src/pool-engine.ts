@@ -376,7 +376,7 @@ export class Game {
   constructor(players: [Player, Player], random: () => number = Math.random) {
     this.players = players;
     this.balls = rack(random);
-    this.message = `${verb(players[0].name, 'breaks', 'break')}. Move the white ball if you like, then pull back and let go.`;
+    this.message = `${verb(players[0].name, 'breaks', 'break')}. Click to aim, pull the cue back, let go.`;
   }
 
   get cue(): Ball {
@@ -712,16 +712,16 @@ export function preview(balls: Ball[], angle: number, power: number, spin: Spin 
     cue.vy -= jn * ny;
     ball.vx = jn * nx;
     ball.vy = jn * ny;
-    out.object = free(ball, 40 + 110 * full);
+    out.object = free(ball, 26 + 48 * full);
     ev.rails = 0;
-    out.white = free(cue, 90);
+    out.white = free(cue, 38);
   } else {
     // Off the cushion.
     const nx = to.x <= R + 0.5 ? 1 : to.x >= W - R - 0.5 ? -1 : 0;
     const ny = nx ? 0 : to.y <= R + 0.5 ? 1 : -1;
     bounce(cue, nx, ny, ev);
     ev.rails = 0;
-    out.white = free(cue, 90);
+    out.white = free(cue, 60);
   }
   return out;
 }

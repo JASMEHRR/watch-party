@@ -46,6 +46,35 @@ try {
   await press(mei, '#share-aside-show');
   check('and puts it back in the middle', await middle(mei));
 
+  // Hide: gone from your screen in every layout, still there for everyone else, and one press brings it back
+  const gone = (p) => p.evaluate(() => {
+    const on = (e) => !!e && e.getClientRects().length > 0;
+    return ![...document.querySelectorAll('.screen-tile, .mini.screen')].some(on) && on(document.getElementById('share-aside')) && document.getElementById('share-aside-name').textContent;
+  });
+  for (const l of ['big', 'split', 'meet', 'classic']) {
+    await layout(mei, l);
+    await sleep(250);
+    await mei.locator('.screen-tile .share-hide').hover();
+    await mei.locator('.screen-tile .share-hide').click({ timeout: 4000 });
+    await sleep(250);
+    const said = await gone(mei);
+    await mei.screenshot({ path: `E:/imp/scratch/watch-party/shots/share-hidden-${l}.png` });
+    check(`Hide takes it off the screen (${l})`, said === "Kai's screen is hidden", String(said));
+    const playing = await mei.evaluate(() => { const v = document.querySelector('.screen-tile video'); return !!v && !v.paused && !v.muted; });
+    check('its sound goes on, with a Mute beside it', playing && (await mei.isVisible('#share-aside-mute')));
+    await mei.hover('#share-aside-show');
+    await mei.click('#share-aside-show', { timeout: 4000 });
+    await sleep(250);
+    check('Show brings it back', (await gone(mei)) === false && (await mei.isVisible('.screen-tile')));
+  }
+  check('the one who shares still sees it', await middle(kai));
+  await layout(mei, 'big');
+  if (!(await middle(mei))) await press(mei, '#share-aside-show');
+  await press(kai, '.screen-tile .share-hide');
+  await sleep(300);
+  check('you can hide your own copy while you share', (await gone(kai)) === 'Your shared screen is hidden' && (await middle(mei)));
+  await press(kai, '#share-aside-show');
+
   const quiet = (p) => p.evaluate(() => document.querySelector('.screen-tile video').muted);
   const hasSound = await mei.evaluate(() => document.querySelector('.screen-tile video').srcObject.getAudioTracks().length > 0);
   if (hasSound) {
@@ -82,6 +111,12 @@ try {
   await sleep(300);
   p = await inPip();
   check('and brings it back', p.screen, JSON.stringify(p));
+  await press(mei, '.screen-tile .share-hide');
+  await sleep(300);
+  check('hidden on the page is hidden in the pop-out too', !(await inPip()).screen);
+  await mei.evaluate(() => window.documentPictureInPicture.window.document.querySelector('[data-act="share"]').click());
+  await sleep(300);
+  check('and the pop-out button brings it back', (await inPip()).screen);
   await mei.evaluate(() => window.documentPictureInPicture.window.close());
   await press(kai, '#share-btn');
   check('when sharing stops nothing is left behind', !!(await waitFor(() => mei.evaluate(() => !document.querySelector('.screen-tile') && document.getElementById('share-aside').hidden), 10000)));

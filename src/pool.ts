@@ -2,8 +2,9 @@
 // In a room it also plays someone else there: each side runs the same table from the same rack, the shooter sends
 // the exact strike, and when the balls stop the shooter's table is the one everyone keeps.
 import { Game, W, H, R, HEAD_X, POCKETS, BREAK_BOOST, preview, planning, groupOf, rng, still, MAX_SPEED, type Ball, type Player, type Phase, type Group, type Plan, type Preview, type Spin } from './pool-engine';
-import { RAIL, BallArt, colorOf, drawAimLines, drawCue, drawShadow, drawTable } from './pool-draw';
+import { RAIL, CUE_LENGTH, BallArt, colorOf, drawAimLines, drawCue, drawShadow, drawTable } from './pool-draw';
 import { connect, type GameLink } from './gamelink';
+import { FUN, COIN_STEPS, WORDS_MAX, words, readStake, readDeal, readTally, same, agree, honest, forWhat, coinWord, coins, addCoins, topUp, record, saveRecord, owed, owe, changeOwed, type Stake, type Deal, type Tally, type Owed } from './pool-stakes';
 import { Glide, OneEuro } from './handfilter.ts';
 import type { HandWatch } from './fx';
 
@@ -22,16 +23,18 @@ function layout(): void {
   const h = innerHeight;
   canvas.width = Math.round(w * view.dpr);
   canvas.height = Math.round(h * view.dpr);
-  const top = 66;
-  const bottom = 46;
-  const left = w < 520 ? 50 : 74; // the power bar and the spin ball stand here
   view.rot = h > w * 1.15;
+  document.body.classList.toggle('tall', view.rot);
+  const top = 66;
+  const bottom = view.rot ? 92 : 46; // on a phone the aim wheel lies under the table
+  const left = w < 520 ? 50 : 74; // the power bar and the spin ball stand here
+  const right = view.rot ? 10 : 58; // and the aim wheel here
   const tw = (view.rot ? H : W) + RAIL * 2;
   const th = (view.rot ? W : H) + RAIL * 2;
-  view.s = Math.max(0.1, Math.min((w - left - 10) / tw, (h - top - bottom) / th));
+  view.s = Math.max(0.1, Math.min((w - left - right) / tw, (h - top - bottom) / th));
   const drawnW = (view.rot ? H : W) * view.s;
   const drawnH = (view.rot ? W : H) * view.s;
-  view.ox = left + (w - left - 10 - drawnW) / 2;
+  view.ox = left + (w - left - right - drawnW) / 2;
   view.oy = top + (h - top - bottom - drawnH) / 2;
 }
 function toWorld(px: number, py: number): { x: number; y: number } {
@@ -69,6 +72,30 @@ function click(volume: number, deep = false): void {
     // No sound device: play on silently.
   }
 }
+/** A clock's tick (or its softer tock), so many seconds from now. */
+function tick(wait: number, high: boolean, loud: boolean): void {
+  ticks++;
+  if (!soundOn) return;
+  try {
+    audio ??= new AudioContext();
+    const buf = audio.createBuffer(1, Math.round(audio.sampleRate * 0.05), audio.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audio.sampleRate * 0.006));
+    const src = audio.createBufferSource();
+    src.buffer = buf;
+    const wood = audio.createBiquadFilter();
+    wood.type = 'bandpass';
+    wood.frequency.value = high ? 2900 : 2100;
+    wood.Q.value = 5;
+    const gain = audio.createGain();
+    gain.gain.value = loud ? 2.2 : 1.2; // the narrow filter takes most of it away
+    src.connect(wood).connect(gain).connect(audio.destination);
+    src.start(audio.currentTime + Math.max(0, wait));
+    tickSound = src;
+  } catch {
+    // No sound device: the ring around the name still shows the time.
+  }
+}
 function renderSound(): void {
   $('sound').setAttribute('aria-pressed', String(soundOn));
 }
@@ -94,6 +121,8 @@ function start(m: 'computer' | 'friend'): void {
           { name: 'Player 2', group: null, computer: false },
         ];
   game = new Game(players);
+  counted = false;
+  outcome = '';
   thinking = false;
   art.clear(); // a fresh rack has its numbers facing you
   newTurn();
@@ -109,6 +138,7 @@ function showStart(): void {
   game = null;
   $('card-title').textContent = 'Eight Ball';
   $('card-text').textContent = HOW;
+  outcome = '';
   $('vs-computer').textContent = 'Play the computer';
   $('vs-friend').textContent = 'Two players here';
   $('card').hidden = false;
@@ -119,7 +149,7 @@ function showStart(): void {
 function showEnd(): void {
   if (!game) return;
   $('card-title').textContent = game.winner !== null ? `${game.players[game.winner].name} won` : 'Game over';
-  $('card-text').textContent = game.message;
+  $('card-text').textContent = [game.message, outcome].filter(Boolean).join(' ');
   $('vs-computer').textContent = mode === 'computer' ? 'Play the computer again' : 'Play the computer';
   $('vs-friend').textContent = mode === 'friend' ? 'Two players again' : 'Two players here';
   $('card').hidden = false;
@@ -152,6 +182,7 @@ function renderHud(): void {
     }
     row.setAttribute('aria-label', left.size ? `${p.group}, ${left.size} left` : 'on the eight');
   });
+  renderScore();
   const line = $('turn-line');
   line.textContent = g.message;
   line.hidden = !g.message || g.phase === 'over';
@@ -161,14 +192,20 @@ function renderHud(): void {
 // ---------- The clock: playing another person, each shot has 30 seconds ----------
 const SHOT_MS = 30000;
 let turnAt = 0;
-let lastTick = 0;
+/** The last beat (in seconds left) that has its tick. */
+let lastBeat = Infinity;
+let ticks = 0;
+let tickSound: AudioBufferSourceNode | null = null;
 const timed = () => !!game && mode !== 'computer' && game.phase === 'aim' && game.winner === null;
 /** A new shot is up: the clock starts again, and the cue points at the nearest ball that may be hit. */
 function newTurn(): void {
   turnAt = performance.now();
-  lastTick = 0;
+  lastBeat = Infinity;
+  tickSound?.stop(); // one may still be waiting for its moment
+  tickSound = null;
   aim = null;
   drag = null;
+  handAims = [];
   aimLocked = false;
   setSpin({ x: 0, y: 0 });
 }
@@ -184,10 +221,12 @@ window.setInterval(() => {
   if (!timed()) return;
   // Two people at one device: the clock waits while the page is hidden.
   if (mode === 'friend' && document.hidden) turnAt += 250;
-  const secs = Math.ceil((left * SHOT_MS) / 1000);
-  if (secs <= 5 && secs > 0 && secs !== lastTick && myTurn()) {
-    lastTick = secs;
-    click(0.18);
+  // Your own clock ticks once a second from ten seconds left, then twice a second and louder for the last five.
+  const secs = (left * SHOT_MS) / 1000;
+  const beat = secs > 10 ? 10 : secs > 5 ? Math.floor(secs) : Math.floor(secs * 2) / 2;
+  if (beat > 0 && beat < lastBeat && secs - beat < 0.27 && myTurn()) {
+    lastBeat = beat;
+    tick(secs - beat, beat % 1 === 0, beat <= 5);
   }
   if (left > 0 || !myTurn()) return;
   game!.timeout();
@@ -197,17 +236,33 @@ window.setInterval(() => {
 }, 250);
 
 // ---------- Aiming ----------
-// Mouse: point where the white should go, press and pull back, let go. A plain click holds the aim still, so the
-// power bar and the spin can be used. Finger: drag anywhere to turn the cue, then pull the power bar down.
+// The cue only moves when you ask it to. A click or a tap points it there, a drag on the table turns it, the wheel at
+// the side turns it by a hair. Grab the cue itself (or its line) and pull back: from then on the aim is locked and only
+// the power changes. Let go to shoot, or push it back to change your mind. The power bar does the same.
 interface Aim {
   angle: number;
   power: number;
 }
+interface At {
+  x: number;
+  y: number;
+}
 let aim: Aim | null = null;
+/** Where a hand on the camera pointed in the last half second. */
+let handAims: { at: number; angle: number }[] = [];
+/** You set the aim yourself with the mouse, the wheel or the keys, so a hand on the camera leaves it alone. */
 let aimLocked = false;
 let spin: Spin = { x: 0, y: 0 };
-const PULL = 230; // screen pixels of pull for full power
-let drag: { kind: 'pull'; x: number; y: number } | { kind: 'turn'; at: number; moved: number; x: number; y: number } | { kind: 'place' } | { kind: 'bar'; y: number } | null = null;
+const PULL = 230; // screen pixels of pull for full power, where there is room for it
+const SWING = 170; // closer to the white than this many screen pixels, a drag turns the cue less, so it never whips around
+/** Where the drag began (from), where it was last (at), and how far it has been. */
+type Drag =
+  | { kind: 'pull'; from: At; full: number }
+  | { kind: 'grab'; from: At; behind: boolean; tap: boolean }
+  | { kind: 'turn'; from: At; at: At; moved: number }
+  | { kind: 'place' }
+  | { kind: 'bar'; y: number };
+let drag: Drag | null = null;
 
 const myTurn = () =>
   !!game &&
@@ -231,40 +286,75 @@ const nearCue = (px: number, py: number, reach: number) => {
   const w = toWorld(px, py);
   return Math.hypot(w.x - game!.cue.x, w.y - game!.cue.y) < reach;
 };
-
-/** Press, move and let go, in screen pixels: the mouse and the camera hand come through these. */
-function pressAt(px: number, py: number): void {
-  if (!myTurn()) return;
-  if (game!.ballInHand && nearCue(px, py, R * 2.6)) {
-    drag = { kind: 'place' };
-    return;
-  }
-  aim = { angle: angleTo(px, py), power: 0 };
-  drag = { kind: 'pull', x: px, y: py };
+/** The way the cue is pulled, on the screen. */
+function backwards(): At {
+  const dx = -Math.cos(aim!.angle);
+  const dy = -Math.sin(aim!.angle);
+  return view.rot ? { x: -dy, y: dx } : { x: dx, y: dy };
 }
-function moveTo(px: number, py: number, hover: boolean): void {
-  if (!game) return;
-  if (!drag) {
-    // Pointing shows where a shot would go.
-    if (hover && !aimLocked && myTurn() && !nearCue(px, py, R)) aim = { angle: angleTo(px, py), power: 0 };
-    return;
-  }
+/** Whether a point on the screen is on the cue (or the white itself), somewhere along the aim in front of it, or neither. */
+function overCue(px: number, py: number, reach: number): 'cue' | 'line' | null {
+  if (!game || !aim) return null;
+  const w = toWorld(px, py);
+  const x = w.x - game.cue.x;
+  const y = w.y - game.cue.y;
+  const along = x * Math.cos(aim.angle) + y * Math.sin(aim.angle);
+  const off = Math.abs(y * Math.cos(aim.angle) - x * Math.sin(aim.angle));
+  if (off > Math.max(R * 1.25, reach / view.s)) return null;
+  if (along < R * 1.2) return along > -(R + 5 + aim.power * 110 + CUE_LENGTH) ? 'cue' : null;
+  return 'line'; // also past the ball it hits, so you can pull back from the very spot you clicked
+}
+const onBall = (px: number, py: number) => {
+  const w = toWorld(px, py);
+  return game!.balls.some((b) => b.id !== 0 && !b.potted && Math.hypot(b.x - w.x, b.y - w.y) < R * 1.15);
+};
+
+/** Takes the cue at this point. Full power is a comfortable pull, or less when the screen ends sooner. */
+function pullFrom(from: At): Drag {
+  const b = backwards();
+  const room = Math.min(b.x > 0.01 ? (innerWidth - from.x) / b.x : b.x < -0.01 ? -from.x / b.x : Infinity, b.y > 0.01 ? (innerHeight - from.y) / b.y : b.y < -0.01 ? -from.y / b.y : Infinity);
+  return { kind: 'pull', from, full: Math.max(80, Math.min(PULL, room * 0.86)) };
+}
+function pressAt(px: number, py: number, reach: number): void {
+  const from = { x: px, y: py };
+  aim ??= firstAim();
+  aim.power = 0;
+  const on = overCue(px, py, reach);
+  if (on) drag = { kind: 'grab', from, behind: on === 'cue', tap: on === 'line' || onBall(px, py) };
+  else drag = { kind: 'turn', from, at: from, moved: 0 };
+}
+/** The mouse or finger moved while down. */
+function dragTo(px: number, py: number): void {
+  if (!game || !drag) return;
   if (drag.kind === 'place') {
     const w = toWorld(px, py);
     const maxX = game.ballInHand === 'kitchen' ? HEAD_X : W - R;
     game.placeCue(Math.max(R, Math.min(maxX, w.x)), Math.max(R, Math.min(H - R, w.y)));
-  } else if (drag.kind === 'pull' && aim) {
-    // Power is how far you pull back along the cue.
-    const dx = Math.cos(aim.angle);
-    const dy = Math.sin(aim.angle);
-    const [sx, sy] = view.rot ? [-dy, dx] : [dx, dy];
-    const pulled = -((px - drag.x) * sx + (py - drag.y) * sy);
-    aim.power = Math.max(0, Math.min(1, (pulled - 6) / PULL));
-  } else if (drag.kind === 'turn' && aim) {
-    const at = angleTo(px, py);
-    drag.moved = Math.max(drag.moved, Math.hypot(px - drag.x, py - drag.y));
-    aim.angle += Math.atan2(Math.sin(at - drag.at), Math.cos(at - drag.at));
-    drag.at = at;
+    return;
+  }
+  if (!aim) return;
+  if (drag.kind === 'grab') {
+    // The first bit of the way decides: backwards takes the cue, sideways turns it.
+    const mx = px - drag.from.x;
+    const my = py - drag.from.y;
+    const far = Math.hypot(mx, my);
+    if (far < 7) return;
+    const b = backwards();
+    const back = (mx * b.x + my * b.y) / far > (drag.behind ? 0.45 : 0.8);
+    drag = back ? pullFrom(drag.from) : { kind: 'turn', from: drag.from, at: drag.from, moved: far };
+  }
+  if (drag.kind === 'pull') {
+    const b = backwards();
+    const pulled = (px - drag.from.x) * b.x + (py - drag.from.y) * b.y;
+    aim.power = Math.max(0, Math.min(1, (pulled - 6) / drag.full));
+  } else if (drag.kind === 'turn') {
+    drag.moved = Math.max(drag.moved, Math.hypot(px - drag.from.x, py - drag.from.y));
+    const was = toWorld(drag.at.x, drag.at.y);
+    const now = toWorld(px, py);
+    const near = Math.min(Math.hypot(was.x - game.cue.x, was.y - game.cue.y), Math.hypot(now.x - game.cue.x, now.y - game.cue.y)) * view.s;
+    const by = angleTo(px, py) - angleTo(drag.at.x, drag.at.y);
+    aim.angle += Math.atan2(Math.sin(by), Math.cos(by)) * Math.min(1, near / SWING);
+    drag.at = { x: px, y: py };
   }
 }
 function releaseAt(): void {
@@ -274,30 +364,76 @@ function releaseAt(): void {
   if (d.kind === 'pull' || d.kind === 'bar') {
     if (aim.power > 0.03) return takeShot(aim.angle, aim.power);
     aim.power = 0;
-    if (d.kind === 'pull') aimLocked = true;
-  } else if (d.kind === 'turn' && d.moved < 8) aim.angle = angleTo(d.x, d.y); // a tap points the cue there
+  } else if ((d.kind === 'turn' && d.moved < 7) || (d.kind === 'grab' && d.tap)) aim.angle = angleTo(d.from.x, d.from.y); // a click points the cue there
 }
 canvas.addEventListener('pointerdown', (e) => {
   $('spin-pop').hidden = true;
-  if (!myTurn()) return;
+  if (!myTurn() || drag) return;
   canvas.setPointerCapture(e.pointerId);
-  if (e.pointerType === 'mouse' || (game!.ballInHand && nearCue(e.clientX, e.clientY, R * 3.4))) return pressAt(e.clientX, e.clientY);
-  aim ??= firstAim();
-  drag = { kind: 'turn', at: angleTo(e.clientX, e.clientY), moved: 0, x: e.clientX, y: e.clientY };
+  const finger = e.pointerType !== 'mouse';
+  if (game!.ballInHand && nearCue(e.clientX, e.clientY, R * (finger ? 3.4 : 2.2))) {
+    drag = { kind: 'place' };
+    return;
+  }
+  aimLocked = true;
+  pressAt(e.clientX, e.clientY, finger ? 26 : 15);
+  showGrip(e);
 });
-canvas.addEventListener('pointermove', (e) => moveTo(e.clientX, e.clientY, e.pointerType === 'mouse'));
-canvas.addEventListener('pointerup', releaseAt);
-canvas.addEventListener(
-  'wheel',
-  (e) => {
-    if (!myTurn() || drag) return;
-    e.preventDefault();
-    aim ??= firstAim();
-    aim.angle += Math.sign(e.deltaY) * 0.0025; // a hair at a time
-    aimLocked = true;
-  },
-  { passive: false },
-);
+canvas.addEventListener('pointermove', (e) => {
+  if (drag) dragTo(e.clientX, e.clientY);
+  showGrip(e);
+});
+canvas.addEventListener('pointerup', (e) => {
+  releaseAt();
+  showGrip(e);
+});
+/** The pointer says what a press would do: move the white, take the cue, or aim. */
+function showGrip(e: PointerEvent): void {
+  if (e.pointerType !== 'mouse') return;
+  let grip = '';
+  if (drag) grip = drag.kind === 'turn' ? '' : 'grabbing';
+  else if (myTurn()) grip = game!.ballInHand && nearCue(e.clientX, e.clientY, R * 2.2) ? 'move' : overCue(e.clientX, e.clientY, 15) === 'cue' ? 'grab' : '';
+  if (canvas.style.cursor !== grip) canvas.style.cursor = grip;
+}
+
+// The aim wheel: slide it, or roll the mouse wheel over the table, and the cue turns by a hair.
+const wheelEl = $('aim-wheel');
+const FINE = 0.0009; // of a turn for each pixel the wheel slides
+let wheelAt = 0;
+function turnFine(px: number): void {
+  if (!myTurn()) return;
+  aim ??= firstAim();
+  aim.angle += px * FINE;
+  aimLocked = true;
+  wheelAt += px;
+  wheelEl.style.setProperty('--at', `${((wheelAt % 14) + 14) % 14}px`);
+}
+let wheelFrom: number | null = null;
+/** On a phone the table lies on its side and the wheel lies flat under it. */
+const alongWheel = (e: PointerEvent) => (view.rot ? -e.clientX : e.clientY);
+wheelEl.addEventListener('pointerdown', (e) => {
+  if (!myTurn() || drag) return;
+  e.preventDefault();
+  wheelEl.setPointerCapture(e.pointerId);
+  wheelFrom = alongWheel(e);
+});
+wheelEl.addEventListener('pointermove', (e) => {
+  if (wheelFrom === null) return;
+  const to = alongWheel(e);
+  turnFine(to - wheelFrom);
+  wheelFrom = to;
+});
+for (const t of ['pointerup', 'pointercancel'] as const) wheelEl.addEventListener(t, () => (wheelFrom = null));
+for (const el of [canvas, wheelEl])
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      if (!myTurn() || drag) return;
+      e.preventDefault();
+      turnFine(Math.sign(e.deltaY) * 2.8);
+    },
+    { passive: false },
+  );
 
 // The power bar: pull it down and let go to shoot, slide it back up to change your mind.
 const powerEl = $('power');
@@ -352,6 +488,8 @@ function renderShotTools(): void {
   const on = !!game && game.phase !== 'over' && $('card').hidden;
   $('shot-tools').hidden = !on;
   $('shot-tools').classList.toggle('off', !myTurn());
+  wheelEl.hidden = !on;
+  wheelEl.classList.toggle('off', !myTurn());
   if (!on || !myTurn()) $('spin-pop').hidden = true;
 }
 
@@ -507,7 +645,7 @@ function drawAim(now: number): void {
     pvKey = key;
     pv = preview(game.balls, aim.angle, aim.power || 0.5, spin);
   }
-  drawAimLines(ctx, cue, pv, !pv.ball || game.legalTargets().includes(pv.ball.id));
+  drawAimLines(ctx, cue, pv, !pv.ball || game.legalTargets().includes(pv.ball.id), 1.1 / view.s);
   drawCue(ctx, cue.x, cue.y, aim.angle, aim.power * 110);
 }
 
@@ -547,6 +685,7 @@ function frame(now: number): void {
     const shown = aim ? aim.power : 0;
     powerEl.style.setProperty('--p', String(shown));
     powerEl.setAttribute('aria-valuenow', String(Math.round(shown * 100)));
+    if (aim) wheelEl.setAttribute('aria-valuenow', String(Math.round((((aim.angle * 180) / Math.PI) % 360) + 360) % 360));
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -615,10 +754,12 @@ interface Msg {
 
 let link: GameLink | null = null;
 /** The two people at the table (user ids), and which seat is mine (-1 when watching). */
-let table: { seats: [string, string]; mySeat: 0 | 1 | -1; seed: number } | null = null;
-let hosting: { seed: number } | null = null;
-let joining: { from: string; timer: number } | null = null;
-let invitedBy: { from: string; seed: number } | null = null;
+let table: { seats: [string, string]; mySeat: 0 | 1 | -1; seed: number; deal: Deal; tally: Tally } | null = null;
+let hosting: { seed: number; stake: Stake } | null = null;
+/** Someone joined with words of their own, which I have not said yes to yet. */
+let confirming: { from: string; stake: Stake; tally: Tally } | null = null;
+let joining: { from: string; timer: number; mine: Stake; theirs: Stake } | null = null;
+let invitedBy: { from: string; seed: number; stake: Stake } | null = null;
 let watchOffer: [string, string] | null = null;
 let wantWatch = false;
 let shotNo = 0;
@@ -684,7 +825,12 @@ function applySnap(g: Game, s: Snap): void {
   renderHud();
 }
 
-function startTable(seed: number, seats: [string, string], mySeat: 0 | 1 | -1): void {
+function startTable(seed: number, seats: [string, string], mySeat: 0 | 1 | -1, deal: Deal, tally: Tally): void {
+  again = noAgain();
+  counted = false;
+  outcome = '';
+  wordsIn.value = '';
+  table = { seats, mySeat, seed, deal, tally: [...tally] };
   stopWaiting();
   watchOffer = null;
   mode = 'room';
@@ -697,7 +843,7 @@ function startTable(seed: number, seats: [string, string], mySeat: 0 | 1 | -1): 
     rng(seed),
   );
   if (mySeat !== 0) game.message = `${names[0]} breaks.`;
-  table = { seats, mySeat, seed };
+  if (deal.k !== 'fun') game.message = `${game.message} Playing ${forWhat(deal)}.`;
   shotNo = 0;
   awaitingRest = false;
   pendingRest = null;
@@ -712,6 +858,7 @@ function startTable(seed: number, seats: [string, string], mySeat: 0 | 1 | -1): 
 
 function stopWaiting(): void {
   hosting = null;
+  confirming = null;
   if (joining) window.clearTimeout(joining.timer);
   joining = null;
   invitedBy = null;
@@ -722,6 +869,7 @@ function stopWaiting(): void {
 function leaveTable(): void {
   if (link && ((table && table.mySeat !== -1) || hosting)) link.send({ t: 'leave' });
   table = null;
+  again = noAgain();
   wantWatch = false;
   awaitingRest = false;
   pendingRest = null;
@@ -729,72 +877,352 @@ function leaveTable(): void {
   if (mode === 'room') mode = 'computer';
 }
 
+// ---------- What it is played for ----------
+let pick: Stake['k'] = 'fun';
+let pickCoins = 100;
+const wordsIn = $<HTMLInputElement>('stake-words');
+const theirWords = (s: Stake | null | undefined): string => (s && (s.k === 'wish' || s.k === 'dare') ? s.t : '');
+/** What I put up myself. */
+function myStake(): Stake {
+  if (pick === 'coins') return { k: 'coins', n: Math.min(pickCoins, coins()) };
+  return pick === 'fun' ? FUN : { k: pick, t: words(wordsIn.value) };
+}
+/** Saying yes to what they offered: never more coins than I have, and my own words beside theirs. */
+function yesTo(s: Stake): Stake {
+  if (s.k === 'coins') return { k: 'coins', n: Math.min(s.n, coins()) };
+  return s.k === 'fun' ? FUN : { k: s.k, t: words(wordsIn.value) };
+}
+for (const b of $('stake-kinds').querySelectorAll<HTMLButtonElement>('button'))
+  b.addEventListener('click', () => {
+    pick = b.dataset.kind as Stake['k'];
+    renderRoomButtons();
+    if (pick === 'wish' || pick === 'dare') wordsIn.focus();
+  });
+for (const b of $('stake-coins').querySelectorAll<HTMLButtonElement>('button'))
+  b.addEventListener('click', () => {
+    pickCoins = Number(b.dataset.coins);
+    renderRoomButtons();
+  });
+
+/** The person I just played, while they are still here. */
+function lastOpponent(): string | null {
+  const opp = table && table.mySeat !== -1 && game?.phase === 'over' ? table.seats[1 - table.mySeat] : null;
+  return opp && link?.mates.some((m) => m.id === opp) ? opp : null;
+}
+/** An offer I have not answered: an invite, or the other person asking for a rematch. */
+function offerNow(): { from: string; stake: Stake } | null {
+  const opp = lastOpponent();
+  if (opp && again.theirs && !again.mine) return { from: opp, stake: again.theirs };
+  return invitedBy && !hosting && !joining && !again.mine ? invitedBy : null;
+}
+/** Their words I have to say yes to before it starts. */
+function confirmNow(): { from: string; stake: Stake } | null {
+  if (hosting && confirming) return confirming;
+  const opp = lastOpponent();
+  return opp && again.mine && again.mine.k !== 'fun' && theirWords(again.theirs) && !again.okTheirs ? { from: opp, stake: again.theirs! } : null;
+}
+/** "If Ben wins: make me chai". */
+function sayWords(from: string, s: Stake): string {
+  const t = theirWords(s);
+  const name = nameOf(from);
+  return t ? `If ${name} wins, ${s.k === 'dare' ? 'your dare' : 'the wish'}: "${t}"` : `If ${name} wins, ${name} names the ${s.k} after.`;
+}
+
 function renderRoomButtons(): void {
-  $('levels').hidden = !!hosting || !!joining;
   const here = !!link && link.mates.length > 0;
-  const busy = !!hosting || !!joining;
-  const over = mode === 'room' && !!table && table.mySeat !== -1 && game?.phase === 'over';
+  const opp = lastOpponent();
+  const offer = offerNow();
+  const confirm = confirmNow();
+  const busy = !!hosting || !!joining || !!again.mine;
+  const words = (k: string) => k === 'wish' || k === 'dare';
+  if (here && topUp()) showTip('You ran out of coins, so here are 500 more.', 6000);
+  $('levels').hidden = busy || !!offer || !!opp;
+
+  // The offer on the table, in plain words
+  const say = $('offer');
+  say.hidden = !offer && !confirm;
+  if (confirm) say.textContent = sayWords(confirm.from, confirm.stake);
+  else if (offer) {
+    const s = offer.stake;
+    const ask = `${nameOf(offer.from)} wants ${offer.from === opp ? 'a rematch' : 'to play you'}${s.k === 'fun' ? '' : ` ${forWhat(s)}`}.`;
+    const mine = yesTo(s);
+    say.textContent = words(s.k) ? `${ask} ${sayWords(offer.from, s)}` : s.k === 'coins' && mine.k === 'coins' && mine.n < s.n ? `${ask} You have ${coinWord(mine.n)}, so it is for that.` : ask;
+  }
+
+  // Choosing what to play for: only the one who asks picks; the other adds their own words
+  const choosing = here && !busy && !offer;
+  const kind = choosing ? pick : offer ? offer.stake.k : 'fun';
+  $('stake').hidden = !choosing && !(offer && words(offer.stake.k));
+  $('stake-kinds').hidden = !choosing;
+  $('stake-coins').hidden = !choosing || pick !== 'coins';
+  const have = coins();
+  while (pickCoins > have && pickCoins > COIN_STEPS[0]) pickCoins = COIN_STEPS[Math.max(0, COIN_STEPS.indexOf(pickCoins as 100) - 1)];
+  for (const b of $('stake-kinds').querySelectorAll<HTMLButtonElement>('button')) b.setAttribute('aria-pressed', String(b.dataset.kind === pick));
+  for (const b of $('stake-coins').querySelectorAll<HTMLButtonElement>('button')) {
+    b.setAttribute('aria-pressed', String(Number(b.dataset.coins) === pickCoins));
+    b.disabled = Number(b.dataset.coins) > have;
+  }
+  wordsIn.hidden = !words(kind);
+  wordsIn.placeholder = kind === 'dare' ? 'Your dare for the loser' : 'Your wish if you win';
+  wordsIn.setAttribute('aria-label', wordsIn.placeholder);
+  const note = $('stake-note');
+  note.hidden = kind === 'fun' || (kind === 'coins' && !choosing);
+  note.textContent = kind === 'coins' ? `Pretend coins, not real money. You have ${have.toLocaleString('en-IN')}.` : 'Leave it empty to say it after you win. You both see it before you play.';
+
   const vsRoom = $('vs-room');
-  vsRoom.hidden = !here || busy;
-  vsRoom.textContent = over ? 'Rematch' : 'Play someone here';
+  vsRoom.hidden = !here || busy || (!!offer && offer.from !== opp);
+  vsRoom.textContent = opp ? 'Rematch' : 'Play someone here';
   const join = $('join-room');
-  join.hidden = !invitedBy || busy;
+  join.hidden = !invitedBy || offer?.from !== invitedBy.from || offer.from === opp || busy;
   if (invitedBy) join.textContent = `Join ${nameOf(invitedBy.from)}`;
+  $('deal-yes').hidden = !confirm;
+  $('for-fun').hidden = !confirm && !(offer && offer.stake.k !== 'fun');
   const watch = $('watch-room');
   watch.hidden = !watchOffer || busy || !!table;
   if (watchOffer) watch.textContent = `Watch ${nameOf(watchOffer[0])} and ${nameOf(watchOffer[1])}`;
   $('cancel-room').hidden = !busy;
   $('vs-computer').hidden = busy;
-  $('vs-friend').hidden = busy;
+  $('vs-friend').hidden = busy || !!opp;
   $('vs-computer').classList.toggle('go', !here && !invitedBy);
+  renderScore();
+  renderOwed();
 }
 
-function hostGame(): void {
-  if (!link) return;
-  const opp = table && table.mySeat !== -1 && game?.phase === 'over' ? table.seats[1 - table.mySeat] : null;
-  const to = opp && link.mates.some((m) => m.id === opp) ? opp : undefined;
-  table = null;
-  stopWaiting();
-  hosting = { seed: (Math.random() * 2 ** 31) | 0 };
-  link.send({ t: 'invite', seed: hosting.seed }, to);
-  $('card-title').textContent = 'Eight Ball';
-  $('card-text').textContent = to ? `Asked ${nameOf(to)} for a rematch…` : 'Waiting for someone to join…';
+/** The last thing said on the card while waiting. */
+function sayCard(text: string, title = 'Eight Ball'): void {
+  $('card-title').textContent = title;
+  $('card-text').textContent = text;
   $('card').hidden = false;
   renderShotTools();
   renderRoomButtons();
 }
 
-function joinGame(from: string): void {
+function hostGame(): void {
   if (!link) return;
+  if (lastOpponent()) return askAgain(false);
+  const stake = myStake();
+  table = null;
   stopWaiting();
-  link.send({ t: 'join' }, from);
+  hosting = { seed: newSeed(), stake };
+  link.send({ t: 'invite', seed: hosting.seed, stake });
+  sayCard(stake.k === 'fun' ? 'Waiting for someone to join…' : `Waiting for someone to join, ${forWhat(stake)}…`);
+}
+const newSeed = () => (Math.random() * 2 ** 31) | 0;
+
+function joinGame(from: string, stake: Stake, forFun = false): void {
+  if (!link) return;
+  const mine = forFun ? FUN : yesTo(stake);
+  stopWaiting();
+  const r = record(from);
+  link.send({ t: 'join', stake: mine, tally: [r.me, r.them] }, from);
   joining = {
     from,
+    mine,
+    theirs: stake,
     timer: window.setTimeout(() => {
       joining = null;
       $('card-text').textContent = 'No answer. The game may have started without you.';
       renderRoomButtons();
     }, 8000),
   };
-  $('card-title').textContent = 'Eight Ball';
-  $('card-text').textContent = `Joining ${nameOf(from)}…`;
-  $('card').hidden = false;
-  renderShotTools();
+  sayCard(`Joining ${nameOf(from)}…`);
+}
+
+/** The one who invited starts it, once both have said yes to the same thing. */
+function begin(from: string, deal: Deal, theirTally: Tally): void {
+  if (!link || !hosting) return;
+  const seats: [string, string] = [link.self.id, from];
+  const seed = hosting.seed;
+  // Both keep the score; if one of them lost theirs (cleared the browser), the longer memory wins.
+  const r = record(from);
+  const tally: Tally = theirTally[0] + theirTally[1] > r.me + r.them ? [theirTally[1], theirTally[0]] : [r.me, r.them];
+  link.send({ t: 'start', seed, seats, deal, tally });
+  startTable(seed, seats, 0, deal, tally);
+}
+
+// A rematch: each asks, and when both have, it starts by itself. The other person breaks this time and starts it.
+interface Again {
+  mine: Stake | null;
+  theirs: Stake | null;
+  /** They have seen my words and said yes. */
+  okMine: boolean;
+  /** I have seen their words and said yes. */
+  okTheirs: boolean;
+}
+const noAgain = (): Again => ({ mine: null, theirs: null, okMine: false, okTheirs: false });
+let again = noAgain();
+function askAgain(forFun: boolean): void {
+  const opp = lastOpponent();
+  if (!link || !opp) return;
+  const saw = !!again.theirs;
+  again.mine = forFun ? FUN : again.theirs ? yesTo(again.theirs) : myStake();
+  if (saw) again.okTheirs = true;
+  link.send({ t: 'again', stake: again.mine, saw }, opp);
+  tryAgain();
+}
+function tryAgain(): void {
+  const opp = lastOpponent();
+  if (!link || !table || !opp) return;
+  const { mine, theirs } = again;
+  if (mine && theirs) {
+    const deal = agree(mine, theirs);
+    const settled = deal.k === 'fun' || deal.k === 'coins' || ((again.okTheirs || !theirWords(theirs)) && (again.okMine || !theirWords(mine)));
+    if (settled && table.mySeat === 1) {
+      const seed = newSeed();
+      const seats: [string, string] = [link.self.id, opp];
+      const tally: Tally = [table.tally[1], table.tally[0]];
+      link.send({ t: 'start', seed, seats, deal, tally });
+      return startTable(seed, seats, 0, deal, tally);
+    }
+  }
+  if (mine) $('card-text').textContent = theirs ? (confirmNow() ? `${nameOf(opp)} is in.` : `${nameOf(opp)} is reading your ${mine.k}…`) : `Asked ${nameOf(opp)} for a rematch${mine.k === 'fun' ? '' : ` ${forWhat(mine)}`}…`;
   renderRoomButtons();
+}
+function onAgain(m: Msg): void {
+  if (m.stake === null) {
+    again.theirs = null;
+    again.okMine = again.okTheirs = false;
+    return tryAgain();
+  }
+  const theirs = readStake(m.stake);
+  if (again.mine && again.mine.k !== theirs.k && again.mine.k !== 'fun' && theirs.k !== 'fun') {
+    // Both asked at once for different things: the one who breaks next keeps theirs, the other gets to answer it.
+    if (table?.mySeat === 1) return;
+    again = noAgain();
+    $('card-text').textContent = '';
+  }
+  again.theirs = theirs;
+  again.okMine = m.saw === true;
+  tryAgain();
+}
+
+// ---------- After a game: the score, the coins, and what somebody owes ----------
+const soloTally: Record<'computer' | 'friend', Tally> = { computer: [0, 0], friend: [0, 0] };
+/** This game is already in the score. */
+let counted = false;
+let outcome = '';
+const tallyNow = (): Tally => (mode === 'room' ? (table?.tally ?? [0, 0]) : soloTally[mode]);
+const debt = (o: Owed): string => {
+  const what = o.t ? `: "${o.t}"` : '';
+  return o.mine ? `You owe ${o.name} a ${o.k}${what || `. ${o.name} says what it is.`}` : `${o.name} owes you a ${o.k}${what || '. Say what it is.'}`;
+};
+function settle(): void {
+  if (!game || game.phase !== 'over' || game.winner === null || counted) return;
+  counted = true;
+  const won = game.winner;
+  const t = tallyNow();
+  t[won] = Math.min(9999, t[won] + 1);
+  if (mode !== 'room' || !table || table.mySeat === -1) return;
+  const me = table.mySeat;
+  const opp = table.seats[1 - me];
+  const mine = won === me;
+  saveRecord(opp, t[me], t[1 - me]);
+  const d = table.deal;
+  if (d.k === 'coins') {
+    const now = addCoins(mine ? d.n : -d.n);
+    outcome = `You ${mine ? 'won' : 'lost'} ${coinWord(d.n)}. You have ${now.toLocaleString('en-IN')}.`;
+  } else if (d.k !== 'fun') {
+    const o: Owed = { id: `${table.seed}:${table.seats[0]}`, k: d.k, t: d.t[won], who: opp, name: link?.nameOf(opp) ?? 'Someone', mine: !mine, at: Date.now() };
+    owe(o);
+    outcome = debt(o);
+  }
+}
+function renderScore(): void {
+  const t = tallyNow();
+  const show = !!game && (mode === 'room' ? !!table : t[0] + t[1] > 0);
+  for (const i of [0, 1] as const) {
+    const el = $(`seat-${i}`).querySelector<HTMLElement>('.seat-wins')!;
+    el.hidden = !show;
+    el.textContent = String(t[i]);
+    el.title = 'Games won';
+    el.setAttribute('aria-label', `${t[i]} won`);
+  }
+  const line = $('score-line');
+  line.hidden = !show || game?.phase !== 'over' || t[0] + t[1] === 0;
+  if (game) line.textContent = `${game.players[0].name} ${t[0]}, ${game.players[1].name} ${t[1]}`;
+  const deal = $('deal');
+  const d = mode === 'room' ? table?.deal : undefined;
+  deal.hidden = !d || d.k === 'fun';
+  if (d) deal.textContent = forWhat(d).replace(/^f/, 'F');
+}
+function renderOwed(): void {
+  const open = owed().filter((o) => !o.done);
+  $('owed').hidden = !open.length || !!hosting || !!joining || !!again.mine;
+  const typing = document.activeElement instanceof HTMLInputElement && $('owed-list').contains(document.activeElement);
+  if ($('owed').hidden || typing) return;
+  $('owed-list').replaceChildren(
+    ...open.reverse().map((o) => {
+      const li = document.createElement('li');
+      const text = document.createElement('span');
+      text.textContent = debt(o);
+      li.append(text);
+      const button = (label: string, act: () => void) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.addEventListener('click', act);
+        li.append(b);
+      };
+      if (!o.t && !o.mine) {
+        const box = document.createElement('input');
+        box.type = 'text';
+        box.maxLength = WORDS_MAX;
+        box.placeholder = `Your ${o.k} for ${o.name}`;
+        box.setAttribute('aria-label', box.placeholder);
+        li.append(box);
+        const say = () => {
+          const t = words(box.value);
+          box.blur();
+          if (t && changeOwed(o.id, o.who, { t })) tellOwed(o.who);
+          renderOwed();
+        };
+        box.addEventListener('keydown', (e) => {
+          e.stopPropagation(); // the game's own keys
+          if (e.key === 'Enter') say();
+        });
+        button('Say it', say);
+      } else
+        button(o.mine ? 'I did it' : 'Done', () => {
+          if (changeOwed(o.id, o.who, { done: true })) tellOwed(o.who);
+          renderOwed();
+        });
+      return li;
+    }),
+  );
+}
+/** Both devices keep the list. Whoever is here gets what changed, also when it changed while they were away. */
+function tellOwed(who: string): void {
+  const list = owed().filter((o) => o.who === who).slice(-40);
+  if (link && list.length && link.mates.some((m) => m.id === who)) link.send({ t: 'owed', list: list.map((o) => ({ id: o.id, t: o.mine ? '' : o.t, done: !!o.done })) }, who);
+}
+function onOwed(list: unknown, from: string): void {
+  if (!Array.isArray(list)) return;
+  for (const raw of list.slice(0, 40) as { id?: unknown; t?: unknown; done?: unknown }[]) {
+    if (typeof raw?.id !== 'string') continue;
+    const o = owed().find((x) => x.id === raw.id && x.who === from);
+    const t = words(raw.t);
+    // Only the winner says what it is, so words are taken for what I owe, never for what is owed to me.
+    if (o?.mine && !o.t && t && changeOwed(o.id, from, { t })) showTip(`${nameOf(from)} says your ${o.k}: "${t}"`, 9000);
+    if (o && raw.done === true && changeOwed(o.id, from, { done: true })) showTip(`${nameOf(from)} marked a ${o.k} as done.`, 6000);
+  }
+  renderOwed();
 }
 
 /** Someone at the table left the room or got up: the game ends there. */
 function seatLeft(id: string): void {
   if (!table || !game) return;
   const watching = table.mySeat === -1;
+  const ended = game.phase === 'over';
+  const name = game.players[table.seats.indexOf(id)]?.name ?? nameOf(id); // the room may have forgotten them already
   table = null;
+  again = noAgain();
   awaitingRest = false;
   pendingRest = null;
   aim = null;
   game.phase = 'over';
   wasPhase = 'over';
-  $('card-title').textContent = `${nameOf(id)} left`;
-  $('card-text').textContent = watching ? 'That game is over.' : 'The game ended there.';
+  $('card-title').textContent = `${name} left`;
+  $('card-text').textContent = watching ? 'That game is over.' : ended ? 'No rematch this time.' : 'The game ended there. Nobody won, and nothing is owed.';
   $('turn-line').hidden = true;
   $('card').hidden = false;
   renderShotTools();
@@ -804,12 +1232,15 @@ function seatLeft(id: string): void {
 /** When the balls stop: the shooter sends where they are; the others copy it. */
 function shotEnded(): void {
   newTurn();
-  if (mode !== 'room' || !table || !game || !link) return;
-  if (shooterSeat === table.mySeat) link.send({ t: 'rest', n: shotNo, s: snap(game) });
-  else if (pendingRest) {
+  if (mode !== 'room' || !table || !game || !link) return settle();
+  if (shooterSeat === table.mySeat) {
+    link.send({ t: 'rest', n: shotNo, s: snap(game) });
+    settle();
+  } else if (pendingRest) {
     applySnap(game, pendingRest);
     pendingRest = null;
     awaitingRest = false;
+    settle();
   }
 }
 
@@ -829,22 +1260,56 @@ function onRoom(raw: unknown, from: string): void {
   const playing = !!table && table.mySeat !== -1 && game?.phase !== 'over';
   if (m.t === 'invite') {
     if (!num(m.seed) || playing) return;
-    invitedBy = { from, seed: m.seed };
+    const stake = readStake(m.stake);
+    if (hosting && !confirming) {
+      // Both invited at once: one of us keeps the table, always the same one on both sides.
+      if (link.self.id < from) return link.send({ t: 'invite', seed: hosting.seed, stake: hosting.stake }, from);
+      const wanted = hosting.stake;
+      leaveTable();
+      if (same(wanted, stake) && !theirWords(stake)) return joinGame(from, stake);
+      $('card-text').textContent = HOW;
+    }
+    invitedBy = { from, seed: m.seed, stake };
     renderRoomButtons();
   } else if (m.t === 'join') {
     if (hosting && !table) {
-      const seats: [string, string] = [link.self.id, from];
-      const seed = hosting.seed;
-      link.send({ t: 'start', seed, seats });
-      startTable(seed, seats, 0);
+      if (confirming) return; // someone else was first, and is waiting for my yes
+      const stake = readStake(m.stake);
+      const tally = readTally(m.tally);
+      const deal = agree(hosting.stake, stake);
+      if (deal.k === 'fun' || deal.k === 'coins' || !deal.t[1]) return begin(from, deal, tally);
+      confirming = { from, stake, tally };
+      link.send({ t: 'hold' }, from);
+      sayCard(`${nameOf(from)} is in.`);
     } else if (table && table.mySeat === 0 && game) {
       // Too late for a seat: they watch instead.
-      link.send({ t: 'sync', seed: table.seed, seats: table.seats, n: shotNo, s: snap(game) }, from);
+      link.send({ t: 'sync', seed: table.seed, seats: table.seats, deal: table.deal, tally: table.tally, n: shotNo, s: snap(game) }, from);
     }
+  } else if (m.t === 'hold') {
+    if (joining?.from !== from) return;
+    window.clearTimeout(joining.timer);
+    $('card-text').textContent = `${nameOf(from)} is reading your ${joining.mine.k}…`;
+  } else if (m.t === 'again') {
+    // Also while this table still rolls: in a tab at the back it finishes later, and the question must not get lost
+    if (table && table.mySeat !== -1 && from === table.seats[1 - table.mySeat]) onAgain(m);
+  } else if (m.t === 'deal') {
+    if (from !== lastOpponent()) return;
+    again.okMine = true;
+    tryAgain();
+  } else if (m.t === 'owed') {
+    onOwed(m.list, from);
   } else if (m.t === 'start') {
     if (!num(m.seed) || !isSeats(m.seats) || m.seats[0] !== from) return;
-    if (m.seats[1] === link.self.id) return startTable(m.seed, m.seats, 1);
-    if (joining?.from === from) return startTable(m.seed, m.seats, -1);
+    const deal = readDeal(m.deal);
+    const tally = readTally(m.tally);
+    if (m.seats[1] === link.self.id) {
+      if (playing) return;
+      const [mine, theirs] = joining?.from === from ? [joining.mine, joining.theirs] : from === lastOpponent() && again.mine && again.theirs ? [again.mine, again.theirs] : [FUN, FUN];
+      return startTable(m.seed, m.seats, 1, honest(deal, 1, mine, theirs), tally);
+    }
+    // Whoever watched the last game of these two watches the next one as well.
+    const seenThem = table?.mySeat === -1 && table.seats.every((id) => (m.seats as string[]).includes(id));
+    if (joining?.from === from || seenThem) return startTable(m.seed, m.seats, -1, deal, tally);
     if (invitedBy?.from === from) invitedBy = null;
     if (!table) watchOffer = m.seats;
     renderRoomButtons();
@@ -880,6 +1345,10 @@ function onRoom(raw: unknown, from: string): void {
     else {
       applySnap(game, m.s);
       awaitingRest = false;
+      settle();
+      // Our own table may have ended differently from theirs, and theirs is the one that counts.
+      if (game.phase === 'over') showEnd();
+      else $('card').hidden = true;
     }
   } else if (m.t === 'time') {
     // Their clock ran out. They keep the time for their own shot.
@@ -890,6 +1359,10 @@ function onRoom(raw: unknown, from: string): void {
     renderHud();
   } else if (m.t === 'leave') {
     if (invitedBy?.from === from) invitedBy = null;
+    if (confirming?.from === from) {
+      confirming = null;
+      $('card-text').textContent = `${nameOf(from)} changed their mind. Waiting for someone to join…`;
+    }
     if (joining?.from === from) {
       stopWaiting();
       $('card-text').textContent = `${nameOf(from)} stopped inviting.`;
@@ -899,7 +1372,8 @@ function onRoom(raw: unknown, from: string): void {
     renderRoomButtons();
   } else if (m.t === 'hi') {
     if (table && table.mySeat === 0 && game && game.phase !== 'over') link.send({ t: 'playing', seats: table.seats }, from);
-    if (hosting) link.send({ t: 'invite', seed: hosting.seed }, from);
+    if (hosting) link.send({ t: 'invite', seed: hosting.seed, stake: hosting.stake }, from);
+    tellOwed(from);
   } else if (m.t === 'playing') {
     if (isSeats(m.seats) && m.seats[0] === from && !table) {
       watchOffer = m.seats;
@@ -907,13 +1381,15 @@ function onRoom(raw: unknown, from: string): void {
       watchIfIdle();
     }
   } else if (m.t === 'watch') {
-    if (table && table.mySeat === 0 && game) link.send({ t: 'sync', seed: table.seed, seats: table.seats, n: shotNo, s: snap(game) }, from);
+    if (table && table.mySeat === 0 && game) link.send({ t: 'sync', seed: table.seed, seats: table.seats, deal: table.deal, tally: table.tally, n: shotNo, s: snap(game) }, from);
   } else if (m.t === 'sync') {
     if (!(wantWatch || joining?.from === from) || !num(m.seed) || !num(m.n) || !isSeats(m.seats) || m.seats[0] !== from || !validSnap(m.s)) return;
     wantWatch = false;
     const mine = m.seats[0] === link.self.id ? 0 : m.seats[1] === link.self.id ? 1 : -1;
-    startTable(m.seed, m.seats, mine);
+    startTable(m.seed, m.seats, mine, readDeal(m.deal), readTally(m.tally));
     applySnap(game!, m.s);
+    counted = game!.phase === 'over'; // that one is in their score already
+    renderScore();
     shotNo = m.n;
     wasPhase = game!.phase;
     if (game!.phase === 'over') showEnd();
@@ -925,6 +1401,10 @@ function onMates(): void {
   const here = new Set(link.mates.map((x) => x.id));
   if (table) for (const id of table.seats) if (id !== link.self.id && !here.has(id)) seatLeft(id);
   if (invitedBy && !here.has(invitedBy.from)) invitedBy = null;
+  if (confirming && !here.has(confirming.from)) {
+    confirming = null;
+    $('card-text').textContent = 'They left the room. Waiting for someone to join…';
+  }
   if (joining && !here.has(joining.from)) {
     stopWaiting();
     $('card-text').textContent = 'They left the room.';
@@ -940,15 +1420,43 @@ function watchIfIdle(): void {
   link.send({ t: 'watch' }, watchOffer[0]);
 }
 $('vs-room').addEventListener('click', hostGame);
-$('join-room').addEventListener('click', () => invitedBy && joinGame(invitedBy.from));
+$('join-room').addEventListener('click', () => invitedBy && joinGame(invitedBy.from, invitedBy.stake));
+$('for-fun').addEventListener('click', () => {
+  if (confirming) return begin(confirming.from, FUN, confirming.tally);
+  if (lastOpponent() && (again.theirs || again.mine)) return askAgain(true);
+  if (invitedBy) joinGame(invitedBy.from, invitedBy.stake, true);
+});
+$('deal-yes').addEventListener('click', () => {
+  if (hosting && confirming) return begin(confirming.from, agree(hosting.stake, confirming.stake), confirming.tally);
+  const opp = lastOpponent();
+  if (!link || !opp) return;
+  again.okTheirs = true;
+  link.send({ t: 'deal' }, opp);
+  tryAgain();
+});
+wordsIn.addEventListener('keydown', (e) => {
+  e.stopPropagation(); // the game's own keys (R starts over)
+  if (e.key !== 'Enter') return;
+  const go = [$('join-room'), $('vs-room')].find((b) => !b.hidden);
+  go?.click();
+});
 $('watch-room').addEventListener('click', () => {
   if (!watchOffer || !link) return;
   wantWatch = true;
   link.send({ t: 'watch' }, watchOffer[0]);
 });
 $('cancel-room').addEventListener('click', () => {
+  const opp = lastOpponent();
+  if (again.mine && opp && link) {
+    // Only the rematch is off; both stay at the end of the last game.
+    link.send({ t: 'again', stake: null }, opp);
+    again.mine = null;
+    again.okMine = again.okTheirs = false;
+    return showEnd();
+  }
   leaveTable();
   $('card-text').textContent = HOW;
+  renderRoomButtons();
 });
 addEventListener('pagehide', () => leaveTable());
 
@@ -959,7 +1467,13 @@ void connect('pool.html').then((l) => {
   l.onMates(onMates);
   l.send({ t: 'hi' });
   const d = l.invite?.d as Msg | undefined;
-  if (l.invite && d?.t === 'invite') joinGame(l.invite.from);
+  for (const m of l.mates) tellOwed(m.id);
+  if (l.invite && d?.t === 'invite') {
+    // Join was pressed on the invite already; what it is played for still needs a yes here.
+    const stake = readStake(d.stake);
+    if (stake.k === 'fun') joinGame(l.invite.from, stake);
+    else invitedBy = { from: l.invite.from, seed: num(d.seed) ? d.seed : 0, stake };
+  }
   renderRoomButtons();
 });
 
@@ -1012,12 +1526,29 @@ function onHands(hands: ReadonlyArray<ReadonlyArray<{ x: number; y: number }>>, 
   handAt = { x: f.x * innerWidth, y: f.y * innerHeight };
   if (!handPinched && gap < PINCH_ON) {
     handPinched = true;
-    pressAt(handAt.x, handAt.y);
+    handTake(now);
   } else if (handPinched && gap > PINCH_OFF) {
     handPinched = false;
-    moveTo(raw.x, raw.y, false); // the shot goes by where the hand really was
+    dragTo(raw.x, raw.y); // the shot goes by where the hand really was
     releaseAt();
-  } else moveTo(handAt.x, handAt.y, true);
+  } else if (handPinched) dragTo(handAt.x, handAt.y);
+  else if (!aimLocked && !drag && myTurn() && !nearCue(handAt.x, handAt.y, R * 3)) {
+    // Pointing shows where a shot would go.
+    aim = { angle: angleTo(handAt.x, handAt.y), power: 0 };
+    handAims = handAims.filter((a) => now - a.at < 500);
+    handAims.push({ at: now, angle: aim.angle });
+  }
+}
+/** Closing the fingers drags the hand a little, so the cue keeps the aim from just before they began to close. */
+function handTake(now: number): void {
+  if (!handAt || !myTurn() || drag) return;
+  if (game!.ballInHand && nearCue(handAt.x, handAt.y, R * 2.6)) {
+    drag = { kind: 'place' };
+    return;
+  }
+  const steady = handAims.filter((a) => now - a.at >= 180).pop() ?? handAims[0];
+  aim = { angle: aimLocked ? (aim ?? firstAim()).angle : (steady?.angle ?? angleTo(handAt.x, handAt.y)), power: 0 };
+  drag = pullFrom({ ...handAt });
 }
 
 /** Moves the hand marker smoothly every drawn frame. */
@@ -1106,7 +1637,21 @@ renderSound();
     },
   room: () => ({ linked: !!link, mates: link?.mates.length ?? 0, offer: !$('join-room').hidden, watch: !$('watch-room').hidden }),
   shoot: (angle: number, power: number) => (myTurn() ? (takeShot(angle, power), true) : false),
-  aim: () => aim && { ...aim, spin: { ...spin }, locked: aimLocked },
+  aim: () => aim && { ...aim, spin: { ...spin }, locked: aimLocked, drag: drag?.kind ?? null },
+  ticks: () => ticks,
+  score: () => ({ tally: [...tallyNow()], deal: table?.deal ?? null, coins: coins(), owed: owed(), again: { ...again } }),
+  /** Ends the game with this seat as the winner, as if the last shot had just stopped. */
+  finish: (seat: 0 | 1) => {
+    if (!game || location.hostname !== 'localhost') return;
+    shooterSeat = game.turn;
+    game.phase = 'over';
+    game.winner = seat;
+    game.message = `${game.players[seat].name} won.`;
+    shotEnded();
+    wasPhase = 'over';
+    renderHud();
+    showEnd();
+  },
   lines: () => pv && { ball: pv.ball?.id ?? null, object: pv.object.length, white: pv.white },
   /** Lets the clock run down to this many milliseconds. */
   clock: (left: number) => (turnAt = performance.now() - SHOT_MS + left),

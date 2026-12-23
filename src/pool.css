@@ -248,8 +248,195 @@
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
   transform: translate(calc(var(--sx, 0) * 45px), calc(var(--sy, 0) * 45px));
 }
+/* The aim wheel: a ridged roller at the right edge that turns the cue by a hair */
+.aim-wheel {
+  --at: 0px;
+  position: fixed;
+  right: 12px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 34px;
+  height: min(320px, calc(100% - 190px));
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 12px;
+  background:
+    linear-gradient(rgba(4, 12, 20, 0.62), rgba(255, 255, 255, 0.12) 46%, rgba(255, 255, 255, 0.12) 54%, rgba(4, 12, 20, 0.62)),
+    repeating-linear-gradient(rgba(255, 226, 150, 0.85) 0 2px, transparent 2px 14px) 0 var(--at) / 100% 14px,
+    rgba(20, 46, 64, 0.45);
+  box-shadow: inset 0 0 0 3px rgba(4, 12, 20, 0.25);
+  cursor: ns-resize;
+  touch-action: none;
+  transition: opacity 0.25s ease;
+  z-index: 3;
+}
+.aim-wheel[hidden] {
+  display: none;
+}
+.aim-wheel.off {
+  opacity: 0.35;
+}
+/* An upright phone: the wheel lies flat under the table */
+.tall .aim-wheel {
+  top: auto;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: 14px;
+  right: 14px;
+  width: auto;
+  height: 38px;
+  translate: none;
+  background:
+    linear-gradient(90deg, rgba(4, 12, 20, 0.62), rgba(255, 255, 255, 0.12) 46%, rgba(255, 255, 255, 0.12) 54%, rgba(4, 12, 20, 0.62)),
+    repeating-linear-gradient(90deg, rgba(255, 226, 150, 0.6) 0 1.5px, transparent 1.5px 14px) calc(var(--at) * -1) 0 / 14px 100%,
+    rgba(20, 46, 64, 0.45);
+  cursor: ew-resize;
+}
+.tall .shot-tools {
+  bottom: 60px;
+}
+.tall #turn-line {
+  bottom: 56px;
+  font-size: 13px;
+  padding: 6px 12px;
+  width: max-content;
+  max-width: calc(100% - 116px);
+}
+.tall #cam-preview {
+  bottom: 58px;
+}
+.tall #cam-tip {
+  bottom: 60px;
+}
 #turn-line {
   bottom: 10px;
+}
+
+/* Games won, beside the name, and what this one is for */
+.seat-wins {
+  min-width: 24px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 226, 150, 0.16);
+  color: #ffe2a0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.seat-wins[hidden],
+.deal[hidden],
+.score-line[hidden],
+.offer[hidden],
+.stake[hidden],
+.owed[hidden],
+#stake-words[hidden],
+#stake-note[hidden] {
+  display: none;
+}
+.deal {
+  margin: 0;
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 226, 150, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 226, 150, 0.12);
+  color: #ffe2a0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.card {
+  box-sizing: border-box;
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  z-index: 4;
+}
+.card p.score-line {
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffe2a0;
+  font-variant-numeric: tabular-nums;
+}
+.card p.offer {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  color: #fff;
+}
+.stake {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  margin: 10px 0 4px;
+}
+.stake .level-pick {
+  flex-wrap: wrap;
+  margin: 0;
+}
+.stake .level-pick button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.card p#stake-note {
+  margin: 0;
+  max-width: 40ch;
+  font-size: 13px;
+}
+#stake-words,
+.owed input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 340px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  font: inherit;
+  font-size: 16px; /* smaller and an iPhone zooms in */
+}
+#stake-words::placeholder,
+.owed input::placeholder {
+  color: rgba(255, 255, 255, 0.72);
+}
+.owed {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  text-align: left;
+}
+.owed h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #c2cbd6;
+}
+.owed ul {
+  display: grid;
+  gap: 8px;
+  max-height: 168px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.owed li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.owed li span {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+.owed li input {
+  flex: 1 1 180px;
+}
+.owed li button {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
 }
 @media (max-width: 620px) {
   .hud {
@@ -277,6 +464,14 @@
   }
   .tools {
     gap: 4px;
+  }
+  .deal {
+    display: none; /* no room beside two names; the first line says it */
+  }
+  .seat-wins {
+    min-width: 18px;
+    padding: 1px 5px;
+    font-size: 12px;
   }
   .tools .icon {
     width: 34px;
@@ -330,8 +525,6 @@
 }
 #cam-tip {
   position: fixed;
-  left: 50%;
   bottom: 22px;
-  translate: -50% 0;
   z-index: 6;
 }
