@@ -1,5 +1,5 @@
 // A shared screen takes the middle: everyone moves to Big screen with the screen on the stage,
-// and goes back to their own layout when sharing stops. A playing movie keeps the middle.
+// and goes back to their own layout when sharing stops. It keeps the middle, also when a movie plays.
 //   node tests/share-stage.mjs [siteUrl] [videoPath]
 import { launch, person, join, sleep, waitFor, makeChecker } from './helpers.mjs';
 
@@ -53,17 +53,21 @@ try {
   await host.click('#share-btn');
   await sleep(1000);
 
-  // A playing movie keeps the middle; the share comes back when it pauses
+  // The main screen is locked to the share, also when the movie plays under it; only you can move it, for yourself
   await friend.selectOption('#layout-select', 'big');
   await host.setInputFiles('#file-input', videoPath);
   await waitFor(() => host.evaluate(() => window.opiMedia().ready >= 2), 30000);
   await host.click('#share-btn');
   await waitFor(() => onStage(friend), 15000);
   await host.evaluate(() => document.getElementById('mc-play').click());
-  const yielded = await waitFor(() => friend.evaluate(() => !document.querySelector('.stage > .screens') && !!window.opiMedia().room?.playing), 20000);
-  check('a playing movie keeps the middle', !!yielded);
+  await waitFor(() => friend.evaluate(() => !!window.opiMedia().room?.playing), 20000);
+  await sleep(1500);
+  check('a playing movie does not push the share away', (await onStage(friend)) && (await onStage(host)));
+  await friend.evaluate(() => document.querySelector('.share-move').click());
+  check('Move aside gives the movie the middle, only for you', !!(await waitFor(async () => !(await onStage(friend)) && (await onStage(host)), 8000)));
+  await friend.click('#share-aside-show');
+  check('and Put in the middle brings it back', !!(await waitFor(() => onStage(friend), 8000)));
   await host.evaluate(() => document.getElementById('mc-play').click());
-  check('pausing gives the middle back to the share', !!(await waitFor(() => onStage(friend), 15000)));
   check('the movie bar steps aside while the share is in the middle', await friend.$eval('#movie-controls', (e) => getComputedStyle(e).display === 'none'));
   await host.click('#share-btn');
 } catch (e) {

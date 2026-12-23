@@ -3,7 +3,7 @@
 // Usage: node tests/features.mjs <siteUrl> <videoPath>
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
-import { givePro, steadyControls, openPeople, knownVisitor } from './helpers.mjs';
+import { givePro, steadyControls, openPeople, knownVisitor, openAdd } from './helpers.mjs';
 
 const [siteUrl = 'http://localhost:4173/', videoPath] = process.argv.slice(2);
 if (!videoPath) {
@@ -121,6 +121,7 @@ try {
 
   // Your sites: save a video link as an app icon, then one click plays it
   check('YouTube and free movies icons are there', (await host.$$eval('.site-name', (e) => e.map((x) => x.textContent))).join(',').startsWith('YouTube,Free movies'));
+  await openAdd(host);
   await host.click('.site-btn.add');
   await host.fill('#site-name', 'Flower');
   await host.fill('#site-url', WEB_VIDEO);
@@ -192,6 +193,7 @@ try {
   host.once('dialog', (d) => d.accept());
   await host.evaluate(() => document.getElementById('change-movie-btn').click()).catch(() => undefined);
   await waitFor(() => host.$eval('#empty', (e) => !e.hidden), 10000);
+  await openAdd(host);
   await host.fill('#link-input', YT_LINK);
   await host.click('#link-form button[type=submit]');
   const ytOk = await waitFor(() => friend.$eval('#yt-host', (e) => !e.hidden && !!e.querySelector('iframe')), 30000);

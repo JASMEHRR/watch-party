@@ -21,6 +21,15 @@ try {
   await join(early, 'Early', roomUrl, { cam: true, mic: false });
   await waitFor(() => cap.$eval('#status', (e) => e.textContent.includes('2 aboard')), 30000);
 
+  // A note for the room, written before anyone knocks
+  const holds = (p, text) => p.evaluate((t) => JSON.stringify(localStorage).includes(t), text);
+  await cap.keyboard.press('n');
+  await cap.click('#notes-panel [data-side="all"]');
+  await cap.fill('#notes-input', 'the secret plan');
+  await cap.press('#notes-input', 'Enter');
+  await cap.press('#notes-input', 'Escape');
+  check('someone in the room has the note', !!(await waitFor(() => holds(early, 'the secret plan'), 10000).catch(() => false)));
+
   await openPeople(cap);
   check('the captain has a Waiting room switch in People', await visible(cap, '#waiting-check'));
   await cap.click('#waiting-check');
@@ -41,10 +50,18 @@ try {
   check('the newcomer sees nobody else yet', (await tileNames(late)).every((n) => /you/i.test(n)), (await tileNames(late)).join('|'));
   check('others do not see them either', !(await tileNames(early)).some((n) => n.includes('Late')));
 
+  await cap.keyboard.press('n');
+  await cap.fill('#notes-input', 'and a second one');
+  await cap.press('#notes-input', 'Enter');
+  await cap.press('#notes-input', 'Escape');
+  await sleep(3000);
+  check('nothing the room wrote reaches someone who waits', !(await holds(late, 'the secret plan')) && !(await holds(late, 'and a second one')));
+
   await cap.click('#knock-in');
   check('Let in takes the waiting screen away', !!(await waitFor(async () => !(await visible(late, '#waiting-screen')), 15000)));
   check('the captain sees them now', !!(await waitFor(async () => (await tileNames(cap)).some((n) => n.includes('Late')), 15000)));
   check('they see the room now', !!(await waitFor(async () => (await tileNames(late)).some((n) => n.includes('Cap')), 15000)));
+  check('once in, they get the notes', !!(await waitFor(async () => (await holds(late, 'the secret plan')) && (await holds(late, 'and a second one')), 10000).catch(() => false)));
   check('the knock card goes away', !(await visible(cap, '#knock-card')));
 
   // Turned away

@@ -8049,3 +8049,467 @@ body.calm .tour-card {
 .vote-problem[hidden] {
   display: none;
 }
+
+/* ---------- Camera on camera: the main screen while nothing plays (src/callstage.ts) ---------- */
+.call-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  /* where the bars are, so nothing important sits under them */
+  --call-top: 86px;
+  --call-bottom: 96px;
+  --call-side: 18px;
+}
+.call-stage[hidden],
+.call-stage .call-add[hidden],
+.add-close[hidden] {
+  display: none;
+}
+.call-big {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 10px;
+}
+/* Several people: a grid between the bars. One person: the whole screen. */
+.call-stage:not([data-count='1']) .call-big {
+  inset: var(--call-top) var(--call-side) var(--call-bottom);
+}
+.call-face {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: rgba(10, 16, 32, 0.34);
+}
+.call-stage:not([data-count='1']) .call-big .call-face {
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+.call-face video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The theme shows around a camera of another shape, and between several, instead of black */
+.stage .call-face video {
+  background: transparent;
+}
+.app.on-call .stage.stage {
+  background: transparent;
+  box-shadow: none;
+}
+/* With several people the names go to the top, clear of the Add a movie button */
+.call-stage:not([data-count='1']) .call-big .call-name {
+  top: 10px;
+  bottom: auto;
+}
+.call-stage:not([data-count='1']) .call-big:has(+ .call-small[data-corner='tl']) .call-face:first-child .call-name {
+  top: auto;
+  bottom: 10px;
+}
+.call-face video[hidden],
+.call-initial[hidden] {
+  display: none;
+}
+.call-face.whole video {
+  object-fit: contain;
+}
+.call-face.self video {
+  transform: scaleX(-1);
+}
+body.self-mirrored .call-face.self video {
+  transform: none;
+}
+.call-initial {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: clamp(72px, 16vmin, 160px);
+  font-weight: 800;
+}
+.call-small .call-initial {
+  font-size: 34px;
+}
+.call-name {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  padding: 4px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(10, 14, 26, 0.42);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.call-name.mic-off::after {
+  content: ' (mic off)';
+  color: rgba(255, 255, 255, 0.78);
+}
+.call-stage[data-count='1'] .call-big .call-name {
+  top: var(--call-top);
+  bottom: auto;
+  left: var(--call-side);
+  transition: opacity 0.25s ease;
+}
+/* The bar for a screen you hid or moved aside stands in that spot */
+.stage:has(> .share-aside:not([hidden])) .call-stage[data-count='1'] .call-big .call-name {
+  top: calc(var(--call-top) + 54px);
+}
+.call-small {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: translate 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.call-small.dragging {
+  cursor: grabbing;
+  transition: none;
+}
+.call-small[data-corner^='t'] {
+  top: var(--call-top);
+}
+.call-small[data-corner^='b'] {
+  bottom: var(--call-bottom);
+}
+.call-small[data-corner$='l'] {
+  left: var(--call-side);
+}
+.call-small[data-corner$='r'] {
+  right: var(--call-side);
+}
+.call-stage[data-count='1'] .call-big:has(.call-name) + .call-small[data-corner='tl'] {
+  top: calc(var(--call-top) + 40px);
+}
+.stage:has(> .share-aside:not([hidden])) .call-stage .call-small[data-corner='tl'] {
+  top: calc(var(--call-top) + 94px);
+}
+.call-small .call-face {
+  width: clamp(150px, 19vw, 270px);
+  aspect-ratio: 4 / 3;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 20px;
+  box-shadow: 0 18px 44px -16px rgba(0, 0, 0, 0.6);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.call-small .call-face.upright {
+  width: clamp(96px, 10vw, 150px);
+}
+.call-small .call-face:nth-child(n + 2) {
+  width: clamp(120px, 13vw, 180px);
+}
+.call-small .call-name {
+  left: 7px;
+  bottom: 7px;
+  max-width: calc(100% - 14px);
+  padding: 2px 9px;
+  font-size: 12px;
+}
+.call-face.speaking::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.call-stage[data-count='1'] .call-big .call-face.speaking::after {
+  display: none;
+}
+.btn.call-add {
+  position: absolute;
+  left: 50%;
+  bottom: var(--call-bottom);
+  z-index: 2;
+  translate: -50% 0;
+}
+/* The bars slide away, and so do these */
+body.idle .call-add,
+body.idle .call-stage[data-count='1'] .call-big .call-name {
+  opacity: 0;
+  pointer-events: none;
+}
+/* The card opened over the cameras: they stay in sight around it */
+.call-stage.under-card .call-small {
+  visibility: hidden;
+}
+/* the film player waits behind it all; without this it is a black sheet */
+.app.on-call #player {
+  visibility: hidden;
+}
+.app.on-call .stage > #empty {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: auto;
+  padding: 84px 14px 96px;
+  background: rgba(6, 12, 28, 0.34);
+}
+.app.on-call #empty .empty-card {
+  position: relative;
+}
+.add-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+}
+@media (max-width: 760px) {
+  /* A call on a phone: the cameras take the whole screen, not a strip under an empty box */
+  .app.on-call .stage {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    min-height: 0;
+    height: auto;
+    max-height: none;
+    aspect-ratio: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  .app.on-call:not(.crew-open) .side {
+    display: none !important;
+  }
+  .call-stage {
+    --call-side: 12px;
+  }
+  .call-small .call-face {
+    width: 124px;
+  }
+  .call-small .call-face.upright {
+    width: 96px;
+  }
+  .call-small .call-face:nth-child(n + 2) {
+    width: 92px;
+  }
+}
+
+/* ---------- Notes (src/notes.ts) ---------- */
+.notes-panel {
+  position: fixed;
+  top: 84px;
+  bottom: 96px;
+  left: 16px;
+  z-index: 29;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, calc(100vw - 24px));
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 24px;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.04) 45%), rgba(10, 18, 36, 0.52);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 24px 60px -20px rgba(0, 0, 0, 0.6);
+  color: #fff;
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
+  backdrop-filter: blur(26px) saturate(1.5);
+}
+.notes-panel[hidden] {
+  display: none;
+}
+.notes-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+}
+.notes-top h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+}
+.notes-top .btn.icon {
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  min-height: 38px;
+}
+.notes-top .btn:disabled {
+  opacity: 0.4;
+}
+.notes-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.notes-sides button {
+  min-height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.86);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.notes-sides button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+.notes-sides .n:not(:empty) {
+  margin-left: 4px;
+  color: rgba(255, 255, 255, 0.78);
+}
+.notes-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.note {
+  padding: 9px 12px 11px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.note p {
+  margin: 4px 0 0;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.note-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 12px;
+}
+.note-head > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-at,
+.note-act {
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.note-at {
+  padding: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.note-acts {
+  display: flex;
+  gap: 2px;
+}
+.note-act {
+  padding: 5px 9px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.84);
+}
+.note-act:hover,
+.note-at:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+.notes-none {
+  margin: auto;
+  padding: 0 22px;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+}
+.notes-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 8px;
+}
+.notes-form textarea,
+.note-edit {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.4;
+  resize: none;
+}
+.notes-form textarea::placeholder {
+  color: rgba(255, 255, 255, 0.7);
+}
+.note-edit {
+  margin: 6px 0;
+}
+.notes-stamp {
+  grid-column: 1 / -1;
+  margin: 0 4px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+}
+/* Someone wrote a note for everyone */
+#notes-btn.news::before,
+#more-menu:has(#notes-btn.news) > summary::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent, #f5c542);
+}
+@media (min-width: 761px) {
+  body.notes-open .call-stage[data-count='1'] .call-big .call-name,
+  body.notes-open .call-small[data-corner$='l'],
+  body.notes-open .stage > .share-aside {
+    left: 394px;
+  }
+}
+@media (max-width: 760px) {
+  .notes-panel {
+    top: 74px;
+    right: 12px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    left: 12px;
+    width: auto;
+  }
+  .notes-form textarea,
+  .note-edit {
+    font-size: 16px; /* smaller makes an iPhone zoom in */
+  }
+}

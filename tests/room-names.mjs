@@ -26,7 +26,7 @@ try {
 
   const look = await person(browser, 'look');
   await look.goto(roomUrl);
-  const seen = await waitFor(() => look.$eval('#peek-line', (e) => (/inside/.test(e.textContent) ? e.textContent : '')), 30000);
+  const seen = await waitFor(() => look.$eval('#peek-line', (e) => (/2 inside/.test(e.textContent) ? e.textContent : '')), 30000).catch(() => null); // they show one by one, as each is reached
   check('the invite page says who is inside', /2 inside/.test(seen || ''), seen);
   const chips = await look.$$eval('#peek-people li', (els) => els.map((e) => e.textContent));
   check('it names them', chips.some((t) => t.includes('Cap')) && chips.some((t) => t.includes('Zoro')), chips.join(', '));

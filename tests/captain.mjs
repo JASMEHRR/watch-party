@@ -82,7 +82,9 @@ try {
   check('friends are told', (await toasts(asha)).includes("The captain set everyone's layout to Big screen"), await toasts(asha));
   check("the captain's own menu stays open", !(await menuLocked(cap)));
   await cap.selectOption('#layout-select', 'split');
-  const followed = await waitFor(async () => (await layoutOf(asha)) === 'split' && (await layoutOf(bilal)) === 'split', 10000);
+  // Nothing plays yet, so the cameras fill the screen; the menu shows what starts with the film
+  const menuSays = (p) => p.$eval('#layout-select', (s) => s.value);
+  const followed = await waitFor(async () => (await menuSays(asha)) === 'split' && (await menuSays(bilal)) === 'split', 10000);
   check('everyone follows when the captain changes it', !!followed);
   await openPeople(cap);
   await cap.click('#lock-check');

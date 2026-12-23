@@ -4,6 +4,7 @@
 
 import { steadyConnection } from './steadylink';
 import { joinRoom, scale, type TurnServerConfig, type Room, type SharedState, type UserState, type MessageAction, type RequestAction, type JsonValue } from 'trystero';
+import type { NoteMsg } from './notes';
 import type { MovieMeta } from './sources';
 import type { Range } from './transfer';
 
@@ -199,11 +200,13 @@ export class Party {
   /** Someone pressed a screenshot shortcut (see watchScreenshots in main.ts). */
   readonly shot: MessageAction<{ how: string }>;
   /** Asks someone to send on a camera this browser cannot get directly (Wi-Fi that blocks direct links). */
-  readonly forward: MessageAction<{ of: string; on: boolean }>;
+  readonly forward: MessageAction<{ of: string; on: boolean; screen?: boolean }>;
   /** Moves in the games (g is the game's page, d its own message), passed between the game frames. */
   readonly game: MessageAction<{ g: string; d: JsonValue }>;
   /** The site owner giving someone Pro in the call: a gift code, which only works if it is real. */
   readonly gift: MessageAction<{ code: string; revoke?: boolean }>;
+  /** Notes for everyone (notes.ts). */
+  readonly notes: MessageAction<NoteMsg>;
   selfId = '';
 
   constructor(readonly roomId: string, turn?: TurnServerConfig[]) {
@@ -242,9 +245,10 @@ export class Party {
     this.hostCmd = this.room.makeAction<{ type: 'mute' | 'lower-hand' }>('host-cmd');
     this.react = this.room.makeAction<{ emoji: string }>('react');
     this.shot = this.room.makeAction<{ how: string }>('shot');
-    this.forward = this.room.makeAction<{ of: string; on: boolean }>('fwd');
+    this.forward = this.room.makeAction<{ of: string; on: boolean; screen?: boolean }>('fwd');
     this.game = this.room.makeAction<{ g: string; d: JsonValue }>('game');
     this.gift = this.room.makeAction<{ code: string; revoke?: boolean }>('gift');
+    this.notes = this.room.makeAction<NoteMsg>('notes');
   }
 
   async start(): Promise<void> {

@@ -179,3 +179,9 @@ export async function openPeople(page) {
   if (!open) await page.click('#people-fab');
   await page.waitForFunction(() => getComputedStyle(document.getElementById('people-panel')).visibility === 'visible');
 }
+
+/** With someone else in the room the cameras fill the main screen; this opens the card to add a movie over them. */
+export async function openAdd(page) {
+  await page.waitForSelector('#link-input:visible, #call-add:visible', { timeout: 15000 });
+  if (await page.isVisible('#call-add')) await page.click('#call-add');
+}

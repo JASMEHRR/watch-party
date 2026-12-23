@@ -2,7 +2,7 @@
 // pop-out window and back again without starting over.
 // Chrome's own trigger (switching tabs) can't be automated: Playwright can't hide a tab.
 // Usage: node tests/popout.mjs <siteUrl> [headed]
-import { launch, person, join, waitFor, makeChecker, sleep } from './helpers.mjs';
+import { launch, person, join, waitFor, makeChecker, sleep, openAdd } from './helpers.mjs';
 
 const [siteUrl = 'http://localhost:4173/', headed] = process.argv.slice(2);
 const YT_LINK = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
@@ -59,6 +59,7 @@ try {
   // A call pop-out that is open when a movie starts turns into the movie
   await host.click('#popout-btn');
   await waitFor(() => host.evaluate(() => !!window.documentPictureInPicture?.window), 5000);
+  await openAdd(host);
   await host.fill('#link-input', YT_LINK);
   await host.click('#link-form button[type=submit]');
   // The player may already have moved into the pop-out, so look in both windows.

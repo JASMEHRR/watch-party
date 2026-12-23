@@ -1,7 +1,7 @@
 // End-to-end check with real Chrome windows talking to each other.
 // Usage: node tests/e2e.mjs <siteUrl> <videoPath> [file|link]
 import { chromium } from 'playwright-core';
-import { givePro, steadyControls, openPeople, knownVisitor } from './helpers.mjs';
+import { givePro, steadyControls, openPeople, knownVisitor, openAdd } from './helpers.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -124,6 +124,7 @@ try {
 
   // Host adds the movie
   if (usesLink) {
+    await openAdd(host);
     await host.fill('#link-input', 'http://localhost:8099/test.mp4');
     await host.click('#link-form button[type=submit]');
   } else {

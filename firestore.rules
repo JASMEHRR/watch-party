@@ -43,12 +43,7 @@ service cloud.firestore {
       allow get: if request.auth != null;
       allow list: if isOwner();
       allow create: if isOwner()
-        && giftId.matches('^[0-9a-f]{64}
-      allow read, write: if false;
-    }
-  }
-}
-)
+        && giftId.matches('^[0-9a-f]{64}$')
         && request.resource.data.keys().hasOnly(['days', 'note', 'at', 'by', 'uid', 'email', 'claimedAt'])
         && request.resource.data.days is int
         && request.resource.data.days >= 0 && request.resource.data.days <= 3650

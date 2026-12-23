@@ -8,7 +8,11 @@ const { check, state } = makeChecker();
 const browser = await launch();
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  await ctx.addInitScript(() => localStorage.setItem('opi-test-saver-ms', '1500'));
+  // Been here before, so the start page opens and not the front page
+  await ctx.addInitScript(() => {
+    localStorage.setItem('opi-test-saver-ms', '1500');
+    localStorage.setItem('opi-been', '1');
+  });
   const p = await ctx.newPage();
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
@@ -119,7 +123,9 @@ try {
   check('the page is clickable again', await p.evaluate(() => document.elementFromPoint(640, 400)?.tagName !== 'CANVAS'));
 
   // A phone: the bar fits.
-  const q = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const small = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await small.addInitScript(() => localStorage.setItem('opi-been', '1'));
+  const q = await small.newPage();
   await q.goto(siteUrl);
   await q.click('#lobby-creatures-btn');
   await q.waitForTimeout(1500);

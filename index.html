@@ -414,8 +414,16 @@
             </form>
           </div>
 
+          <!-- Camera on camera: the main screen while nothing plays and someone is here (src/callstage.ts) -->
+          <div class="call-stage" id="call-stage" hidden>
+            <div class="call-big"></div>
+            <div class="call-small"></div>
+            <button class="btn call-add" id="call-add" type="button" data-icon="film">Add a movie</button>
+          </div>
+
           <div class="stage-overlay" id="empty" hidden>
             <div class="empty-card glass" id="add-card">
+              <button class="btn icon ghost add-close" id="add-close" type="button" data-icon="x" aria-label="Back to the cameras" title="Back to the cameras" hidden></button>
               <p class="eyebrow">Tonight's movie</p>
               <h2 id="add-title">Add a movie</h2>
               <p id="add-lead">It plays from here and streams to everyone.</p>
@@ -510,6 +518,26 @@
           </form>
         </section>
       </aside>
+
+      <!-- Notes: for yourself or for the room (src/notes.ts) -->
+      <section class="notes-panel" id="notes-panel" aria-label="Notes" hidden>
+        <div class="notes-top">
+          <h2>Notes</h2>
+          <button class="btn icon ghost" id="notes-copy" type="button" data-icon="copy" aria-label="Copy these notes" title="Copy these notes"></button>
+          <button class="btn icon ghost" id="notes-save" type="button" data-icon="download" aria-label="Save as a file" title="Save as a file"></button>
+          <button class="btn icon ghost" id="notes-close" type="button" data-icon="x" aria-label="Close notes" title="Close notes"></button>
+        </div>
+        <div class="notes-sides" role="group" aria-label="Who sees these notes">
+          <button type="button" data-side="mine" aria-pressed="true">Just me <span class="n"></span></button>
+          <button type="button" data-side="all" aria-pressed="false">Everyone <span class="n"></span></button>
+        </div>
+        <ol class="notes-list" id="notes-list"></ol>
+        <form class="notes-form" id="notes-form">
+          <textarea id="notes-input" rows="1" maxlength="2000" aria-label="New note"></textarea>
+          <button class="btn primary" type="submit">Add</button>
+          <p class="notes-stamp" id="notes-stamp"></p>
+        </form>
+      </section>
 
       <div class="ready-card" id="ready-card" role="region" aria-label="Ready check" hidden>
         <p class="eyebrow">Ready check</p>
@@ -652,6 +680,7 @@
               <button class="btn icon" id="hand-btn" type="button" data-word="Raise hand" data-icon="hand" aria-label="Raise your hand" title="Raise your hand"></button>
               <button class="btn icon" id="rec-btn" type="button" data-word="Record" data-icon="rec" aria-label="Record the room" title="Record the room to a file on this device" aria-pressed="false"></button>
               <button class="btn icon" id="home-btn" type="button" data-word="TV home" data-icon="home" aria-label="TV home" title="TV home: apps on everyone's big screen"></button>
+              <button class="btn icon" id="notes-btn" type="button" data-word="Notes" data-icon="message" aria-label="Notes" title="Notes: write something down, for yourself or for everyone" aria-pressed="false" aria-controls="notes-panel"></button>
               <button class="btn icon" id="vote-btn" type="button" data-word="Vote" data-icon="check" aria-label="Vote" title="Vote: ask the room what to watch"></button>
               <button class="btn icon" id="games-btn" type="button" data-word="Games" data-icon="game" aria-label="Games" title="Games: play right here"></button>
               <button class="btn icon" id="tv-btn" type="button" data-word="Send to TV" data-icon="tv" aria-label="Send to TV" title="Send to TV: watch this room on a TV, run with its remote"></button>

@@ -4,7 +4,7 @@
 //   node tests/movie-start.mjs [siteUrl] [videoPath]
 import http from 'node:http';
 import fs from 'node:fs';
-import { launch, person, join, sleep, waitFor, makeChecker } from './helpers.mjs';
+import { launch, person, join, sleep, waitFor, makeChecker, openAdd } from './helpers.mjs';
 
 const [siteUrl = 'http://localhost:4173/', videoPath = 'E:/imp/scratch/watch-party/test.mp4', expect = 'plays'] = process.argv.slice(2);
 // expect: 'plays' (a normal MP4) or 'sound-warning' (a file with AC3 sound, which browsers can't play)
@@ -40,6 +40,7 @@ try {
   await waitFor(() => host.$$eval('.tile', (t) => t.length === 2), 30000);
   await friend.selectOption('#layout-select', 'meet');
 
+  await openAdd(host);
   await host.fill('#link-input', link);
   await host.click('#link-form button[type=submit]');
   check('the local link loads', !!(await waitFor(async () => (await media(host)).ready >= 2, 20000)), await host.$$eval('.toast', (t) => t.map((x) => x.textContent).join(' | ')));

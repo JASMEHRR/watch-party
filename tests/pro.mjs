@@ -4,7 +4,7 @@
 // Needs the test code in private/pro-codes.csv (node tools/pro-codes.mjs new 1 --lifetime --note test).
 // Usage: node tests/pro.mjs <siteUrl>
 import { pbkdf2Sync } from 'node:crypto';
-import { launch, person, join, waitFor, makeChecker, testProCode } from './helpers.mjs';
+import { launch, person, join, waitFor, makeChecker, testProCode, openAdd } from './helpers.mjs';
 
 const [siteUrl = 'http://localhost:4173/'] = process.argv.slice(2);
 const code = testProCode();
@@ -50,6 +50,7 @@ try {
   check('Cameras only is free', (await layout(host)) === 'meet' && !(await sheetOpen(host)));
   await host.selectOption('#layout-select', 'big');
 
+  await openAdd(host);
   await host.fill('#link-input', 'https://www.youtube.com/watch?v=aqz-KE-bpKQ');
   await host.click('#link-form button[type=submit]');
   check('links open the Pro sheet', (await sheetOpen(host)) && (await sheetWhy(host)).includes('link'));
@@ -91,7 +92,8 @@ try {
   check("the host's Pro covers a friend with no code", !!(await waitFor(() => hasPro(friend), 45000)));
   check('the friend sees PRO on the host', !!(await waitFor(() => friend.$$eval('.tile .pro-pill', (p) => p.length === 1), 5000)));
   await friend.selectOption('#layout-select', 'classic');
-  check('the friend can use a Pro layout', (await layout(friend)) === 'classic' && !(await sheetOpen(friend)));
+  // Nothing plays yet, so the cameras fill the screen; the menu keeps the pick for when something does
+  check('the friend can use a Pro layout', (await friend.$eval('#layout-select', (e) => e.value)) === 'classic' && !(await sheetOpen(friend)));
   await friend.context().close();
   await host.context().close();
 

@@ -1,7 +1,7 @@
 // Reload check: a friend who reloads mid-movie keeps what was already downloaded.
 // Usage: node tests/resume.mjs <siteUrl> <videoPath>
 import { chromium } from 'playwright-core';
-import { givePro, steadyControls, knownVisitor } from './helpers.mjs';
+import { givePro, steadyControls, knownVisitor, openAdd } from './helpers.mjs';
 
 const [siteUrl = 'http://localhost:4173/', videoPath] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -83,6 +83,7 @@ try {
   await friend.click('#lobby-btn');
   await waitFor(() => host.$eval('#status', (e) => e.textContent.includes('2 aboard')), 45000);
   if (process.env.LINK_URL) {
+    await openAdd(host);
     await host.fill('#link-input', process.env.LINK_URL);
     await host.click('#link-form button[type=submit]');
   } else {

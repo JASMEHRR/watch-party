@@ -41,6 +41,11 @@
 37. done Pool: if both ask for a rematch it starts by itself
 38. done Pool: play for something: money (pretend coins), a wish or a dare; both agree first, and what is owed stays listed
 39. done Found on the way: a game picked in the first moments of a room opened in a window just for you. It now waits for the room and opens on the big screen.
+40. blocked (firestore.rules was broken since 19 Dec, so the new rules never reached Firebase; the file is repaired, publishing it waits for JasMehr's yes) "Couldn't give Pro: Missing or insufficient permissions" when giving someone Pro
+41. done The main screen should be camera on camera: when nothing plays, the other person big and you small on top
+42. done "MAKE A NOTE TAKER" "IN THE APP": a notes panel inside the room, for jotting during the call or the movie
+43. done "IF I AM SCREENSHARING WHY CANT EVERYONE SEE IT": find who misses a shared screen and why, so everyone gets it
+44. done "WHY IT NOT LOCKED TO THE SCREENSHARE": a share takes the main screen for everyone, also over a movie
 
 ## Blocked on JasMehr
 - Republish firestore.rules in the Firebase console.

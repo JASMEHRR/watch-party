@@ -27,6 +27,8 @@ import { GuardWatch, SleepWatch, type FaceReading } from './watchers';
 import { measureNet, netText, type NetReading } from './netwatch';
 import { encode } from 'uqr';
 import { cameraConstraints, getLocalMedia, setTrackEnabled } from './call';
+import { CallStage, type Face } from './callstage';
+import { Notes, type NoteMsg } from './notes';
 import {
   CHUNK_SIZE,
   FileSource,
@@ -89,6 +91,7 @@ const statusEl = $('status');
 const stage = $('stage');
 const player = $<HTMLVideoElement>('player');
 const empty = $('empty');
+const callStageEl = $('call-stage');
 const addCard = $('add-card');
 const addTitle = $('add-title');
 const addLead = $('add-lead');
@@ -661,7 +664,7 @@ const STAGGER_MS = 1500;
 // the others (Trystero's scale plugin), but a camera needs a direct link, so someone both people reach sends it on.
 const FORWARD_LIMIT = 3; // cameras one browser sends on at most, to spare its upload
 const FORWARD_RETRY_MS = 8000;
-/** What this browser sends on for others, by `${whoAsked}|${whoseCamera}`. */
+/** What this browser sends on for others, by `${whoAsked}|${whoseCamera}`, with `|screen` after it for a shared screen. */
 const forwarding = new Map<string, { stream: MediaStream; peerId: string }>();
 /** Cameras this browser asked someone to send on, by whose camera. */
 const askedFor = new Map<string, { helper: string; at: number; tries: number }>();
@@ -722,28 +725,174 @@ function askForMissingCameras(): void {
   }
 }
 
+// ---------- Notes (notes.ts) ----------
+let notes: Notes | null = null;
+let noteTold: Element | null = null;
+function wireNotes(): void {
+  if (tvMode) return;
+  notes = new Notes({
+    roomId: party.roomId,
+    me: () => ({ id: party.selfId, name: myName || 'You' }),
+    online: (id) => party.online().has(id),
+    film: () => {
+      const m = party.movie.get();
+      return m && Number.isFinite(media.currentTime) ? { name: m.name, pos: media.currentTime } : null;
+    },
+    jump: (film, pos) => {
+      if (party.movie.get()?.name !== film) return false;
+      if (canSteer()) media.currentTime = pos;
+      return true;
+    },
+    send: (msg: NoteMsg, to) => {
+      // Someone still in the waiting room gets nothing of what the room writes
+      const target = to ?? (party.waiting().length ? [...party.online()].filter((id) => id !== party.selfId).flatMap((id) => party.peerIdsOf(id)) : undefined);
+      party.notes.send(msg, target ? { target } : undefined).catch(() => undefined);
+    },
+    toast,
+    news: (text) => {
+      noteTold?.remove();
+      noteTold = null;
+      if (!text) return;
+      toast(text);
+      noteTold = toastsEl.lastElementChild;
+    },
+    clock: clockText,
+  });
+  party.notes.onMessage((msg, { userId }) => {
+    if (userId && party.online().has(userId)) notes?.hear(msg, userId);
+  });
+  // Whoever comes in gets what the room has written so far; from the waiting room, once they are let in
+  const greeted = new Set<string>();
+  const greet = (): void => {
+    for (const peerId of Object.keys(party.room.getPeers())) {
+      const who = party.userOfPeer(peerId);
+      if (!who || greeted.has(peerId) || !party.online().has(who)) continue;
+      greeted.add(peerId);
+      notes?.greet(peerId);
+    }
+  };
+  party.room.onPeerJoin(() => window.setTimeout(greet, 1200), { replay: true });
+  party.room.onPeerLeave(({ peerId }) => greeted.delete(peerId));
+  party.admitted.onChange(() => window.setTimeout(greet, 1200));
+}
+$('notes-btn').addEventListener('click', () => {
+  $<HTMLDetailsElement>('more-menu').open = false;
+  notes?.open(!notes.isOpen);
+});
+
+// ---------- A shared screen reaches everyone ----------
+/** Screens this browser asked for, by who shares: from the sharer directly, or from a friend both can reach. */
+const screenAsked = new Map<string, { helper: string; at: number; tries: number }>();
+/** Since when somebody has been sharing without their screen showing here. */
+const screenMissing = new Map<string, number>();
+/** People whose profile has said they share, so "not sharing" after that means they stopped. */
+const saidSharing = new Set<string>();
+const SCREEN_WAIT_MS = 2500;
+const SCREEN_RETRY_MS = 6000;
+const SCREEN_FRIEND_RETRY_MS = 2500; // a friend may not have the picture themselves yet
+
+/** A picture has really arrived, not only the promise of one. */
+function screenShows(userId: string): boolean {
+  const s = screenStreams.get(userId);
+  if (!liveStream(s)) return false;
+  const t = screenTiles.get(userId);
+  return !!t && t.stream === s && t.video.videoWidth > 0;
+}
+/** Someone did not get this device's screen: send it to them once more. */
+function sendScreenAgain(peerId: string): void {
+  const s = screenStream;
+  if (!s || !party.room.getPeers()[peerId]?.direct) return;
+  try {
+    party.room.removeStream(s, { target: peerId });
+  } catch {
+    // it never got there, so there is nothing to take back
+  }
+  window.setTimeout(() => {
+    if (screenStream === s) party.room.addStream(s, { target: peerId, metadata: { kind: 'screen' } }).catch(() => undefined);
+  }, 250);
+}
+function askForMissingScreens(): void {
+  if (!party?.selfId || tvMode) return;
+  const me = party.selfId;
+  const now = Date.now();
+  for (const userId of party.online()) {
+    if (userId === me) continue;
+    const sharing = party.profiles.get(userId)?.screen === true;
+    const asked = screenAsked.get(userId);
+    const direct = directPeerOf(userId);
+    if (!sharing) {
+      const helper = asked && asked.helper !== userId ? directPeerOf(asked.helper) : null;
+      if (helper) party.forward.send({ of: userId, on: false, screen: true }, { target: helper }).catch(() => undefined);
+      screenAsked.delete(userId);
+      screenMissing.delete(userId);
+      continue;
+    }
+    if (screenShows(userId)) {
+      screenMissing.delete(userId);
+      continue;
+    }
+    const since = screenMissing.get(userId) ?? now;
+    screenMissing.set(userId, since);
+    // A direct link normally brings it by itself, so give it a moment first
+    if (direct && now - since < SCREEN_WAIT_MS) continue;
+    // Asking again takes the old copy down first, so ask less often the longer it takes
+    if (asked && now - asked.at < (direct ? SCREEN_RETRY_MS : SCREEN_FRIEND_RETRY_MS) * Math.min(asked.tries, 5)) continue;
+    if (document.hidden && liveStream(screenStreams.get(userId))) continue; // a tab at the back draws no pictures; nothing is missing
+    const helpers = [...party.online()].filter((id) => id !== me && id !== userId && !isTvUser(id) && directPeerOf(id)).sort();
+    const tries = (asked?.tries ?? 0) + 1;
+    // From the sharer if there is a direct link; every third try through a friend, in case that link is the trouble
+    const from = direct && (tries % 3 || !helpers.length) ? userId : helpers[(tries - 1) % Math.max(1, helpers.length)];
+    if (!from) continue;
+    if (asked && asked.helper !== from && asked.helper !== userId) {
+      const old = directPeerOf(asked.helper);
+      if (old) party.forward.send({ of: userId, on: false, screen: true }, { target: old }).catch(() => undefined);
+    }
+    screenAsked.set(userId, { helper: from, at: now, tries });
+    party.forward.send({ of: userId, on: true, screen: true }, { target: directPeerOf(from)! }).catch(() => undefined);
+  }
+}
+/** A shared screen came in, straight from the sharer or sent on by a friend. */
+function gotScreen(userId: string, stream: MediaStream): void {
+  const had = screenStreams.has(userId);
+  screenStreams.set(userId, stream);
+  stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+    if (screenStreams.get(userId) === stream) screenStreams.delete(userId);
+    renderTiles();
+  });
+  if (!had) systemMessage(`${nameOf(userId)} is sharing their screen`);
+  renderTiles();
+}
+
 function wireForwarding(): void {
   party.forward.onMessage((msg, { peerId, userId: asker }) => {
     const of = typeof msg?.of === 'string' ? msg.of : '';
-    if (!of || !asker || of === asker) return;
-    const key = `${asker}|${of}`;
+    if (!of || !asker || of === asker || party.isWaiting(asker)) return;
+    const screen = msg.screen === true;
+    if (of === party.selfId) {
+      if (screen && msg.on) sendScreenAgain(peerId);
+      return;
+    }
+    const key = `${asker}|${of}${screen ? '|screen' : ''}`;
     const cur = forwarding.get(key);
     if (!msg.on) return stopForward(key);
-    const stream = remoteStreams.get(of);
+    const stream = (screen ? screenStreams : remoteStreams).get(of);
     // Only a camera this browser gets first hand, sent to someone it reaches directly.
     if (!party.room.getPeers()[peerId]?.direct || !directPeerOf(of) || !liveStream(stream)) return;
     if (cur?.stream === stream) return;
     if (cur) stopForward(key);
-    else if (forwarding.size >= FORWARD_LIMIT) return;
+    else if (forwarding.size >= FORWARD_LIMIT && !screen) return; // a shared screen is what everyone came to see: it always goes
     forwarding.set(key, { stream: stream!, peerId });
-    party.room.addStream(stream!, { target: peerId, metadata: { kind: 'cam', of } }).catch(() => forwarding.delete(key));
+    party.room.addStream(stream!, { target: peerId, metadata: { kind: screen ? 'screen' : 'cam', of } }).catch(() => forwarding.delete(key));
   });
   party.room.onUserLeave(({ userId }) => {
     for (const key of [...forwarding.keys()]) if (key.split('|').includes(userId)) stopForward(key);
     askedFor.delete(userId);
     for (const [of, a] of [...askedFor]) if (a.helper === userId) askedFor.delete(of);
+    screenAsked.delete(userId);
+    for (const [of, a] of [...screenAsked]) if (a.helper === userId) screenAsked.delete(of);
   });
   window.setInterval(askForMissingCameras, 3000);
+  window.setInterval(askForMissingScreens, 1500);
 }
 
 // Looking in before joining (or getting the camera ready) means the room's news can be here before anyone listens, and
@@ -769,6 +918,7 @@ function wireRoom(): void {
   const { room } = party;
   wireForwarding();
   wireGifts();
+  wireNotes();
 
   room.onPeerJoin(
     ({ peerId }) => {
@@ -800,6 +950,7 @@ function wireRoom(): void {
   room.onUserLeave(({ userId }) => {
     remoteStreams.delete(userId);
     screenStreams.delete(userId);
+    saidSharing.delete(userId);
     // A short drop (Wi-Fi blip, network switch) usually comes back by itself in a few seconds. Only say
     // someone left once they have been gone for LEAVE_GRACE_MS, so a blip is not a left-and-joined pair in chat.
     if (announced.has(userId)) {
@@ -822,6 +973,10 @@ function wireRoom(): void {
       }
       const of = (metadata as { of?: unknown } | undefined)?.of;
       if (typeof of === 'string') {
+        if ((metadata as { kind?: string } | undefined)?.kind === 'screen') {
+          if (screenAsked.get(of)?.helper === userId) gotScreen(of, stream);
+          return;
+        }
         // A camera someone sends on because this browser cannot reach that person directly.
         if (askedFor.get(of)?.helper !== userId || directPeerOf(of)) return;
         remoteStreams.set(of, stream);
@@ -829,13 +984,7 @@ function wireRoom(): void {
         return;
       }
       if ((metadata as { kind?: string } | undefined)?.kind === 'screen') {
-        screenStreams.set(userId, stream);
-        stream.getVideoTracks()[0]?.addEventListener('ended', () => {
-          if (screenStreams.get(userId) === stream) screenStreams.delete(userId);
-          renderTiles();
-        });
-        systemMessage(`${nameOf(userId)} is sharing their screen`);
-        renderTiles();
+        gotScreen(userId, stream);
         return;
       }
       remoteStreams.set(userId, stream);
@@ -880,7 +1029,7 @@ function wireRoom(): void {
     // The room started playing: move to the movie even if this browser blocks it from playing by itself.
     if (pb?.playing) switchOnPlay();
     castOffLine(pb);
-    applyLayout(); // a shared screen gives the middle back to a playing movie, and takes it again after
+    applyLayout();
     if (pb && pb.by !== offsetFor) refreshClock();
     else syncViewer();
   });
@@ -962,7 +1111,11 @@ function wireRoom(): void {
         for (const st of [localStream, screenStream]) if (st) party.room.removeStream(st, { target: peerId });
       }
     }
-    if (!ctx.self && value && !value.screen) screenStreams.delete(ctx.userId);
+    // The screen can get here before the word that they share. Only "not sharing" after "sharing" means it is over.
+    if (!ctx.self && value?.screen && !saidSharing.has(ctx.userId)) {
+      saidSharing.add(ctx.userId);
+      restMovieForShare();
+    } else if (!ctx.self && value && !value.screen && saidSharing.delete(ctx.userId)) screenStreams.delete(ctx.userId);
     if (!ctx.self && value?.hand && handSeen.get(ctx.userId) !== value.hand && ctx.online) {
       handSeen.set(ctx.userId, value.hand);
       systemMessage(`✋ ${value.name} raised their hand`);
@@ -1793,7 +1946,14 @@ captainNameInput.addEventListener('change', () => {
 // one browser to one room confuse the others, and leaving one drops the discovery relays the other uses.
 let peekParty: Party | null = null;
 let peekStop: (() => void) | null = null;
-async function peekRoom(id: string): Promise<{ names: string[]; movie: string | null; name: string; recording: string[] } | null> {
+interface Peek {
+  names: string[];
+  movie: string | null;
+  name: string;
+  recording: string[];
+}
+/** Looks who is inside. `seen` hears every change, so the first person shows at once and slower ones follow. */
+async function peekRoom(id: string, seen: (p: Peek) => void): Promise<Peek | null> {
   let stopped = false;
   peekStop = () => (stopped = true);
   try {
@@ -1802,23 +1962,28 @@ async function peekRoom(id: string): Promise<{ names: string[]; movie: string | 
     await look.start();
     // Finding the others takes a few seconds (discovery relays, then a direct link). Names show as they come.
     const until = Date.now() + 15000;
-    let names: string[] = [];
-    let firstSeen = 0;
-    while (Date.now() < until && !stopped) {
-      await new Promise((r) => setTimeout(r, 500));
-      names = [...look.present()]
+    const now = (): Peek => {
+      const inside = [...look.present()]
         .filter((u) => u !== look.selfId)
         .map((u) => look.profiles.get(u))
-        .filter((p): p is NonNullable<typeof p> => !!p && p.seated !== false)
-        .map((p) => p.name);
-      if (names.length && !firstSeen) firstSeen = Date.now();
-      if (firstSeen && Date.now() - firstSeen > 2000) break;
+        .filter((p): p is NonNullable<typeof p> => !!p);
+      return {
+        names: inside.filter((p) => p.seated !== false).map((p) => p.name),
+        movie: look.movie.get()?.name ?? null,
+        name: nameOfRoom(id, look.roomName.get()),
+        recording: inside.filter((p) => p.rec).map((p) => p.name),
+      };
+    };
+    let last = '';
+    while (Date.now() < until && !stopped) {
+      await new Promise((r) => setTimeout(r, 500));
+      const p = now();
+      const key = JSON.stringify(p);
+      if (!p.names.length || key === last || stopped) continue;
+      last = key;
+      seen(p);
     }
-    const recording = [...look.present()]
-      .map((u) => look.profiles.get(u))
-      .filter((p): p is NonNullable<typeof p> => !!p?.rec)
-      .map((p) => p.name);
-    return { names, movie: look.movie.get()?.name ?? null, name: nameOfRoom(id, look.roomName.get()), recording };
+    return now();
   } catch {
     return null;
   } finally {
@@ -1828,8 +1993,8 @@ async function peekRoom(id: string): Promise<{ names: string[]; movie: string | 
 async function showPeek(id: string): Promise<void> {
   const box = $('peek');
   box.hidden = false;
-  const seen = await peekRoom(id);
-  if (!lobby.hidden && seen) {
+  const show = (seen: Peek): void => {
+    if (lobby.hidden) return;
     $('lobby-title').textContent = `You're invited to ${seen.name}`;
     $('peek-line').textContent = seen.names.length
       ? [`${seen.names.length} inside`, seen.movie ? `watching ${seen.movie}` : ''].filter(Boolean).join(', ')
@@ -1847,7 +2012,10 @@ async function showPeek(id: string): Promise<void> {
         return li;
       }),
     );
-  } else if (!seen) box.hidden = true;
+  };
+  const seen = await peekRoom(id, show);
+  if (seen) show(seen);
+  else box.hidden = true;
 }
 
 function renderStatus(): void {
@@ -1941,7 +2109,8 @@ function renderControls(): void {
 
 function renderStage(): void {
   const m = party.movie.get();
-  empty.hidden = !!m;
+  if (m) addOpen = false;
+  renderCall();
   placeScreens();
   moviebar.hidden = !m;
   $('dock-movie').hidden = !m;
@@ -2593,6 +2762,7 @@ function renderTiles(): void {
   renderReady();
   renderVote();
   renderMoments();
+  renderCall();
 }
 
 // ---------- Screen sharing ----------
@@ -2626,6 +2796,27 @@ function hideShare(share: [string, MediaStream], hide: boolean): void {
   repaintMovie();
 }
 
+/** This browser wants a tap before it plays sound (an iPhone, or someone who joined without camera and mic). */
+let screenSoundWaits = false;
+/** A browser that refuses sound refuses the picture with it, and the screen stays black. So: the picture now, sound at the first tap. */
+function playScreen(video: HTMLVideoElement, userId: string): void {
+  video.play().catch((err) => {
+    if (!(err instanceof DOMException) || err.name !== 'NotAllowedError' || video.muted) return;
+    video.muted = true;
+    video.play().catch(() => undefined);
+    if (screenSoundWaits) return;
+    screenSoundWaits = true;
+    toast(`Tap anywhere to hear ${nameOf(userId)}'s screen.`);
+    const hear = (): void => {
+      removeEventListener('pointerup', hear);
+      removeEventListener('keyup', hear);
+      screenSoundWaits = false;
+      renderShareLabels();
+    };
+    addEventListener('pointerup', hear);
+    addEventListener('keyup', hear);
+  });
+}
 function renderScreens(): void {
   const shown = shownShares();
   const list = [...shown, ...sharers().filter((s) => !shown.some(([id]) => id === s[0]))]; // hidden ones last
@@ -2647,7 +2838,7 @@ function renderScreens(): void {
       video.playsInline = true;
       video.muted = self || mutedShares.has(shareId([userId, stream]));
       video.srcObject = stream;
-      video.play().catch(() => undefined);
+      playScreen(video, userId);
       const label = document.createElement('div');
       label.className = 'screen-label';
       const name = document.createElement('span');
@@ -2739,7 +2930,7 @@ function renderShareLabels(): void {
     if (!t) continue;
     const self = share[0] === party.selfId;
     const muted = mutedShares.has(shareId(share));
-    t.video.muted = self || muted; // your own shared tab sound would echo
+    t.video.muted = self || muted || screenSoundWaits; // your own shared tab sound would echo
     const mute = t.el.querySelector<HTMLButtonElement>('.share-mute');
     if (mute) {
       mute.hidden = !share[1].getAudioTracks().length;
@@ -2863,6 +3054,7 @@ async function startShare(prefer: ShareKind = 'any'): Promise<void> {
   stream.getVideoTracks()[0]?.addEventListener('ended', stopShare);
   party.room.addStream(stream, { metadata: { kind: 'screen' } }).catch(() => toast("Couldn't send your screen to everyone.", 'error'));
   publishProfileNow();
+  if (party.movie.get() && party.canControl() && !media.paused) media.pause(); // the film waits while everyone looks at the screen
   renderControls();
   renderTiles();
 }
@@ -2897,13 +3089,14 @@ const minis = new Map<string, { el: HTMLElement; video: HTMLVideoElement; name: 
 
 function renderFloat(): void {
   // The camera box shows over a movie, and over a shared screen in the middle so cameras stay in view.
-  const show = floatOn && (!!party.movie.get() || sharers().length > 0 || stage.classList.contains('share-on-stage') || stage.classList.contains('game-on-stage'));
+  const call = callOnStage();
+  const show = call ? asideScreens().length > 0 : floatOn && (!!party.movie.get() || sharers().length > 0 || stage.classList.contains('share-on-stage') || stage.classList.contains('game-on-stage'));
   camFloat.hidden = !show;
   if (!show) return;
   const online = party.online();
-  const offBox = (id: string) => hiddenCams.has(id) || boxHidden.has(id);
+  const offBox = (id: string) => call || hiddenCams.has(id) || boxHidden.has(id);
   const order = [party.selfId, ...[...online].filter((id) => id !== party.selfId)].filter((id) => !offBox(id));
-  const hiddenHere = [...online].filter((id) => boxHidden.has(id) || boxHidden.has(`screen:${id}`)).length;
+  const hiddenHere = call ? 0 : [...online].filter((id) => boxHidden.has(id) || boxHidden.has(`screen:${id}`)).length;
   showHiddenBtn.hidden = hiddenHere === 0;
   showHiddenBtn.textContent = `Show ${hiddenHere} hidden`;
   for (const [id, t] of minis) {
@@ -2963,9 +3156,11 @@ function renderFloat(): void {
 
 /** Other people's shared screens also show in the camera box on the movie (wider than a camera). */
 const screenMinis = new Map<string, { el: HTMLElement; stream: MediaStream }>();
+/** Shared screens that belong in the camera box. One already filling the middle doesn't need a second copy there. */
+const asideScreens = (): Array<[string, MediaStream]> =>
+  stage.classList.contains('share-on-stage') ? [] : shownShares().filter(([id]) => id !== party.selfId && !boxHidden.has(`screen:${id}`));
 function renderFloatScreens(): void {
-  // A screen already filling the middle doesn't need a second copy in the camera box.
-  const list = stage.classList.contains('share-on-stage') ? [] : shownShares().filter(([id]) => id !== party.selfId && !boxHidden.has(`screen:${id}`));
+  const list = asideScreens();
   for (const [id, t] of screenMinis) {
     if (!list.some(([i, s]) => i === id && s === t.stream)) {
       t.el.remove();
@@ -3770,6 +3965,7 @@ $('tap-btn').addEventListener('click', () => {
 });
 changeMovieBtn.addEventListener('click', () => {
   if (!confirm('Change the movie for everyone?')) return;
+  addWanted = othersHere().length > 0;
   party.movie.set(null).catch((e) => toast(errorText(e), 'error'));
   queueMovie(null);
 });
@@ -3903,7 +4099,7 @@ function isSong(m: MovieMeta | null): boolean {
 }
 
 function vizShown(): boolean {
-  if (!party?.selfId || gameUp()) return false;
+  if (!party?.selfId || gameUp() || shareTakesStage()) return false;
   if (vizMine !== null) return vizMine;
   const v = party.visualizer.get();
   return v === 'on' || (v !== 'off' && isSong(party.movie.get()));
@@ -4202,6 +4398,7 @@ function checkVoices(): void {
     tiles.get(userId)?.el.classList.toggle('speaking', talking);
     minis.get(userId)?.el.classList.toggle('speaking', talking);
     pipCallItems.get(userId)?.el.classList.toggle('speaking', talking);
+    callStage.speaking(userId, talking);
     if (talking && !self) someoneTalking = true;
   }
   const target = duckCheck.checked && roomProOn && someoneTalking ? 0.3 : 1;
@@ -5229,6 +5426,74 @@ function setLayout(layout: Layout, remember = true): void {
   fab.setAttribute('aria-expanded', 'false');
   window.setTimeout(repaintMovie, 150);
 }
+// ---------- Camera on camera: the main screen while nothing plays (callstage.ts) ----------
+/** Who you made big by tapping their small picture. Empty: the others are big and you are small. */
+let bigFace: string | null = null;
+/** You opened "Add a movie" over the cameras. */
+let addOpen = false;
+let callWas = false;
+/** You asked to change the film, so the card for the next one opens instead of the cameras. */
+let addWanted = false;
+const callStage = new CallStage(callStageEl, (id) => {
+  // Your own small picture: you big, and back again. Someone else's: them big, when there are several.
+  bigFace = id === party.selfId ? (bigFace === null ? id : null) : othersHere().length < 2 ? null : id;
+  renderCall();
+});
+/** Everyone else in the room whose picture you have not hidden. */
+const othersHere = (): string[] => [...aboard()].filter((id) => id !== party.selfId && !hiddenCams.has(id) && !isTvUser(id));
+/** Nothing on the main screen, and somebody to look at. */
+const callUp = (): boolean => !!party?.selfId && !tvMode && !party.movie.get() && !gameUp() && !shareTakesStage() && !vizShown() && othersHere().length > 0;
+/** With nothing to put beside the cameras, those layouts would only show an empty screen next to small pictures. */
+const callFills = (picked: Layout): boolean => (picked === 'split' || picked === 'classic') && callUp() && !shownShares().length;
+/** The layout you picked, also while the cameras stand in for it. */
+const layoutPick = (): Layout => {
+  const picked = layoutSelect.value as Layout;
+  return callFills(picked) ? picked : ((app.dataset.layout ?? 'big') as Layout);
+};
+const callOnStage = (): boolean => app.dataset.layout === 'big' && callUp();
+function renderCall(): void {
+  if (!party?.selfId) return;
+  const up = callUp();
+  if (up !== callWas) {
+    callWas = up;
+    // Someone walked in while you were busy with the card: it stays until you are done
+    if (up) addOpen = addWanted || empty.contains(document.activeElement) || !!$<HTMLInputElement>('link-input').value;
+    else bigFace = null;
+    if (up) addWanted = false;
+    applyLayout(); // draws this again
+    return;
+  }
+  const on = callOnStage();
+  callStageEl.hidden = !on;
+  app.classList.toggle('on-call', on);
+  empty.hidden = !!party.movie.get() || (on && !addOpen);
+  $('add-close').hidden = !on;
+  callStageEl.classList.toggle('under-card', on && addOpen);
+  $('call-add').hidden = !on || addOpen || !party.mayAddMovie();
+  if (!on) return callStage.clear();
+  const others = othersHere();
+  if (bigFace && bigFace !== party.selfId && !others.includes(bigFace)) bigFace = null;
+  const lead = bigFace ?? (pinnedId && others.includes(pinnedId) ? pinnedId : null);
+  const big = lead ? [lead] : others;
+  const small = [party.selfId, ...others].filter((id) => !big.includes(id));
+  callStage.render(big.map(faceOf), small.map(faceOf), asideScreens().length > 0);
+}
+function faceOf(id: string): Face {
+  const self = id === party.selfId;
+  const stream = self ? (fxPreview ?? localStream) : (remoteStreams.get(id) ?? null);
+  const profile = self ? myProfile() : party.profiles.get(id);
+  return { id, self, name: self ? myName || 'You' : nameOf(id), stream, cam: !!stream && stream.getVideoTracks().length > 0 && (profile?.cam ?? true), micOff: profile?.mic === false };
+}
+function openAdd(open: boolean): void {
+  addOpen = open;
+  renderCall();
+  if (open) $('add-close').focus({ preventScroll: true });
+}
+$('call-add').addEventListener('click', () => openAdd(true));
+$('add-close').addEventListener('click', () => openAdd(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && addOpen && callOnStage() && !document.querySelector('dialog[open]')) openAdd(false);
+});
 const FREE_LAYOUTS: readonly Layout[] = ['big', 'meet'];
 const savedLayout = localStorage.getItem('wp-layout') as Layout | null;
 let wantedLayout: Layout = savedLayout && LAYOUTS.includes(savedLayout) ? savedLayout : 'big';
@@ -5242,11 +5507,15 @@ let shareWish: { key: string; middle: boolean } | null = null;
 let shareToldFor = '';
 /** The notice that someone shares. It goes once you moved or hid the screen, so it never covers the Show button. */
 let shareTold: Element | null = null;
-/** A shared screen takes the middle while no movie is playing, unless you moved it. */
+/** A shared screen takes the main screen for everyone, also over a movie, until it ends. Only you can move it, for yourself. */
 function shareTakesStage(): boolean {
   const key = shareKey();
   if (!key) return false;
-  return shareWish?.key === key ? shareWish.middle : !party.playback.get()?.playing;
+  return shareWish?.key === key ? shareWish.middle : true;
+}
+/** Someone starts to share while a movie runs: the captain's browser pauses it for everyone, so nobody misses a part. */
+function restMovieForShare(): void {
+  if (party.isHost() && party.playback.get()?.playing && !media.paused) media.pause();
 }
 /** The button on a shared screen: take it out of the middle, or put it back. Only on your own screen. */
 function moveShare(middle: boolean): void {
@@ -5264,8 +5533,10 @@ function applyLayout(): void {
   const lock = lockedLayout();
   const sharing = shareTakesStage();
   const picked = lock ?? (roomProOn || FREE_LAYOUTS.includes(wantedLayout) ? wantedLayout : 'big');
-  const layout = gameUp() ? gameLayout : sharing && picked === 'meet' ? 'big' : picked;
+  const layout = gameUp() ? gameLayout : (sharing && picked === 'meet') || callFills(picked) ? 'big' : picked;
   if (app.dataset.layout !== layout) setLayout(layout, false);
+  if (callFills(picked)) layoutSelect.value = picked; // your pick is back as soon as something plays
+  renderCall();
   const key = shareKey();
   if (sharing && !gameUp() && shareToldFor !== key) {
     shareToldFor = key;
@@ -5292,7 +5563,7 @@ function showAround(): void {
   const el = (id: string) => (): HTMLElement | null => document.getElementById(id);
   const stops: TourStop[] = [
     { title: 'Bring your crew', text: 'Invite copies the link to this room. Whoever opens it walks in from their browser: nothing to install, no account.', at: el('invite-btn') },
-    { title: 'Pick something to watch', text: 'A film from this device, a YouTube link, or a site. It plays for everyone at the same moment, and anyone can pause.', at: () => document.querySelector<HTMLElement>('#empty:not([hidden]) .empty-card') },
+    { title: 'Pick something to watch', text: 'A film from this device, a YouTube link, or a site. It plays for everyone at the same moment, and anyone can pause.', at: () => document.querySelector<HTMLElement>('#empty:not([hidden]) .empty-card, #call-add:not([hidden])') },
     { title: 'You, on camera', text: 'Mic and camera. Press again to turn them off; the camera light goes off too.', at: el('cam-btn') },
     ...(phone
       ? [{ title: 'Chat and people', text: 'Chat opens over the film. People shows who is aboard and how loud each one is for you. The captain lets people in or mutes them from there.', at: el('chat-fab') }]
@@ -5361,6 +5632,13 @@ layoutSelect.addEventListener('change', () => {
     return;
   }
   wantedLayout = layout;
+  if (callFills(layout)) {
+    localStorage.setItem('wp-layout', layout);
+    applyLayout();
+    syncLockToMe();
+    toast(`${layout === 'split' ? 'Side by side' : 'Movie and side panel'} starts as soon as something plays. Until then the cameras fill the screen.`);
+    return;
+  }
   // Cameras only has no middle, so picking it moves the shared screen aside; the other layouts keep it where it is
   if (layout === 'meet' && shareKey()) shareWish = { key: shareKey(), middle: false };
   setLayout(layout);
@@ -7108,13 +7386,16 @@ function showGift(body: string, note: string): void {
   giftOut.hidden = false;
 }
 
+/** Firebase's own words for this say nothing about what to do. Only the owner ever sees it. */
+const giftTrouble = (err: unknown): string =>
+  /insufficient permissions|permission.denied/i.test(errorText(err)) ? 'Firebase refused it. The rules in firestore.rules are not published there yet.' : errorText(err);
 async function renderGiftList(): Promise<void> {
   giftListEl.replaceChildren();
   let gifts;
   try {
     gifts = await listGifts();
   } catch (err) {
-    giftListEl.textContent = `Couldn't load your gifts: ${errorText(err)}`;
+    giftListEl.textContent = `Couldn't load your gifts: ${giftTrouble(err)}`;
     return;
   }
   if (!gifts.length) {
@@ -7153,7 +7434,7 @@ $('gift-make-btn').addEventListener('click', () => {
       giftNote.value = '';
       void renderGiftList();
     },
-    (err) => toast(`Couldn't make the gift: ${errorText(err)}`, 'error', 9000),
+    (err) => toast(`Couldn't make the gift: ${giftTrouble(err)}`, 'error', 9000),
   ).finally(() => (btn.disabled = false));
 });
 $('gift-list-btn').addEventListener('click', () => {
@@ -7189,7 +7470,7 @@ function giveProTo(userId: string): void {
       setGiven(userId, { id: await giftId(body), name });
       return party.gift.send({ code: formatGift(body) }, { target: peers }).then(() => toast(`Pro ${daysText(Number(giftDays.value) || 0)} sent to ${name}. It turns on when they sign in with Google.`, 'ok', 8000));
     },
-  ).catch((err) => toast(`Couldn't give Pro: ${errorText(err)}`, 'error', 9000));
+  ).catch((err) => toast(`Couldn't give Pro: ${giftTrouble(err)}`, 'error', 9000));
 }
 
 /** Switching Pro off: the gift is cancelled on the server, and their browser is told to check again now. */
@@ -7738,7 +8019,7 @@ function lockedLayout(): Layout | null {
 function syncLockToMe(): void {
   if (!party?.selfId || !roomProOn || !party.isHost()) return;
   const lock = validLayout(party.layoutLock.get());
-  const mine = validLayout(app.dataset.layout);
+  const mine = validLayout(layoutPick());
   if (lock && mine && lock !== mine) party.layoutLock.set(mine).catch((e) => toast(errorText(e), 'error'));
 }
 
@@ -7859,7 +8140,7 @@ function addHushButton(userId: string, sub: HTMLElement): void {
 lockCheck.addEventListener('change', () => {
   if (!lockedSwitch(lockCheck, 'Locking the layout for everyone is part of Pro.')) return;
   if (!party?.selfId || !party.isHost()) return;
-  const next = lockCheck.checked ? validLayout(app.dataset.layout) : null;
+  const next = lockCheck.checked ? validLayout(layoutPick()) : null;
   party.layoutLock
     .set(next)
     .then(() =>
@@ -8157,6 +8438,7 @@ const KEYS: ReadonlyArray<readonly [string, string]> = [
   ['P', 'Pop out'],
   ['L', 'Next layout'],
   ['B', 'Mark a moment'],
+  ['N', 'Notes'],
   ['Enter', 'Chat over the movie'],
   ['?', 'This list'],
 ];
@@ -8472,7 +8754,7 @@ function nextLayout(): void {
     return;
   }
   const allowed = LAYOUTS.filter((l) => roomProOn || FREE_LAYOUTS.includes(l));
-  const next = allowed[(allowed.indexOf(app.dataset.layout as Layout) + 1) % allowed.length] ?? 'big';
+  const next = allowed[(allowed.indexOf(layoutPick()) + 1) % allowed.length] ?? 'big';
   layoutSelect.value = next;
   layoutSelect.dispatchEvent(new Event('change'));
   toast(`Layout: ${layoutName(next)}`);
@@ -8550,6 +8832,10 @@ document.addEventListener('keydown', (e) => {
     case 'b':
     case 'B':
       markMoment();
+      break;
+    case 'n':
+    case 'N':
+      if (!e.repeat) notes?.open(!notes.isOpen);
       break;
     case 't':
     case 'T':
@@ -9381,7 +9667,7 @@ window.addEventListener(
 function onPicture(target: EventTarget | null): boolean {
   const t = target instanceof Element ? target : null;
   if (!t) return false;
-  if (t.closest('button, a, input, select, textarea, summary, label, dialog, .dock, .topbar, .chat-fab, .people-sheet, .movie-controls, .chat-panel, .chat-overlay, #empty, .tile-quick, .tile-actions, .cam-float-head')) return false;
+  if (t.closest('button, a, input, select, textarea, summary, label, dialog, .dock, .topbar, .chat-fab, .people-sheet, .movie-controls, .chat-panel, .chat-overlay, #empty, .call-small, .tile-quick, .tile-actions, .cam-float-head')) return false;
   return !!t.closest('.stage, .tiles, .screens, .cam-float');
 }
 

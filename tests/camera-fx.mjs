@@ -6,6 +6,7 @@ import { launch, person, join, waitFor, makeChecker, sleep } from './helpers.mjs
 const siteUrl = process.argv[2] || 'http://localhost:4173/';
 const { check, state } = makeChecker();
 const browser = await launch();
+const friendBrowser = await launch(); // two people in one browser starve each other's video
 const shots = 'E:/imp/scratch/watch-party';
 const fxInit = () => localStorage.setItem('opi-test', 'fx');
 const fxState = (p) => p.evaluate(() => window.opiFx());
@@ -21,7 +22,9 @@ const status = (p) => p.$eval('#status', (e) => e.textContent).catch(() => '');
 const tilePixels = (p, who) =>
   p.evaluate((name) => {
     const t = [...document.querySelectorAll('.tile')].find((x) => x.querySelector('.label')?.textContent.includes(name));
-    const v = t?.querySelector('video');
+    // In a call the big picture is what people look at; the tile behind it is hidden and barely redrawn
+    const face = [...document.querySelectorAll('#call-stage:not([hidden]) .call-face')].find((x) => x.querySelector('.call-name')?.textContent.includes(name));
+    const v = (face ?? t)?.querySelector('video');
     if (!v || !v.videoWidth) return null;
     const c = document.createElement('canvas');
     c.width = 64;
@@ -41,7 +44,7 @@ try {
   await host.click('#lobby-btn');
   await host.waitForSelector('#app:not([hidden])');
   await waitFor(() => status(host).then((s) => s.includes('you are the captain')), 30000);
-  const friend = await person(browser, 'friend');
+  const friend = await person(friendBrowser, 'friend');
   await join(friend, 'Friend', host.url(), { cam: true, mic: false });
   await waitFor(() => status(host).then((s) => s.includes('2 aboard')), 30000);
   await waitFor(async () => (await tilePixels(friend, 'Host'))?.w > 0, 30000);
@@ -256,7 +259,7 @@ try {
   console.log('FAIL (error)', e.message);
   state.failed++;
 } finally {
-  await browser.close();
+  await Promise.all([browser.close(), friendBrowser.close()]);
   console.log(`${state.passed}/${state.passed + state.failed} passed`);
   process.exit(state.failed ? 1 : 0);
 }
