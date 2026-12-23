@@ -90,7 +90,6 @@ try {
   await kai.setInputFiles('#file-input', `${dir}/Night Crossing - Harbour Lights.mp3`);
   await kai.waitForTimeout(2500);
   await kai.evaluate(() => { const v = document.getElementById('player'); if (v.paused) document.getElementById('mc-play').click(); });
-  await kai.evaluate(() => document.getElementById('viz-btn').click());
   await waitFor(() => kai.evaluate(() => window.opiViz().from === 'music'), 20000);
   await kai.waitForTimeout(6000);
   await quiet(kai);

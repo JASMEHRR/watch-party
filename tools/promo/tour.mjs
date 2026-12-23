@@ -275,12 +275,10 @@ async function everything() {
   await kai.setInputFiles('#file-input', `${dir}/Night Crossing - Harbour Lights.mp3`);
   await kai.waitForTimeout(2600);
   await kai.evaluate(() => document.getElementById('player').paused && document.getElementById('mc-play').click());
-  await tap(kai, 'viz-btn');
   await waitFor(() => kai.evaluate(() => window.opiViz().from === 'music').catch(() => false), 20000);
   await kai.waitForTimeout(3500);
   await quiet(kai);
   await scene('music', 7, async () => undefined);
-  await tap(kai, 'viz-close');
   await kai.evaluate(() => document.getElementById('player').pause());
 
   await tap(kai, 'leave-btn');

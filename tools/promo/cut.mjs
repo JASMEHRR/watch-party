@@ -22,7 +22,7 @@ const CUT = {
   react: { say: 'Chat and react without covering the film.', speed: 1.3 },
   home: { say: 'Open the TV home for films, games and your own apps.', speed: 1.4 },
   pool: { say: 'Stay for a game, with everyone’s camera beside it.', speed: 1, last: 6.2 },
-  music: { say: 'Or put music on, and watch Earth move to it.', speed: 1 },
+  music: { say: 'Or put a record on, with the words beside it.', speed: 1 },
   views: { say: 'Pick the view you want to sit in.', speed: 1.2 },
 };
 const exec = promisify(execFile);
