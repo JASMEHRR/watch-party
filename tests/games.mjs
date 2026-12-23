@@ -55,6 +55,18 @@ try {
   check('nothing opened in a new tab', newTabs === 0, String(newTabs));
   await p.keyboard.press('Escape');
 
+  // Quicker than the room: the game is picked in the very moment the room shows, before it has connected
+  const r = await person(browser, 'quick', { viewport: { width: 1280, height: 800 }, pro: false });
+  await r.goto(siteUrl);
+  await r.fill('#name-input', 'Quick');
+  const early = await r.evaluate(async () => {
+    document.getElementById('lobby-btn').click();
+    while (document.getElementById('app').hidden) await new Promise((ok) => setTimeout(ok, 2));
+    document.querySelector('.game-card[data-game="play.html"]').click();
+    return document.getElementById('stage-game').hidden;
+  });
+  check('a game picked before the room has connected still opens on the big screen', !!(await waitFor(() => r.isVisible('#stage-game'), 15000)) && !(await r.isVisible('#games-sheet')) && early, `picked early: ${early}`);
+
   // Phone
   const q = await person(browser, 'phone', { viewport: { width: 390, height: 844 }, pro: false });
   await q.goto(siteUrl);

@@ -4872,9 +4872,27 @@ function closeStageGame(): void {
   }
 }
 
+let gameWait = 0;
+/** The room is on the screen but still connecting: the game opens on the big screen as soon as it can. */
+function playWhenReady(game: string): void {
+  window.clearInterval(gameWait);
+  gamesSheet.close();
+  const began = Date.now();
+  let told = false;
+  gameWait = window.setInterval(() => {
+    const waited = Date.now() - began;
+    if (app.hidden || inRoomNow() || waited > 60000) {
+      window.clearInterval(gameWait);
+      if (inRoomNow()) playGame(game);
+    } else if (!told && waited > 600) {
+      told = true;
+      toast(`${bigName(game)} opens as soon as the room is connected.`);
+    }
+  }, 60);
+}
 /** Opens a game. In a room it goes on everyone's big screen; if someone else already has another one on, only on yours. */
 function playGame(game: string): void {
-  if (!inRoomNow()) return showGame(game);
+  if (!inRoomNow()) return app.hidden ? showGame(game) : playWhenReady(game);
   gamesSheet.close();
   gameLayout = 'split';
   const s = roomGame();
@@ -5016,7 +5034,7 @@ function showGame(game: string | null): void {
 }
 function openGames(game: string | null = null): void {
   for (const id of ['settings', 'more-menu', 'fx-menu']) $<HTMLDetailsElement>(id).open = false;
-  if (game && inRoomNow()) return playGame(game);
+  if (game && !app.hidden) return playGame(game);
   if (!gamesSheet.open) gamesSheet.showModal();
   showGame(game);
 }

@@ -40,6 +40,7 @@
 36. done Pool: keep score when you play the same person again
 37. done Pool: if both ask for a rematch it starts by itself
 38. done Pool: play for something: money (pretend coins), a wish or a dare; both agree first, and what is owed stays listed
+39. done Found on the way: a game picked in the first moments of a room opened in a window just for you. It now waits for the room and opens on the big screen.
 
 ## Blocked on JasMehr
 - Republish firestore.rules in the Firebase console.
