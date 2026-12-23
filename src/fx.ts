@@ -1181,6 +1181,13 @@ export class Teleporter {
   /** True once a person has been looked for, so there is a cut-out to use. */
   private seen = false;
   backdrop: Backdrop = 'none';
+  /** Lifts a dark picture: how much follows the light in the room, and a bright room is left alone. */
+  brighten = false;
+  private glow = 0;
+  private glowTo = 0;
+  private lastMeter = 0;
+  private lit: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
+  private meter: CanvasRenderingContext2D | null = null;
   private picture: HTMLImageElement | null = null;
   private wall: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
   private wallDone = false;
@@ -1305,9 +1312,10 @@ export class Teleporter {
     const now = performance.now();
     // Effects and the trail need the cut-out every few frames; the hand figure alone only draws over the camera.
     const masked = this.phase !== 'idle' || this.trailOn || this.backdrop !== 'none';
-    const active = masked || !!this.figure || !!this.fog;
+    const active = masked || !!this.figure || !!this.fog || this.brighten;
     if (!active && !this.passthrough && now - this.lastWarm < WARM_MS) return;
     try {
+      if (this.brighten) this.paintLight(now);
       if (!active && this.passthrough) {
         // Nothing playing: send the plain camera, and look for the person only now and then.
         this.out.drawImage(this.video, 0, 0, this.W, this.H);
@@ -1327,7 +1335,7 @@ export class Teleporter {
       if (this.phase !== 'idle') this.compose(now);
       else if (this.trailOn && this.trailStyle === 'ghost') this.composeGhosts(now, fresh);
       else if (this.trailOn) this.composeTrail();
-      else if (this.figure || this.fog || this.backdrop !== 'none') this.out.drawImage(this.shot, 0, 0, this.W, this.H);
+      else if (this.figure || this.fog || this.backdrop !== 'none' || this.brighten) this.out.drawImage(this.shot, 0, 0, this.W, this.H);
       this.figure?.draw(this.out, this.W, this.H, now);
       if (this.fog) this.drawFog(this.fog, now);
       if (active) {
@@ -1347,9 +1355,48 @@ export class Teleporter {
     }
   };
 
+  /** The camera, or the camera made lighter. */
+  private get cam(): CanvasImageSource {
+    return this.brighten && this.lit ? this.lit[0] : this.video;
+  }
+
+  private paintLight(now: number): void {
+    const { W, H } = this;
+    if (now - this.lastMeter > 400) {
+      this.lastMeter = now;
+      if (!this.meter) {
+        const c = document.createElement('canvas');
+        c.width = 32;
+        c.height = 18;
+        this.meter = c.getContext('2d', { willReadFrequently: true });
+      }
+      if (this.meter) {
+        this.meter.drawImage(this.video, 0, 0, 32, 18);
+        const d = this.meter.getImageData(0, 0, 32, 18).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+        this.glowTo = Math.max(0, Math.min(2, (105 - sum / (d.length / 4)) / 42));
+      }
+    }
+    this.glow += (this.glowTo - this.glow) * 0.06; // eases in, so a film's flashes on your face do not make it flicker
+    const [lit, lc] = (this.lit ??= makeCanvas(W, H));
+    lc.globalCompositeOperation = 'source-over';
+    lc.globalAlpha = 1;
+    lc.drawImage(this.video, 0, 0, W, H);
+    // Screened over itself, the dark parts rise the most and the bright parts do not burn out
+    lc.globalCompositeOperation = 'screen';
+    for (const k of [Math.min(1, this.glow), Math.min(1, this.glow - 1)]) {
+      if (k < 0.02) continue;
+      lc.globalAlpha = k;
+      lc.drawImage(lit, 0, 0);
+    }
+    lc.globalCompositeOperation = 'source-over';
+    lc.globalAlpha = 1;
+  }
+
   /** What the effects draw from: the camera, or you in front of your chosen backdrop. */
   private get shot(): CanvasImageSource {
-    return this.backdrop !== 'none' && this.scene ? this.scene[0] : this.video;
+    return this.backdrop !== 'none' && this.scene ? this.scene[0] : this.cam;
   }
 
   /** The room with nobody in it: the real one, or your chosen backdrop. */
@@ -1363,7 +1410,7 @@ export class Teleporter {
     const [wall, wc] = (this.wall ??= makeCanvas(W, H));
     const [, sc] = (this.scene ??= makeCanvas(W, H));
     if (!this.seen) {
-      this.blurInto(wc, this.video, true); // nobody cut out yet: all of it stays blurred
+      this.blurInto(wc, this.cam, true); // nobody cut out yet: all of it stays blurred
       sc.drawImage(wall, 0, 0);
       return;
     }
@@ -1383,7 +1430,7 @@ export class Teleporter {
     const [personCanvas, pc] = this.person;
     pc.globalCompositeOperation = 'source-over';
     pc.clearRect(0, 0, W, H);
-    pc.drawImage(this.video, 0, 0, W, H);
+    pc.drawImage(this.cam, 0, 0, W, H);
     pc.globalCompositeOperation = 'destination-in';
     pc.drawImage(this.mask[0], 0, 0, W, H);
     pc.globalCompositeOperation = 'source-over';
@@ -1425,7 +1472,7 @@ export class Teleporter {
     const n = this.conf.length;
     if (this.segOff?.alive) {
       if (send) {
-        sctx.drawImage(this.video, 0, 0, MW, this.mh);
+        sctx.drawImage(this.cam, 0, 0, MW, this.mh);
         this.segOff.send(small, now, MW, this.mh);
       }
       const next = this.segOff.take();
@@ -1437,7 +1484,7 @@ export class Teleporter {
       this.checkInvert();
     } else if (this.seg) {
       if (!send) return false;
-      sctx.drawImage(this.video, 0, 0, MW, this.mh);
+      sctx.drawImage(this.cam, 0, 0, MW, this.mh);
       const res = this.seg.segmentForVideo(small, now);
       const masks = res.confidenceMasks ?? [];
       const m = masks[masks.length > 1 ? 1 : 0];
@@ -1527,7 +1574,7 @@ export class Teleporter {
     const [bgCanvas, bctx] = this.bg;
     bctx.globalCompositeOperation = 'source-over';
     bctx.clearRect(0, 0, W, H);
-    bctx.drawImage(this.video, 0, 0, W, H);
+    bctx.drawImage(this.cam, 0, 0, W, H);
     bctx.globalCompositeOperation = 'destination-out';
     bctx.drawImage(this.fat[0], 0, 0, W, H);
     bctx.drawImage(this.fat[0], 0, 0, W, H);
@@ -1567,7 +1614,7 @@ export class Teleporter {
     const [personCanvas, pc] = this.person;
     pc.globalCompositeOperation = 'source-over';
     pc.clearRect(0, 0, W, H);
-    pc.drawImage(this.video, 0, 0, W, H);
+    pc.drawImage(this.cam, 0, 0, W, H);
     pc.globalCompositeOperation = 'destination-in';
     pc.drawImage(this.mask[0], 0, 0, W, H);
     pc.globalCompositeOperation = 'source-over';
@@ -1605,7 +1652,7 @@ export class Teleporter {
     const [personCanvas, pc] = this.person;
     pc.globalCompositeOperation = 'source-over';
     pc.clearRect(0, 0, W, H);
-    pc.drawImage(this.video, 0, 0, W, H);
+    pc.drawImage(this.cam, 0, 0, W, H);
     pc.globalCompositeOperation = 'destination-in';
     pc.drawImage(this.mask[0], 0, 0, W, H);
     pc.globalCompositeOperation = 'source-over';
@@ -1649,7 +1696,7 @@ export class Teleporter {
     const [personCanvas, pc] = this.person;
     pc.globalCompositeOperation = 'source-over';
     pc.clearRect(0, 0, W, H);
-    pc.drawImage(this.video, 0, 0, W, H);
+    pc.drawImage(this.cam, 0, 0, W, H);
     pc.globalCompositeOperation = 'destination-in';
     pc.drawImage(this.mask[0], 0, 0, W, H);
     pc.globalCompositeOperation = 'source-over';

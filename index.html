@@ -85,8 +85,8 @@
             <h2>See who jumped</h2>
             <img class="ld-shot" src="./tour/cameras.webp" width="1440" height="860" loading="lazy" alt="Four friends on camera filling the screen. One has a hand up." />
             <div class="ld-notes">
-              <p><b>Hands up.</b> Raise yours and everyone hears a small chime. Send reactions, or give your camera a new background.</p>
-              <p><b>Check first.</b> See your camera and mic, and who is already inside, before you walk in.</p>
+              <p><b>Hands up.</b> Raise yours and everyone hears a small chime. Can’t agree on a film? Start a vote.</p>
+              <p><b>Check first.</b> Look at your camera, blur your room if it is a mess, and see who is already inside before you walk in.</p>
               <p><b>On any screen.</b> Join from a phone, or send the film to your TV.</p>
             </div>
           </section>
@@ -105,10 +105,10 @@
               <p>Games open on everyone’s big screen with the cameras beside them. Play pool with real spin, or race the room at Pinch Shot using your hand as the slingshot.</p>
             </div>
             <img class="ld-shot" src="./tour/pool.webp" width="1440" height="860" loading="lazy" alt="A game of pool on the big screen, with everyone's cameras in a column beside it." />
-            <img class="ld-shot" src="./tour/visualizer.webp" width="1440" height="860" loading="lazy" alt="A song playing as a spinning record with sound bars around it." />
+            <img class="ld-shot" src="./tour/visualizer.webp" width="1440" height="860" loading="lazy" alt="A song playing on the big screen: Earth seen from space, with bars of light rising around it and the words of the song." />
             <div class="ld-music">
-              <h2>Or put a record on</h2>
-              <p>Drop in a song and the bars move with it, for the whole room.</p>
+              <h2>Or put some music on</h2>
+              <p>Drop in a song and Earth moves with it, for the whole room.</p>
             </div>
           </section>
 
@@ -311,6 +311,7 @@
               <section class="settings-sec" data-sec="camera" hidden aria-label="Camera and mic">
                 <p class="eyebrow">Camera and mic</p>
               <label class="switch-line" title="More choices, and pictures, under the Effects button"><span>Blur my background</span><input type="checkbox" role="switch" id="blur-check" /></label>
+              <label class="switch-line" title="For a dark room: lifts your picture only as much as it needs"><span>Brighten me in the dark</span><input type="checkbox" role="switch" id="bright-check" /></label>
               <label class="switch-line"><span>HD camera (720p) <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="hd-check" /></label>
               <label class="switch-line" title="Takes fans, traffic, typing and other background noise out of your mic"><span>AI noise removal <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-check" /></label>
               <p class="hint" id="denoise-all-note" hidden>The captain turned this on for everyone.</p>
@@ -519,6 +520,15 @@
           <button class="btn ghost" id="ready-cancel-btn" type="button" hidden>Cancel</button>
         </div>
       </div>
+      <div class="ready-card vote-card" id="vote-card" role="region" aria-labelledby="vote-q" hidden>
+        <h3 id="vote-q"></h3>
+        <div class="vote-options" id="vote-options"></div>
+        <div class="vote-foot">
+          <span class="ready-count" id="vote-left" aria-live="polite"></span>
+          <button class="btn ghost mini" id="vote-hide" type="button">Hide</button>
+          <button class="btn mini" id="vote-end" type="button">End the vote</button>
+        </div>
+      </div>
       <div class="count-big" id="count-big" aria-live="assertive" hidden></div>
 
       <div class="edge-hint edge-bottom" aria-hidden="true"></div>
@@ -595,6 +605,9 @@
               <section class="fx-sec">
                 <h3 class="fx-title">On your camera</h3>
                 <div class="fx-row">
+                  <label class="switch-line" title="Lifts your picture only as much as it needs"><span>Brighten me in the dark</span><input type="checkbox" role="switch" id="fx-bright-check" /></label>
+                </div>
+                <div class="fx-row">
                   <label class="switch-line"><span>Fog mirror <b class="fx-new-tag">New</b></span><input type="checkbox" role="switch" id="fx-fog-check" /></label>
                   <p class="fx-hint">Breathe on your mic, pinch to write.</p>
                   <button class="btn ghost mini fx-fog-clear" id="fx-fog-clear" type="button">Wipe clean</button>
@@ -638,6 +651,7 @@
               <button class="btn icon" id="hand-btn" type="button" data-word="Raise hand" data-icon="hand" aria-label="Raise your hand" title="Raise your hand"></button>
               <button class="btn icon" id="rec-btn" type="button" data-word="Record" data-icon="rec" aria-label="Record the room" title="Record the room to a file on this device" aria-pressed="false"></button>
               <button class="btn icon" id="home-btn" type="button" data-word="TV home" data-icon="home" aria-label="TV home" title="TV home: apps on everyone's big screen"></button>
+              <button class="btn icon" id="vote-btn" type="button" data-word="Vote" data-icon="check" aria-label="Vote" title="Vote: ask the room what to watch"></button>
               <button class="btn icon" id="games-btn" type="button" data-word="Games" data-icon="game" aria-label="Games" title="Games: play right here"></button>
               <button class="btn icon" id="tv-btn" type="button" data-word="Send to TV" data-icon="tv" aria-label="Send to TV" title="Send to TV: watch this room on a TV, run with its remote"></button>
               <button class="btn icon" id="viz-btn" type="button" data-word="Visualizer" data-icon="disc" aria-label="Music visualizer" title="Music visualizer" aria-pressed="false"></button>
@@ -893,6 +907,18 @@
       <p class="fine"><span id="pro-pay-line">Pick a plan to email me. I reply with how to pay (UPI works) and your code. Nothing is paid on this site.</span> <span id="pro-mail-line"></span> <a href="/terms.html#refunds">Refunds and terms</a> · <a href="/privacy.html">Privacy</a></p>
     </dialog>
 
+    <dialog class="sheet vote-sheet" id="vote-sheet" aria-labelledby="vote-title">
+      <form id="vote-form">
+        <h2 id="vote-title">Ask the room</h2>
+        <label class="vote-field"><span>Question</span><input name="q" maxlength="100" value="What shall we watch?" autocomplete="off" /></label>
+        <label class="vote-field"><span>Choices</span><input name="option" maxlength="80" placeholder="First choice" autocomplete="off" /></label>
+        <input name="option" maxlength="80" placeholder="Second choice" aria-label="Second choice" autocomplete="off" />
+        <input name="option" maxlength="80" placeholder="Third choice, if you like" aria-label="Third choice" autocomplete="off" />
+        <input name="option" maxlength="80" placeholder="Fourth choice, if you like" aria-label="Fourth choice" autocomplete="off" />
+        <p class="vote-problem" id="vote-problem" role="alert" hidden>Write at least two different choices.</p>
+        <div class="vote-foot"><button class="btn ghost" id="vote-close" type="button">Cancel</button><button class="btn primary" type="submit">Start the vote</button></div>
+      </form>
+    </dialog>
     <dialog class="sheet games-sheet" id="games-sheet" aria-labelledby="games-title">
       <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close games"></button></form>
       <div class="sheet-head games-head">

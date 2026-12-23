@@ -22,9 +22,11 @@ export interface Profile {
   seated?: boolean; // false while a newcomer waits to see if the room has space
   away?: 'full'; // set just before leaving because the room was full
   ready?: string; // the ready check they said they are ready for
+  vote?: string; // what they picked in the open vote: its id, a colon and the option's number
   marks?: number[]; // moments they marked, in seconds into the movie
   marksFor?: string; // the movie those moments belong to
   rec?: boolean; // recording the room on their device
+  alone?: number; // they took the wheel because nobody seemed to be here, and when (ms)
   tv?: boolean; // a TV showing the movie (joined with Send to TV), run with a remote
   /** The movie is not playing for them: it won't load, has no picture or sound, or is stuck getting data. */
   trouble?: { movie: string; why: Trouble };
@@ -51,6 +53,14 @@ export interface Control {
 export interface ReadyCheck {
   id: string;
   go: boolean;
+}
+
+/** A question to the room, like what to watch. Each person's choice travels in their profile. */
+export interface Vote {
+  id: string;
+  by: string;
+  q: string;
+  options: string[];
 }
 
 /** A link waiting in Up next. */
@@ -167,6 +177,7 @@ export class Party {
   readonly nowPlaying: SharedState<NowPlaying | null>;
   /** The captain's ready check, or null when there is none. */
   readonly readyCheck: SharedState<ReadyCheck | null>;
+  readonly vote: SharedState<Vote | null>;
   /** Links that play one after another when the movie ends. */
   readonly upNext: SharedState<UpNextItem[]>;
   readonly captions: SharedState<CaptionsRef | null>;
@@ -216,6 +227,7 @@ export class Party {
     this.stageGame = this.room.makeState<StageGame | null>('stage-game', null);
     this.nowPlaying = this.room.makeState<NowPlaying | null>('now-playing', null, { maxBytes: 4096 });
     this.readyCheck = this.room.makeState<ReadyCheck | null>('ready-check', null);
+    this.vote = this.room.makeState<Vote | null>('vote', null, { maxBytes: 4096 });
     this.upNext = this.room.makeState<UpNextItem[]>('up-next', []);
     this.captions = this.room.makeState<CaptionsRef | null>('captions', null);
     this.captionText = this.room.makeAction<{ id: string }, string>('caption-text', { kind: 'request' });

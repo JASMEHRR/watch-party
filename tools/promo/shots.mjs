@@ -2,6 +2,7 @@
 // node tools/promo/shots.mjs <footageDir> <outDir> [siteUrl]
 import { launch, person, waitFor } from '../../tests/helpers.mjs';
 import { mkdirSync } from 'fs';
+import { ourWords } from './words.mjs';
 const [dir, out, site = 'http://localhost:4173/'] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const names = ['Kai', 'Noor', 'Mei', 'Ravi'];
@@ -61,7 +62,8 @@ try {
   await kai.waitForTimeout(500);
   await kai.evaluate(() => document.getElementById('home-btn').click());
   await waitFor(() => kai.isVisible('#tv-home'), 8000);
-  await kai.waitForTimeout(1200);
+  await waitFor(() => kai.frames().find((f) => f.url().includes('/glass/'))?.evaluate(() => !!window.GHR).catch(() => false), 15000);
+  await kai.waitForTimeout(1500);
   await quiet(kai);
   await shot(kai, 'tvhome');
   await kai.click('#stage-game-close');
@@ -84,10 +86,13 @@ try {
   await kai.click('#stage-game-close');
 
   // Visualizer with a song
+  await ourWords(kai);
   await kai.setInputFiles('#file-input', `${dir}/Night Crossing - Harbour Lights.mp3`);
   await kai.waitForTimeout(2500);
   await kai.evaluate(() => { const v = document.getElementById('player'); if (v.paused) document.getElementById('mc-play').click(); });
-  await kai.waitForTimeout(3500);
+  await kai.evaluate(() => document.getElementById('viz-btn').click());
+  await waitFor(() => kai.evaluate(() => window.opiViz().from === 'music'), 20000);
+  await kai.waitForTimeout(6000);
   await quiet(kai);
   await shot(kai, 'visualizer');
   console.log('done');

@@ -1,6 +1,6 @@
 import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/jetbrains-mono';
-import { type Trouble, Party, fetchTurnServers, type Playback, type Profile, type NowPlaying, type StageGame, type ReadyCheck, type UpNextItem } from './party';
+import { type Trouble, Party, fetchTurnServers, type Playback, type Profile, type NowPlaying, type StageGame, type ReadyCheck, type UpNextItem, type Vote } from './party';
 import type { JsonValue } from 'trystero';
 import { ICONS, installIconStyles } from './icons';
 import { buy, paymentsLive, recoverPayment, type Plan } from './pay';
@@ -373,6 +373,20 @@ const mutedForMe = new Set<string>();
 let pttActive = false;
 // Ready check and moments
 let readyFor: string | null = null;
+let myVote: string | null = null;
+// Someone slow to connect thinks the room is empty and takes the wheel; their newer claim would then beat the real
+// captain's. So a wheel taken alone says so, and whoever had it before takes it back when the two meet.
+let wheelAlone: number | null = null;
+let gaveWheelTo: string | null = null;
+let lostWheel: { to: string; at: number } | null = null;
+function takeBackWheel(): void {
+  if (!lostWheel || Date.now() - lostWheel.at > 20000 || party.host.get() !== lostWheel.to) return;
+  const theirs = party.profiles.get(lostWheel.to)?.alone;
+  if (typeof theirs !== 'number') return;
+  if (wheelAlone !== null && wheelAlone >= theirs) return; // both took it alone: the first one keeps it
+  lostWheel = null;
+  party.host.set(party.selfId).catch(() => undefined);
+}
 let myMarks: number[] = [];
 let myMarksFor: string | null = null;
 let handUp: number | null = null;
@@ -615,6 +629,8 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   const joinedParty = party;
   window.setTimeout(() => {
     if (party !== joinedParty || joinedParty.hostOnline() || joinedParty.online().size > 1) return;
+    wheelAlone = Date.now();
+    publishProfileNow();
     joinedParty.host.set(joinedParty.selfId).catch(() => undefined);
   }, 5000);
   sessionStorage.removeItem(createdKey);
@@ -624,6 +640,7 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   void syncFaceWatch();
   rememberRoom(true);
   publishProfileNow();
+  catchUp();
   loadCaptions(party.captions.get());
   refreshClock();
   renderAll();
@@ -729,6 +746,25 @@ function wireForwarding(): void {
   window.setInterval(askForMissingCameras, 3000);
 }
 
+// Looking in before joining (or getting the camera ready) means the room's news can be here before anyone listens, and
+// then nothing "changes" any more: the film never opened for people who took a moment to type their name. So whatever
+// was not heard as a change is gone through once after joining.
+const missed: (() => void)[] = [];
+function hear<T>(state: { get(): T; onChange(fn: (value: T) => void): unknown }, fn: (value: T) => void): void {
+  let heard = false;
+  state.onChange((value) => {
+    heard = true;
+    fn(value);
+  });
+  missed.push(() => {
+    const value = state.get();
+    if (!heard && value !== null && value !== undefined) fn(value);
+  });
+}
+function catchUp(): void {
+  for (const go of missed.splice(0)) go();
+}
+
 function wireRoom(): void {
   const { room } = party;
   wireForwarding();
@@ -813,15 +849,24 @@ function wireRoom(): void {
   let lastHost = party.host.get();
   party.host.onChange(() => {
     const h = party.host.get();
+    if (h !== lastHost) {
+      const mine = lastHost === party.selfId;
+      lostWheel = mine && h && h !== gaveWheelTo ? { to: h, at: Date.now() } : null;
+      gaveWheelTo = null;
+      // Someone gave it to you: no longer taken alone
+      if (h === party.selfId && wheelAlone !== null && Date.now() - wheelAlone > 3000) {
+        wheelAlone = null;
+        publishProfileNow();
+      }
+      takeBackWheel();
+    }
     if (party.isHost() && lastHost && lastHost !== h) toast("You're the captain now. You choose the movie and who controls it.", 'ok');
     lastHost = h;
     refreshClock();
     renderAll();
   });
 
-  party.movie.onChange((m) => {
-    queueMovie(m);
-  });
+  hear(party.movie, (m) => queueMovie(m));
 
   let addsSeen = party.everyoneAdds.get() !== false;
   party.everyoneAdds.onChange((on) => {
@@ -831,7 +876,7 @@ function wireRoom(): void {
     renderAll();
   });
 
-  party.playback.onChange((pb) => {
+  hear(party.playback, (pb) => {
     // The room started playing: move to the movie even if this browser blocks it from playing by itself.
     if (pb?.playing) switchOnPlay();
     castOffLine(pb);
@@ -844,19 +889,20 @@ function wireRoom(): void {
     renderAll();
   });
 
-  party.layoutLock.onChange(() => onLayoutLock());
+  hear(party.layoutLock, () => onLayoutLock());
   let cleanSeen = false;
-  party.denoiseAll.onChange((on) => {
+  hear(party.denoiseAll, (on) => {
     if (on === true && !cleanSeen && roomProOn && !party.isHost()) toast("The captain turned on noise removal for everyone's mic.");
     cleanSeen = on === true;
     renderProUi();
   });
   party.readyCheck.onChange(() => renderReady());
-  party.visualizer.onChange((v) => onVizChange(v));
-  party.stageGame.onChange(() => onStageGame());
-  party.nowPlaying.onChange(() => void measureSpotifyClock());
-  party.upNext.onChange(() => renderUpNext());
-  party.roomName.onChange(() => {
+  party.vote.onChange(() => renderVote());
+  hear(party.visualizer, (v) => onVizChange(v));
+  hear(party.stageGame, () => onStageGame());
+  hear(party.nowPlaying, () => void measureSpotifyClock());
+  hear(party.upNext, () => renderUpNext());
+  hear(party.roomName, () => {
     renderStatus();
     renderRoomName();
     rememberRoom(true);
@@ -904,8 +950,11 @@ function wireRoom(): void {
     throw new Error('No captions here');
   });
 
-  party.profiles.onChange((value, ctx) => {
+  const heardOf = new Set<string>();
+  const onProfile = (value: Profile | null | undefined, ctx: { userId: string; self: boolean; online: boolean }): void => {
+    heardOf.add(ctx.userId);
     if (value?.name) nameCache.set(ctx.userId, value.name);
+    if (lostWheel?.to === ctx.userId) takeBackWheel();
     // A TV joined before its profile said so: take back the camera and screen this browser sent it.
     if (value?.tv && !ctx.self && !tvMode && !tvsUnsent.has(ctx.userId)) {
       tvsUnsent.add(ctx.userId);
@@ -940,6 +989,11 @@ function wireRoom(): void {
     renderTiles();
     renderStatus();
     downloader?.pump();
+  };
+  party.profiles.onChange(onProfile);
+  missed.push(() => {
+    for (const [userId, p] of Object.entries(party.profiles.getAll()))
+      if (p && !heardOf.has(userId)) onProfile(p, { userId, self: userId === party.selfId, online: party.online().has(userId) });
   });
 
   party.game.onMessage((msg, { userId }) => onGameMessage(msg, userId));
@@ -1033,6 +1087,8 @@ function myProfile(): Profile {
     seated: seat.seated,
     away: turnedAwayNow ? 'full' : undefined,
     ready: readyFor ?? undefined,
+    vote: myVote ?? undefined,
+    alone: wheelAlone ?? undefined,
     marks: m && myMarksFor === m.id && myMarks.length ? myMarks : undefined,
     marksFor: m && myMarksFor === m.id && myMarks.length ? m.id : undefined,
     rec: recorder ? true : undefined,
@@ -2258,6 +2314,7 @@ function personActions(userId: string, self: boolean, host: boolean, profile: Pr
     actions.append(
       actionButton('Make captain', 'crown', 'Make them the captain', () => {
         if (confirm(`Make ${nameOf(userId)} the captain? They get full control, including changing the movie.`)) {
+          gaveWheelTo = userId;
           party.host.set(userId).catch((e) => toast(errorText(e), 'error'));
         }
       }),
@@ -2348,6 +2405,11 @@ function aboard(): Set<string> {
 
 function renderPeople(): void {
   if (!party?.selfId) return;
+  if (peopleList.querySelector('input[type=range]:active')) return; // someone's volume is being dragged
+  // The list is drawn anew: whoever is on it with the keyboard stays where they were
+  const held = peopleList.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+  const heldBy = held?.closest('li')?.dataset.person;
+  const heldName = held && (held.getAttribute('aria-label') || held.textContent); // by name: buttons come and go
   const online = aboard();
   const host = party.isHost();
   const hostId = party.host.get();
@@ -2359,6 +2421,7 @@ function renderPeople(): void {
       const row = document.createElement('li');
       row.className = `person${self ? ' self' : ''}`;
       row.dataset.name = self ? myName : nameOf(userId);
+      row.dataset.person = userId;
       const head = document.createElement('div');
       head.className = 'person-head';
       const avatar = document.createElement('span');
@@ -2386,9 +2449,14 @@ function renderPeople(): void {
       const have = haveFraction(userId, profile);
       if (have !== null) row.append(haveLine(userId, have));
       row.append(personActions(userId, self, host, profile));
+      if (!self && canSetVoice && !mutedForMe.has(userId)) row.append(voiceLine(userId));
       return row;
     }),
   );
+  if (heldName) {
+    const row = [...peopleList.children].find((r) => (r as HTMLElement).dataset.person === heldBy);
+    [...(row?.querySelectorAll<HTMLElement>('button, input') ?? [])].find((e) => (e.getAttribute('aria-label') || e.textContent) === heldName)?.focus({ preventScroll: true });
+  }
 }
 
 function renderTiles(): void {
@@ -2419,6 +2487,7 @@ function renderTiles(): void {
       video.autoplay = true;
       video.playsInline = true;
       video.muted = self || shieldUp || mutedForMe.has(userId);
+      video.volume = voiceOf(userId);
       el.append(video);
       t = { el, video, stream: null };
       tiles.set(userId, t);
@@ -2520,6 +2589,7 @@ function renderTiles(): void {
   renderMuteAll();
   announceMarks();
   renderReady();
+  renderVote();
   renderMoments();
 }
 
@@ -3562,6 +3632,7 @@ async function coverOrStop(track: MediaStreamTrack): Promise<void> {
     await applyBackdrop();
   } catch (err) {
     console.warn('No backdrop:', err);
+    if (backdrop.kind === 'none') return void toast(`Couldn't brighten your camera here: ${errorText(err)}`, 'error'); // nothing to cover
     camOn = false;
     track.enabled = false;
     await swapVideoTrack(blankVideoTrack());
@@ -3664,6 +3735,8 @@ changeMovieBtn.addEventListener('click', () => {
   queueMovie(null);
 });
 $('claim-btn').addEventListener('click', () => {
+  wheelAlone = null; // on purpose
+  publishProfileNow();
   party.host.set(party.selfId).catch((e) => toast(errorText(e), 'error'));
 });
 $('leave-btn').addEventListener('click', () => void leaveRoom());
@@ -5159,12 +5232,12 @@ function showAround(): void {
     { title: 'Pick something to watch', text: 'A film from this device, a YouTube link, or a site. It plays for everyone at the same moment, and anyone can pause.', at: () => document.querySelector<HTMLElement>('#empty:not([hidden]) .empty-card') },
     { title: 'You, on camera', text: 'Mic and camera. Press again to turn them off; the camera light goes off too.', at: el('cam-btn') },
     ...(phone
-      ? [{ title: 'Chat and people', text: 'Chat opens over the film. People shows who is aboard, and the captain lets people in or mutes them from there.', at: el('chat-fab') }]
+      ? [{ title: 'Chat and people', text: 'Chat opens over the film. People shows who is aboard and how loud each one is for you. The captain lets people in or mutes them from there.', at: el('chat-fab') }]
       : [
           { title: 'Effects', text: 'Blur your room or put a picture behind you. Or vanish in a flock of crows.', at: () => document.querySelector<HTMLElement>('#fx-menu > summary') },
           { title: 'People and chat', text: 'Who is aboard, and the chat beside it. The captain lets people in, mutes, or hands over the wheel from here.', at: el('people-fab') },
         ]),
-    { title: 'Everything else', text: `${phone ? 'Effects, reactions, the TV home, games, the music visualizer and recording' : 'Share your screen, pop out, the TV home, games, the music visualizer and recording'} are under More. This walkthrough is there too.`, at: () => document.querySelector<HTMLElement>('#more-menu > summary') },
+    { title: 'Everything else', text: `${phone ? 'Effects, reactions, a vote on what to watch, the TV home, games, the music visualizer and recording' : 'Share your screen, pop out, a vote on what to watch, the TV home, games, the music visualizer and recording'} are under More. This walkthrough is there too.`, at: () => document.querySelector<HTMLElement>('#more-menu > summary') },
     { title: 'Make it yours', text: 'Settings has the layout (big screen, side by side with the cameras stacked, or cameras only), the theme, and what happens by itself.', at: () => document.querySelector<HTMLElement>('#settings > summary') },
   ];
   wakeControls();
@@ -5539,7 +5612,7 @@ async function startTeleporter(cam: MediaStreamTrack): Promise<Teleporter> {
 }
 
 /** Something still needs the drawn picture instead of the plain camera. */
-const fxHolds = (t: Teleporter): boolean => t.trail || !!t.figure || !!t.fog || t.backdrop !== 'none';
+const fxHolds = (t: Teleporter): boolean => t.trail || !!t.figure || !!t.fog || t.backdrop !== 'none' || t.brighten;
 
 // ---------- Cameras get smaller as the room fills ----------
 function fitCameras(): void {
@@ -5567,18 +5640,21 @@ window.setInterval(fitCameras, 2000);
 
 // ---------- What is behind you: a blur or a picture ----------
 let backdrop = savedBackdrop();
+let brighten = localStorage.getItem('opi-brighten') === 'on';
 /** Puts the chosen backdrop on the camera the room gets. The room behind you is not sent in between. */
 async function applyBackdrop(): Promise<void> {
   while (fxBusy) await new Promise((r) => window.setTimeout(r, 100)); // an effect is playing: right after it
   const cam = liveCamTrack();
   if (!party || !cam || !camOn) return;
-  if (backdrop.kind === 'none') {
+  if (backdrop.kind === 'none' && !brighten) {
     if (teleporter?.source !== cam) return;
     teleporter.setBackdrop('none');
+    teleporter.brighten = false;
     if (!teleporter.gone && !fxHolds(teleporter)) await restoreCam();
     return;
   }
   const t = await ensureTeleporter(cam, true);
+  t.brighten = brighten;
   await dress(t, backdrop);
   if (!fxPreview) {
     await party.room.replaceTrack(cam, t.output);
@@ -5603,6 +5679,7 @@ async function setBackdrop(id: string): Promise<void> {
 }
 function renderBackdrops(): void {
   $<HTMLInputElement>('blur-check').checked = backdrop.kind !== 'none';
+  for (const id of ['bright-check', 'fx-bright-check']) $<HTMLInputElement>(id).checked = brighten;
   for (const b of $('bd-grid').querySelectorAll<HTMLButtonElement>('button')) b.setAttribute('aria-checked', String(b.dataset.id === backdrop.id));
   const own = $('bd-grid').querySelector<HTMLElement>('[data-id="own"] .bd-pic');
   const pic = ownPicture();
@@ -5637,6 +5714,18 @@ $<HTMLInputElement>('bd-file').addEventListener('change', async (e) => {
     toast(`Couldn't use that picture: ${errorText(err)}`, 'error');
   }
 });
+for (const id of ['bright-check', 'fx-bright-check']) {
+  $<HTMLInputElement>(id).addEventListener('change', async (e) => {
+    brighten = (e.target as HTMLInputElement).checked;
+    localStorage.setItem('opi-brighten', brighten ? 'on' : 'off');
+    renderBackdrops();
+    try {
+      await applyBackdrop();
+    } catch (err) {
+      toast(`Couldn't brighten your camera: ${errorText(err)}`, 'error');
+    }
+  });
+}
 $<HTMLInputElement>('blur-check').addEventListener('change', (e) => void setBackdrop((e.target as HTMLInputElement).checked ? 'blur' : 'none'));
 renderBackdrops();
 document.addEventListener('opi-backdrop', () => {
@@ -5720,7 +5809,7 @@ async function endFx(): Promise<void> {
 /** After an effect failed: drop the effects, but keep a covered room covered. */
 async function dropFx(): Promise<void> {
   const t = teleporter;
-  if (!t || t.backdrop === 'none' || !fxPreview) return endFx();
+  if (!t || (t.backdrop === 'none' && !t.brighten) || !fxPreview) return endFx();
   t.trail = false;
   t.figure = null;
   trailCheck.checked = false;
@@ -7611,6 +7700,53 @@ function renderMuteAll(): void {
   muteAllBtn.hidden = !host || ![...party.online()].some((id) => id !== party.selfId && party.profiles.get(id)?.mic);
 }
 
+/** How loud each person is for you alone, 0 to 1. Kept on this device. */
+const voices: Record<string, number> = (() => {
+  try {
+    return (JSON.parse(localStorage.getItem('opi-voices') ?? '{}') as Record<string, number>) ?? {};
+  } catch {
+    return {};
+  }
+})();
+const voiceOf = (id: string): number => (typeof voices[id] === 'number' ? Math.max(0, Math.min(1, voices[id])) : 1);
+/** iPhones and iPads ignore a page's volume, so they get no slider. */
+const canSetVoice = (() => {
+  const v = document.createElement('video');
+  v.volume = 0.5;
+  return v.volume === 0.5;
+})();
+function voiceLine(userId: string): HTMLElement {
+  const line = document.createElement('label');
+  line.className = 'voice-line';
+  const text = document.createElement('span');
+  const range = document.createElement('input');
+  range.type = 'range';
+  range.min = '0';
+  range.max = '100';
+  range.step = '5';
+  range.value = String(Math.round(voiceOf(userId) * 100));
+  range.setAttribute('aria-label', `How loud ${nameOf(userId)} is for you`);
+  const show = () => {
+    text.textContent = `Their volume ${range.value}%`;
+    range.style.setProperty('--at', `${range.value}%`);
+  };
+  show();
+  range.addEventListener('input', () => {
+    show();
+    const level = Number(range.value) / 100;
+    delete voices[userId]; // the newest go last, so the oldest are dropped first
+    if (level < 1) voices[userId] = level;
+    const t = tiles.get(userId);
+    if (t) t.video.volume = level;
+  });
+  range.addEventListener('change', () => {
+    const keep = Object.entries(voices).slice(-40);
+    localStorage.setItem('opi-voices', JSON.stringify(Object.fromEntries(keep)));
+  });
+  line.append(text, range);
+  return line;
+}
+
 /** "Mute for me": only you stop hearing them, and they aren't told. */
 function addHushButton(userId: string, sub: HTMLElement): void {
   let actions = sub.querySelector<HTMLElement>('.tile-actions');
@@ -8364,6 +8500,124 @@ document.addEventListener('keyup', (e) => {
 window.addEventListener('blur', stopTalk);
 
 // ---------- Ready check and the 3 2 1 countdown (Pro) ----------
+// ---------- A vote on what to watch ----------
+const voteCard = $('vote-card');
+const voteSheet = $<HTMLDialogElement>('vote-sheet');
+let voteTold = '';
+let voteHidden = '';
+let voteDrawn = '';
+let voteLast: { vote: Vote; counts: number[] } | null = null;
+/** Only a vote that looks right counts: it comes from someone else's browser. */
+function openVote(): Vote | null {
+  const v = party?.selfId ? party.vote.get() : null;
+  if (!v || typeof v.id !== 'string' || typeof v.q !== 'string' || !Array.isArray(v.options)) return null;
+  const options = v.options.filter((o): o is string => typeof o === 'string' && !!o.trim()).slice(0, 5).map((o) => o.slice(0, 80));
+  return options.length >= 2 ? { id: v.id, by: String(v.by), q: v.q.slice(0, 100), options } : null;
+}
+function votesFor(v: Vote): string[][] {
+  const picks: string[][] = v.options.map(() => []);
+  for (const id of aboard()) {
+    const said = id === party.selfId ? myVote : party.profiles.get(id)?.vote;
+    if (typeof said !== 'string' || !said.startsWith(`${v.id}:`)) continue;
+    const names = picks[Number(said.slice(v.id.length + 1))];
+    if (id === party.selfId) names?.unshift('You');
+    else names?.push(nameOf(id));
+  }
+  return picks;
+}
+function renderVote(): void {
+  if (!party?.selfId) return;
+  const v = openVote();
+  if (!v) {
+    // It was ended: say what won, from what this device last saw
+    if (voteLast) {
+      const top = Math.max(...voteLast.counts);
+      const won = voteLast.vote.options.filter((_, i) => voteLast!.counts[i] === top);
+      const total = voteLast.counts.reduce((a, b) => a + b, 0);
+      systemMessage(!total ? `${voteLast.vote.q} Nobody voted.` : won.length > 1 ? `${voteLast.vote.q} A tie: ${won.join(' and ')}.` : `${voteLast.vote.q} ${won[0]} won with ${top} of ${total}.`);
+      if (total) toast(won.length > 1 ? `A tie: ${won.join(' and ')}` : `${won[0]} won`, 'ok');
+    }
+    voteLast = null;
+    voteDrawn = '';
+    voteCard.hidden = true;
+    return;
+  }
+  const picks = votesFor(v);
+  voteLast = { vote: v, counts: picks.map((p) => p.length) };
+  if (voteTold !== v.id) {
+    voteTold = v.id;
+    if (v.by !== party.selfId) systemMessage(`${nameOf(v.by)} started a vote: ${v.q}`);
+  }
+  voteCard.hidden = voteHidden === v.id;
+  // Only when something in it changed: a button swapped out under a finger loses the tap
+  const drawn = JSON.stringify([v, picks, myVote, aboard().size, party.isHost()]);
+  if (drawn === voteDrawn) return;
+  voteDrawn = drawn;
+  $('vote-q').textContent = v.q;
+  const total = picks.reduce((n, p) => n + p.length, 0);
+  const held = voteCard.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.pick : undefined;
+  $('vote-options').replaceChildren(
+    ...v.options.map((o, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'vote-option';
+      b.dataset.pick = String(i);
+      b.style.setProperty('--share', `${total ? Math.round((picks[i].length / total) * 100) : 0}%`);
+      b.setAttribute('aria-pressed', String(myVote === `${v.id}:${i}`));
+      const name = document.createElement('span');
+      name.textContent = o;
+      const who = document.createElement('small');
+      who.textContent = picks[i].length ? listNames(picks[i]) : '';
+      const n = document.createElement('b');
+      n.textContent = String(picks[i].length);
+      b.append(name, n, who);
+      b.addEventListener('click', () => {
+        myVote = `${v.id}:${i}`;
+        publishProfileNow();
+        renderVote();
+      });
+      return b;
+    }),
+  );
+  if (held !== undefined) voteCard.querySelector<HTMLElement>(`[data-pick="${held}"]`)?.focus();
+  $('vote-left').textContent = `${total} of ${aboard().size} voted`;
+  $('vote-end').hidden = v.by !== party.selfId && !party.isHost();
+}
+$('vote-btn').addEventListener('click', () => {
+  const v = openVote();
+  if (v) {
+    voteHidden = ''; // one is open already: back on screen
+    renderVote();
+    return;
+  }
+  voteSheet.showModal();
+  voteSheet.querySelector<HTMLInputElement>('[name=option]')?.focus();
+});
+$('vote-close').addEventListener('click', () => voteSheet.close());
+$('vote-hide').addEventListener('click', () => {
+  voteHidden = openVote()?.id ?? '';
+  renderVote();
+  toast('Hidden for you. It is under More, Vote.');
+});
+$('vote-end').addEventListener('click', () => party.vote.set(null).catch((e) => toast(errorText(e), 'error')));
+$<HTMLFormElement>('vote-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const form = e.target as HTMLFormElement;
+  const data = new FormData(form);
+  const options = [...new Set(data.getAll('option').map((o) => String(o).trim()).filter(Boolean))];
+  const problem = $('vote-problem');
+  problem.hidden = options.length >= 2;
+  if (options.length < 2) return;
+  const id = crypto.randomUUID().slice(0, 8);
+  party.vote
+    .set({ id, by: party.selfId, q: String(data.get('q')).trim() || 'What shall we watch?', options })
+    .then(() => {
+      voteSheet.close();
+      form.reset();
+    })
+    .catch((err) => toast(errorText(err), 'error'));
+});
+
 const readyCard = $('ready-card');
 const readyTitle = $('ready-title');
 const readyCount = $('ready-count');

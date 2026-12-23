@@ -86,6 +86,11 @@ On a Mac (effects and the Zoom camera through OBS only): install Node.js LTS, cl
 - Captain tools on each crew tile: Give control, Make captain, Lower hand, Mute mic, Remove. Everyone gets Mute for me on other people's tiles (only you stop hearing them).
 - Captain settings (Pro): Everyone sees my layout locks everyone's layout menu to the captain's. Mute everyone sits at the top of the crew list.
 - When the movie starts (Pro, in settings): switch your layout the first time each movie plays, for example from Cameras only to Big screen.
+- Behind you (free, in Effects): blur your room or put a picture there. The plain room is never sent, not even for a moment.
+- Brighten me in the dark (free, in Effects and Settings): lifts a dark camera picture only as much as it needs.
+- Volume for each person (free, in People): how loud each one is for you alone. Kept on this device. Not on iPhones and iPads, which ignore a page's volume.
+- Vote (free, in More): ask the room what to watch, with 2 to 4 choices. Whoever started it, or the captain, ends it.
+- Show me around (in More): a short walkthrough of the room, which opens by itself the first time you start one.
 - Settings: lower the movie while someone talks; delete the movie from this device when it ends.
 - Privacy guard (Pro): if a second face shows up behind you for about a second, your camera and mic turn off, the sound stops and the screen blurs until you press Show the screen.
 - Sleep timer (Pro): if your eyes stay closed for the minutes you pick (2 to 30), a 60 second countdown starts, then you leave the room. Opening your eyes or "I'm awake" stops it.

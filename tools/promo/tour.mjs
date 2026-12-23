@@ -2,6 +2,7 @@
 // With "pool" it films only that scene again and swaps it into the last take.
 // Leaves numbered frames and scenes.json for tools/promo/cut.mjs to put together.
 import { launch, person, waitFor } from '../../tests/helpers.mjs';
+import { ourWords } from './words.mjs';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 
 const [dir, out, site = 'http://localhost:4173/', only] = process.argv.slice(2);
@@ -16,6 +17,7 @@ const browsers = await Promise.all(names.map((_, i) => launch([`--use-file-for-f
 const sizes = [{ width: W, height: H }, { width: 480, height: 320 }, { width: 480, height: 320 }, { width: 390, height: 800 }];
 const people = await Promise.all(names.map((n, i) => person(browsers[i], n, { viewport: sizes[i], init: i ? () => (localStorage.setItem('opi-theme', 'voyage'), localStorage.setItem('opi-calm', 'on')) : () => localStorage.setItem('opi-theme', 'voyage') })));
 const [kai, noor, mei, ravi] = people;
+await ourWords(kai);
 
 // Four browsers share one computer. Only the filmed one draws, and the cameras go small once they are small on
 // screen: that takes the recording from 10 frames a second to over 30.
@@ -108,9 +110,17 @@ const enter = async (p, name, url) => {
 const theme = (id) => kai.evaluate((t) => document.querySelector(`.theme-grid [data-theme-pick="${t}"]`).click(), id);
 
 const pool = (p) => p.frames().find((f) => f.url().includes('pool.html'));
+/** The TV home is Glass Home in a frame of its own. */
+const glass = (p) => p.frames().find((f) => f.url().includes('/glass/'));
+const homeUp = async () => {
+  await kai.evaluate(() => document.getElementById('home-btn').click());
+  await waitFor(() => kai.isVisible('#tv-home'), 8000);
+  await waitFor(() => glass(kai)?.evaluate(() => !!window.GHR).catch(() => false), 15000);
+};
+const app = (name) => glass(kai).evaluate((n) => [...document.querySelectorAll('#dockTrack > *')].find((e) => (e.getAttribute('aria-label') ?? e.textContent).includes(n))?.click(), name);
 async function playPool() {
   await draws(noor, true);
-  await kai.evaluate(() => document.querySelector('.tvh-tile[aria-label="Eight Ball"]').click());
+  await app('Eight Ball');
   await waitFor(() => pool(kai)?.locator('#vs-room').isVisible(), 15000);
   await pool(kai).evaluate(() => document.getElementById('vs-room').click());
   await waitFor(() => pool(noor)?.locator('#join-room').isVisible(), 15000);
@@ -132,8 +142,7 @@ async function onlyPool() {
   await waitFor(() => kai.$$eval('#tiles .tile video', (v) => v.length === 4 && v.every((x) => x.videoWidth > 0)), 40000);
   await smallCams();
   await Promise.all([noor, mei, ravi].map((p) => draws(p, false)));
-  await kai.evaluate(() => document.getElementById('home-btn').click());
-  await waitFor(() => kai.isVisible('#tv-home'), 8000);
+  await homeUp();
   await film(kai, 'retake', W, H, 1.5);
   await playPool();
 }
@@ -176,6 +185,26 @@ async function everything() {
     await click('#knock-in');
     await waitFor(() => kai.$$eval('#tiles .tile video', (v) => v.length === 4 && v.every((x) => x.videoWidth > 0)), 30000);
   });
+
+  const behind = (id) => kai.evaluate((i) => document.querySelector(`.bd-btn[data-id="${i}"]`).click(), id);
+  await behind('blur');
+  await kai.waitForTimeout(7000);
+  await behind('none');
+  await kai.waitForTimeout(900);
+  await quiet(kai);
+  await scene('blur', 8, async () => {
+    await kai.waitForTimeout(500);
+    await click('#fx-menu summary');
+    await kai.waitForTimeout(400);
+    await click('.bd-btn[data-id="blur"]');
+    await kai.waitForTimeout(1500);
+    await click('.bd-btn[data-id="golden"]');
+    await kai.waitForTimeout(700);
+    await kai.evaluate(() => (document.getElementById('fx-menu').open = false));
+    await kai.evaluate(() => window.tourMove(1180, 660));
+  });
+  await behind('none');
+  await kai.waitForTimeout(600);
 
   await smallCams();
   await kai.selectOption('#layout-select', 'big');
@@ -221,9 +250,8 @@ async function everything() {
   await draws(kai, true);
   await kai.evaluate(() => document.getElementById('player').pause());
   await kai.waitForTimeout(1200);
-  await kai.evaluate(() => document.getElementById('home-btn').click());
-  await waitFor(() => kai.isVisible('#tv-home'), 8000);
-  await kai.waitForTimeout(700);
+  await homeUp();
+  await kai.waitForTimeout(900);
   await quiet(kai);
   await kai.evaluate(() => window.tourMove(1180, 660));
 
@@ -233,9 +261,10 @@ async function everything() {
       await kai.keyboard.press('ArrowRight');
       await kai.waitForTimeout(520);
     }
-    await kai.evaluate(() => document.querySelector('.tvh-tile[aria-label="Change the view"]').click());
-    await kai.waitForTimeout(1700);
-    await kai.evaluate(() => document.querySelector('.tvh-tile[aria-label="Change the view"]').click());
+    for (const scene of ['dawn', 'night']) {
+      await glass(kai).evaluate((s) => (GHS.setPref('scene', s), GHS.applyScene()), scene);
+      await kai.waitForTimeout(1900);
+    }
   });
   await playPool();
   await tap(kai, 'stage-game-close');
@@ -246,9 +275,12 @@ async function everything() {
   await kai.setInputFiles('#file-input', `${dir}/Night Crossing - Harbour Lights.mp3`);
   await kai.waitForTimeout(2600);
   await kai.evaluate(() => document.getElementById('player').paused && document.getElementById('mc-play').click());
-  await kai.waitForTimeout(3200);
+  await tap(kai, 'viz-btn');
+  await waitFor(() => kai.evaluate(() => window.opiViz().from === 'music').catch(() => false), 20000);
+  await kai.waitForTimeout(3500);
   await quiet(kai);
-  await scene('music', 6, async () => undefined);
+  await scene('music', 7, async () => undefined);
+  await tap(kai, 'viz-close');
   await kai.evaluate(() => document.getElementById('player').pause());
 
   await tap(kai, 'leave-btn');

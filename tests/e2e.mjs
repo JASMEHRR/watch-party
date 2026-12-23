@@ -70,14 +70,20 @@ if (usesLink) {
     .listen(8099);
 }
 
-const browser = await chromium.launch({
-  executablePath: CHROME,
-  headless: true,
-  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
-});
+// One browser each, like real people: sharing one, their videos starve each other and the film stops moving
+const browsers = [];
+async function ownBrowser() {
+  const b = await chromium.launch({
+    executablePath: CHROME,
+    headless: true,
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+  });
+  browsers.push(b);
+  return b;
+}
 
 async function newPerson(label) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
+  const ctx = await (await ownBrowser()).newContext({ viewport: { width: 1280, height: 800 }, permissions: ['camera', 'microphone'] });
   await knownVisitor(ctx);
   await steadyControls(ctx);
   await givePro(ctx);
@@ -131,7 +137,7 @@ try {
   check('friend player streams the movie', !!friendReady, await friend.$eval('#movie-sub', (e) => e.textContent));
 
   // Host plays, friend follows
-  await host.$eval('#player', (v) => v.play());
+  await host.$eval('#player', (v) => void v.play().catch(() => undefined));
   await sleep(6000);
   const [ht, ft, fPaused] = await Promise.all([
     host.$eval('#player', (v) => v.currentTime),
@@ -242,7 +248,7 @@ try {
   check('host can limit control', !!(await waitFor(() => friend.$eval('#player', (v) => !v.controls), 10000)));
   await host.click('#people-list .person:not(.self) .make-host:text("Give control")');
   check('friend gets control', !!(await waitFor(() => friend.$eval('#status', (e) => e.textContent.includes('you can control')), 10000)));
-  await friend.$eval('#player', (v) => v.play());
+  await friend.$eval('#player', (v) => void v.play().catch(() => undefined));
   const hostPlays = await waitFor(() => host.$eval('#player', (v) => !v.paused), 8000);
   check('friend presses play, host plays', !!hostPlays);
   await sleep(3000);
@@ -285,7 +291,7 @@ try {
   check('second device with the same file becomes a sender', !!matched, (await toasts(laptop)).join(' | '));
 
   // Phone layout screenshot for a visual check
-  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, permissions: ['camera', 'microphone'] });
+  const phone = await (await ownBrowser()).newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, permissions: ['camera', 'microphone'] });
   await knownVisitor(phone);
   await steadyControls(phone);
   await givePro(phone);
@@ -317,7 +323,7 @@ try {
   console.error('Test crashed:', err);
   results.push({ name: 'no crash', ok: false });
 } finally {
-  await browser.close();
+  await Promise.all(browsers.map((b) => b.close()));
   linkServer?.close();
   helper?.kill();
 }

@@ -24,7 +24,9 @@
 20. done Take the screen share out of picture in picture
 21. done A walkthrough inside the app
 22. done Why only 4 people: raise it as far as it really works
-23. doing Blur background (done), and more improvements worth having: volume for each person, brighten my camera in a dark room, vote on what to watch
+23. done Blur background, volume for each person, brighten me in the dark, and a vote on what to watch
+24. done Found on the way: a friend with a slow connection could take the captain's seat just by joining. Fixed.
+25. doing Landing page pictures and the walkthrough video show the real TV home, the real Earthrise and the blur
 
 ## Blocked on JasMehr
 - Republish firestore.rules in the Firebase console.
@@ -46,7 +48,7 @@ Status: todo / doing / done (commit) / blocked (what is needed)
 8. done  Razorpay payments that turn on Pro.
 9. done  Loophole check on Pro, trial, gifts and payments.
    Note: tests/movie-start.mjs has 2 old failures (friend frames stall at 9, bar seek) that also fail on the live site before this change.
-   Note: tests/e2e.mjs now crashes the test browser right after "friend presses play" on every version, including the one from before 21 Dec, so it is the test machine, not the site.
+   Note: tests/e2e.mjs used to crash or hang after "friend presses play". Cause found 23 Dec: two people shared one test browser and starved each other's video. Each now has their own.
 
 ## Blocked on JasMehr
 - Relay server for calls (fixes "can't join" on strict Wi-Fi and mobile data): free Metered account at metered.ca (no card, 20 GB a month). In Vercel, set METERED_DOMAIN (like yourname.metered.live) and METERED_API_KEY. api/turn.js already uses them.

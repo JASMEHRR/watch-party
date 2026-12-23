@@ -17,11 +17,12 @@ const CUT = {
   start: { say: 'Name your room and open it. No account, nothing to install.', speed: 1 },
   friends: { say: 'Send the link. Friends join from any browser.', speed: 1.1, last: 8 },
   knock: { say: 'Keep a waiting room on, and decide who comes in.', speed: 1.05 },
+  blur: { say: 'Blur your room, or sit somewhere else.', speed: 1.05 },
   film: { say: 'Press play. A laptop and a phone, on the same second.', speed: 1 },
   react: { say: 'Chat and react without covering the film.', speed: 1.3 },
   home: { say: 'Open the TV home for films, games and your own apps.', speed: 1.4 },
   pool: { say: 'Stay for a game, with everyone’s camera beside it.', speed: 1, last: 6.2 },
-  music: { say: 'Or put a record on.', speed: 1 },
+  music: { say: 'Or put music on, and watch Earth move to it.', speed: 1 },
   views: { say: 'Pick the view you want to sit in.', speed: 1.2 },
 };
 const exec = promisify(execFile);
@@ -46,7 +47,7 @@ const logo = readFileSync('index.html', 'utf8').match(/<link rel="icon"[^>]*href
 const card = (big, small) => `<style>${css}body{display:grid;place-content:center;padding-bottom:250px;justify-items:center;text-align:center;gap:26px}img{width:150px;height:150px;border-radius:36px}h1{margin:0;font-size:124px;line-height:1.02;font-weight:750;letter-spacing:-.035em;text-shadow:0 6px 40px rgba(0,10,40,.55)}p{margin:0;font-size:46px;font-weight:600;text-shadow:0 3px 20px rgba(0,10,40,.6)}</style>${logo.startsWith('data:') ? `<img src="${logo}">` : ''}<h1>${big}</h1><p>${small}</p>`;
 await page.setContent(card('Movie night,<br>everyone on board', 'OnePieceIt, in about a minute'));
 await page.screenshot({ path: `${work}/card-open.png`, omitBackground: true });
-await page.setContent(card('Lights down.<br>Who’s coming?', 'Free for up to 4 people at onepieceit.vercel.app'));
+await page.setContent(card('Lights down.<br>Who’s coming?', 'Free for up to 6 people at onepieceit.vercel.app'));
 await page.screenshot({ path: `${work}/card-end.png`, omitBackground: true });
 
 // The cards sit on the site's own moving scenes
