@@ -34,7 +34,7 @@ body {
   padding: 5vh 4.5vw;
   border-radius: 3.4vh;
   /* Tinted deep blue so white text stays readable over the pale sky and the sun (WCAG large-text contrast) */
-  background: rgba(8, 36, 78, 0.4);
+  background: rgba(8, 36, 78, 0.58);
   border: 1px solid rgba(255, 255, 255, 0.32);
   box-shadow: 0 2vh 6vh rgba(4, 30, 70, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.45);
   -webkit-backdrop-filter: blur(22px) saturate(160%);

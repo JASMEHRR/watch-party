@@ -117,7 +117,13 @@ const homeUp = async () => {
   await waitFor(() => kai.isVisible('#tv-home'), 8000);
   await waitFor(() => glass(kai)?.evaluate(() => !!window.GHR).catch(() => false), 15000);
 };
-const app = (name) => glass(kai).evaluate((n) => [...document.querySelectorAll('#dockTrack > *')].find((e) => (e.getAttribute('aria-label') ?? e.textContent).includes(n))?.click(), name);
+/** Opens an app from the dock with the arrow keys and Enter, like a remote. */
+const app = async (name) => {
+  const chosen = () => glass(kai).evaluate(() => GHR.chosen());
+  for (let i = 0; i < 14 && (await chosen()) !== name; i++) await kai.keyboard.press('ArrowRight');
+  if ((await chosen()) !== name) throw new Error(`No ${name} in the dock`);
+  await kai.keyboard.press('Enter');
+};
 async function playPool() {
   await draws(noor, true);
   await app('Eight Ball');

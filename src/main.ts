@@ -2516,6 +2516,8 @@ function renderTiles(): void {
       }
     }
 
+    if (self && findingYou()) progress = 'Finding you…';
+
     t.el.querySelectorAll('.avatar, .label, .sub').forEach((n) => n.remove());
     if (!showVideo) {
       const avatar = document.createElement('div');
@@ -5641,6 +5643,8 @@ window.setInterval(fitCameras, 2000);
 // ---------- What is behind you: a blur or a picture ----------
 let backdrop = savedBackdrop();
 let brighten = localStorage.getItem('opi-brighten') === 'on';
+/** Your whole picture is blurred because you have not been cut out of it yet. */
+const findingYou = (): boolean => !!fxPreview && !!teleporter && teleporter.backdrop !== 'none' && !teleporter.found;
 /** Puts the chosen backdrop on the camera the room gets. The room behind you is not sent in between. */
 async function applyBackdrop(): Promise<void> {
   while (fxBusy) await new Promise((r) => window.setTimeout(r, 100)); // an effect is playing: right after it
@@ -5659,6 +5663,14 @@ async function applyBackdrop(): Promise<void> {
   if (!fxPreview) {
     await party.room.replaceTrack(cam, t.output);
     setFxPreview(new MediaStream([t.output]));
+  }
+  if (findingYou()) {
+    renderTiles();
+    const look = window.setInterval(() => {
+      if (findingYou()) return;
+      window.clearInterval(look);
+      renderTiles();
+    }, 150);
   }
   t.ready.catch(() => {
     if (teleporter === t && t.backdrop !== 'none') toast("Couldn't cut you out on this device, so your whole camera is blurred. Choose My room under Effects to stop.", 'error', 9000);

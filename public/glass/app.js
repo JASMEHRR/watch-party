@@ -1203,7 +1203,7 @@
     var g = (m.genres && m.genres[0]) || '';
     setText($('fyMeta'), m.meta || [m.year, g, m.rating ? 'IMDb ' + m.rating : ''].filter(Boolean).join(' · '));
     if (m.poster && $('fyPoster').getAttribute('src') !== m.poster) $('fyPoster').src = m.poster;
-    $('fyPoster').style.opacity = 1;
+    $('fyPoster').style.opacity = m.poster ? 1 : 0;
     paintArt(m.background);
   };
   // The blurred backdrop: drawn at 192x108 with the blur baked in, then stretched to full screen by

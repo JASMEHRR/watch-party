@@ -26,6 +26,8 @@ export interface VisionInit {
   model: string;
   /** For the face finder: one face and no blink scores, when only the mouth is needed. */
   light?: boolean;
+  /** Where to run it, with no second choice. Left out: the graphics chip, or the processor if that fails. */
+  on?: 'GPU' | 'CPU';
 }
 export interface VisionFrame {
   type: 'frame';
@@ -53,7 +55,7 @@ let lastT = -1;
 
 async function init(m: VisionInit): Promise<void> {
   const files = { wasmLoaderPath: m.loader, wasmBinaryPath: m.wasm };
-  for (const delegate of ['GPU', 'CPU'] as const) {
+  for (const delegate of m.on ? [m.on] : (['GPU', 'CPU'] as const)) {
     try {
       if (m.kind === 'seg') {
         seg = await ImageSegmenter.createFromOptions(files, {
@@ -62,6 +64,12 @@ async function init(m: VisionInit): Promise<void> {
           outputConfidenceMasks: true,
           outputCategoryMask: false,
         });
+        // The first picture on the graphics chip takes seconds (it is getting its programs ready), so it gets an empty one.
+        if (m.on === 'GPU') {
+          const blank = new OffscreenCanvas(256, 144);
+          blank.getContext('2d')?.fillRect(0, 0, 256, 144);
+          seg.segmentForVideo(blank, ++lastT).close();
+        }
       } else if (m.kind === 'objects') {
         objects = await ObjectDetector.createFromOptions(files, {
           baseOptions: { modelAssetPath: m.model, delegate },
@@ -86,7 +94,7 @@ async function init(m: VisionInit): Promise<void> {
       ctx.postMessage({ type: 'ready', gpu: delegate === 'GPU' });
       return;
     } catch (err) {
-      if (delegate === 'CPU') throw err;
+      if (m.on || delegate === 'CPU') throw err;
     }
   }
 }

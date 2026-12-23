@@ -3168,10 +3168,10 @@ input[type='url'],
 input:not([type]),
 textarea {
   border-color: rgba(255, 255, 255, 0.26);
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
 }
 input::placeholder {
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.82);
 }
 input[type='checkbox'][role='switch'] {
   border-color: rgba(255, 255, 255, 0.35);
@@ -4189,7 +4189,7 @@ body[data-theme='straw'] .chat-fab.open {
     background 0.2s ease;
 }
 .browse-search input::placeholder {
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(255, 255, 255, 0.88);
 }
 .browse-search input:focus {
   border-color: rgba(255, 255, 255, 0.55);
