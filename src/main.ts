@@ -54,7 +54,7 @@ import {
 } from './transfer';
 import { readCaptionFile } from './captions';
 import { Screensaver } from './creatures';
-import { onPlain, plainOn, setPlain } from './plain';
+import { onPlain, plainByItself, plainOn, setPlain } from './plain';
 import { startTvMode, grantTvs } from './tvmode';
 import { cleanCode, sendToTv } from './tvpair';
 import { YTMedia, YT_ERRORS, youtubeId, youtubeTitle, type MediaLike } from './youtube';
@@ -9854,6 +9854,10 @@ function applyPlain(): void {
   }
 }
 applyPlain();
+if (plainByItself() && !localStorage.getItem('opi-plain-told')) {
+  localStorage.setItem('opi-plain-told', '1');
+  toast('Graphics are off to keep this computer fast. Turn them on at the bottom of the start page, or in Settings, Look.', 'info', 12000);
+}
 onPlain(() => {
   applyPlain();
   if (!party?.selfId) return;

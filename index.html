@@ -13,7 +13,10 @@
     <script>
       // All graphics off: before the first paint, so nothing flashes by.
       try {
-        if (localStorage.getItem('opi-plain') === 'on') document.documentElement.classList.add('plain');
+        var pick = localStorage.getItem('opi-plain');
+        // Nobody chose yet: a very weak computer starts with graphics off. An iPhone says 2 cores whatever it has.
+        var weak = ((navigator.hardwareConcurrency || 4) <= 2 || (navigator.deviceMemory || 8) <= 2) && !/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+        if (pick === 'on' || (pick === null && weak)) document.documentElement.classList.add('plain');
       } catch (e) {}
       // First visit and no room in the link: show the front page straight away, before the app loads.
       try {

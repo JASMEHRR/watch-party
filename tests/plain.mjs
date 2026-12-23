@@ -115,6 +115,20 @@ try {
   check('nothing on a phone moves or blurs', !phone.moving.length && !phone.blurs.length, JSON.stringify(phone));
   await b.screenshot({ path: `${shots}/plain-phone.png` });
 
+  // A very weak computer starts with graphics off, says so once, and remembers what you choose
+  const weakAs = (cores, ua) => `Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => ${cores} });${ua ? `Object.defineProperty(navigator, 'userAgent', { get: () => '${ua}' });` : ''}`;
+  const w = await person(browsers[1], 'weak', { viewport: { width: 1018, height: 508 }, init: weakAs(2) });
+  await w.goto(siteUrl);
+  check('a very weak computer starts with graphics off', await isPlain(w));
+  check('and is told how to turn them on', !!(await waitFor(() => w.$$eval('.toast', (t) => t.some((x) => x.textContent.includes('keep this computer fast'))), 5000)));
+  await w.screenshot({ path: `${shots}/plain-weak.png` });
+  await w.click('#lobby-plain-btn');
+  await w.reload();
+  check('choosing graphics there is remembered', !(await isPlain(w)));
+  const phone2 = await person(browsers[1], 'iphone', { init: weakAs(2, 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1') });
+  await phone2.goto(siteUrl);
+  check('an iPhone keeps its graphics', !(await isPlain(phone2)));
+
   // The front page, for someone new
   const n = await person(browsers[1], 'new', { landing: true, init: () => localStorage.setItem('opi-plain', 'on') });
   await n.goto(siteUrl);

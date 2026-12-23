@@ -47,6 +47,7 @@
 43. done "IF I AM SCREENSHARING WHY CANT EVERYONE SEE IT": find who misses a shared screen and why, so everyone gets it
 44. done "WHY IT NOT LOCKED TO THE SCREENSHARE": a share takes the main screen for everyone, also over a movie
 45. done "Do one thing add a turn off all graphics everything off": one switch in Settings, Look, and a button on the start page. Backdrop, glass, glows, animation, creatures, visualizer, ambient light and fun camera effects all stop, on that device only.
+46. done From the netbook chat, passed on for JasMehr: very weak computers start with graphics off, and every panel can be used at 1024x600 (Settings ran under the call bar).
 
 ## Blocked on JasMehr
 - Republish firestore.rules in the Firebase console.

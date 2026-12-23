@@ -5,11 +5,18 @@
 const KEY = 'opi-plain';
 const EVENT = 'opi-plain';
 
+/** It is off because this computer is weak, not because someone chose it. */
+export function plainByItself(): boolean {
+  try {
+    return plainOn() && localStorage.getItem(KEY) === null;
+  } catch {
+    return false;
+  }
+}
 export const plainOn = (): boolean => document.documentElement.classList.contains('plain');
 export function setPlain(on: boolean): void {
   try {
-    if (on) localStorage.setItem(KEY, 'on');
-    else localStorage.removeItem(KEY);
+    localStorage.setItem(KEY, on ? 'on' : 'off');
   } catch {
     // Private window: it holds until the page closes.
   }

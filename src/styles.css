@@ -8513,3 +8513,17 @@ body.idle .call-stage[data-count='1'] .call-big .call-name {
     font-size: 16px; /* smaller makes an iPhone zoom in */
   }
 }
+
+/* A short screen, like an old netbook: Settings ends above the call bar and scrolls inside */
+@media (min-width: 761px) and (max-height: 700px) {
+  .settings-menu {
+    max-height: calc(100vh - 160px);
+  }
+  .settings-menu .settings-body {
+    max-height: calc(100vh - 188px);
+  }
+  .settings-menu .settings-tabs {
+    max-height: calc(100vh - 188px);
+    overflow-y: auto;
+  }
+}
