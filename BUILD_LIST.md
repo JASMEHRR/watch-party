@@ -26,7 +26,9 @@
 22. done Why only 4 people: raise it as far as it really works
 23. done Blur background, volume for each person, brighten me in the dark, and a vote on what to watch
 24. done Found on the way: a friend with a slow connection could take the captain's seat just by joining. Fixed.
-25. doing Landing page pictures and the walkthrough video show the real TV home, the real Earthrise and the blur
+25. done Found on the way: people who took a few seconds on the invite page never got the film (live since 22 Dec). Fixed.
+26. done Found on the way: about 1 join in 7 never connected. Fixed: 35 of 35 connect now.
+27. doing Landing page pictures and the walkthrough video show the real TV home, the real Earthrise and the blur
 
 ## Blocked on JasMehr
 - Republish firestore.rules in the Firebase console.

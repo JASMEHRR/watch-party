@@ -2,6 +2,7 @@
 // and the piece requests. Connections are browser to browser; free public
 // Nostr relays are only used so browsers can find each other.
 
+import { steadyConnection } from './steadylink';
 import { joinRoom, scale, type TurnServerConfig, type Room, type SharedState, type UserState, type MessageAction, type RequestAction, type JsonValue } from 'trystero';
 import type { MovieMeta } from './sources';
 import type { Range } from './transfer';
@@ -210,7 +211,7 @@ export class Party {
       // identity 'local': the same browser keeps the same id after a reload, so a host stays host.
       // 8 discovery relays instead of the default 5: public relays go down or slow at times, and two people only
       // find each other through a relay both reach. Everyone picks the same 8 (shuffled by the app id).
-      { appId: APP_ID, password: roomId, turnConfig: turn ?? turnConfig(), identity: 'local', use: [scale()], relayConfig: { redundancy: 8 } },
+      { appId: APP_ID, password: roomId, turnConfig: turn ?? turnConfig(), identity: 'local', use: [scale()], relayConfig: { redundancy: 8 }, rtcPolyfill: steadyConnection() },
       roomId,
     );
     this.host = this.room.makeState<string | null>('host', null);
