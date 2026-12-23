@@ -28,7 +28,7 @@
 24. done Found on the way: a friend with a slow connection could take the captain's seat just by joining. Fixed.
 25. done Found on the way: people who took a few seconds on the invite page never got the film (live since 22 Dec). Fixed.
 26. done Found on the way: about 1 join in 7 never connected. Fixed: 35 of 35 connect now.
-27. done Found while filming: the first blur hid your face too for about 9 seconds. Now about 2, and it says "Finding you" meanwhile.
+27. done Found while filming: the first blur hid your face too for about 9 seconds. Now about 2 on a quiet laptop (about 5 the very first time, with the download), and it says "Finding you" meanwhile.
 28. done Design check: clearer example text in boxes, a more readable TV pairing page, no wrong poster on the TV home.
 29. done Landing page pictures and the walkthrough video show the real TV home, the real Earthrise and the blur
 
