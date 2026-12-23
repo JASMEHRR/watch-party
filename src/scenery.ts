@@ -1,6 +1,7 @@
 // The moving scenes behind everything. Each theme is one function that paints a moment in time, so nothing needs
 // keeping between frames. The loop holds still while a film, a share or a game is on, in a hidden tab, and with
 // Calm motion, and it draws less often on a slow computer.
+import { onPlain, plainOn } from './plain';
 import './roundrect';
 
 type C = CanvasRenderingContext2D;
@@ -1089,6 +1090,8 @@ export class Scenery {
   private beat = 0;
   private yields = false;
   frames = 0;
+  /** All graphics off: not one frame until they are on again. */
+  private asleep = false;
 
   /** box: fill this element instead of the window. */
   constructor(private readonly canvas: HTMLCanvasElement, private readonly hooks: SceneryHooks, private readonly box?: HTMLElement) {
@@ -1097,12 +1100,19 @@ export class Scenery {
     else addEventListener('resize', () => this.size());
     this.size();
     requestAnimationFrame(this.step);
+    onPlain(() => {
+      if (!this.asleep || plainOn()) return;
+      this.asleep = false;
+      this.size();
+      requestAnimationFrame(this.step);
+    });
   }
   set(id: SceneId): void {
     this.id = id;
     this.dirty = true;
   }
   private size(): void {
+    if (this.asleep) return;
     this.w = this.box ? this.box.clientWidth : innerWidth;
     this.h = this.box ? this.box.clientHeight : innerHeight;
     // About a million dots is plenty for soft shapes behind glass
@@ -1112,6 +1122,11 @@ export class Scenery {
     this.dirty = true;
   }
   private readonly step = (now: number): void => {
+    if (plainOn()) {
+      this.asleep = true;
+      this.canvas.width = this.canvas.height = 1; // gives the picture's memory back too
+      return;
+    }
     requestAnimationFrame(this.step);
     if (!this.c || document.hidden || !this.w) return;
     const room = this.hooks.inRoom();

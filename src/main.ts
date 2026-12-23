@@ -54,6 +54,7 @@ import {
 } from './transfer';
 import { readCaptionFile } from './captions';
 import { Screensaver } from './creatures';
+import { onPlain, plainOn, setPlain } from './plain';
 import { startTvMode, grantTvs } from './tvmode';
 import { cleanCode, sendToTv } from './tvpair';
 import { YTMedia, YT_ERRORS, youtubeId, youtubeTitle, type MediaLike } from './youtube';
@@ -183,12 +184,12 @@ installIconStyles();
 // Calm motion slows and softens animation. It is off until someone turns it on in Settings:
 // some computers ask for less motion system-wide, and that left the site looking lifeless.
 function calmMotion(): boolean {
-  return localStorage.getItem('opi-calm') === 'on';
+  return plainOn() || localStorage.getItem('opi-calm') === 'on';
 }
 function applyCalm(): void {
   const calm = calmMotion();
   document.body.classList.toggle('calm', calm);
-  calmCheck.checked = calm;
+  calmCheck.checked = localStorage.getItem('opi-calm') === 'on';
 }
 applyCalm();
 calmCheck.addEventListener('change', () => {
@@ -205,6 +206,11 @@ const screensEl = $('screens');
 
 
 // ---------- Small helpers ----------
+/** With all graphics off, says why this one does not start. */
+function plainSays(): boolean {
+  if (plainOn()) toast('All graphics are off on this device. Turn them on in Settings, Look.');
+  return plainOn();
+}
 function toast(text: string, kind: 'info' | 'error' | 'ok' = 'info', ms = 6000): void {
   const el = document.createElement('div');
   el.className = `toast ${kind}`;
@@ -3345,6 +3351,7 @@ let pipPlaceholder: HTMLElement | null = null;
 function fillPip(w: Window, mode: 'movie' | 'call'): void {
   const body = w.document.body;
   body.className = `pip-body pip-mode-${mode}`;
+  body.ownerDocument.documentElement.classList.toggle('plain', plainOn());
   // No page margin, so the movie fits the window with no scrollbar or white strip.
   body.style.margin = '0';
   body.style.overflow = 'hidden';
@@ -4099,7 +4106,7 @@ function isSong(m: MovieMeta | null): boolean {
 }
 
 function vizShown(): boolean {
-  if (!party?.selfId || gameUp() || shareTakesStage()) return false;
+  if (!party?.selfId || plainOn() || gameUp() || shareTakesStage()) return false;
   if (vizMine !== null) return vizMine;
   const v = party.visualizer.get();
   return v === 'on' || (v !== 'off' && isSong(party.movie.get()));
@@ -4275,11 +4282,11 @@ function onVizChange(v: unknown): void {
   vizMine = null;
   renderViz();
   if (party.isHost()) return;
-  if (v === 'on') toast(app.dataset.layout === 'meet' ? 'The captain put on the music visualizer. Pick Big screen in the layout menu to see it.' : 'The captain put on the music visualizer.');
+  if (v === 'on' && !plainOn()) toast(app.dataset.layout === 'meet' ? 'The captain put on the music visualizer. Pick Big screen in the layout menu to see it.' : 'The captain put on the music visualizer.');
 }
 
 function toggleViz(): void {
-  if (!party?.selfId) return;
+  if (!party?.selfId || plainSays()) return;
   const next = !vizShown();
   if (next && app.dataset.layout === 'meet') {
     wantedLayout = 'big'; // the meeting layout has no big screen to show it on
@@ -6098,7 +6105,7 @@ document.addEventListener('opi-backdrop', () => {
 async function toggleFx(pick?: FxId): Promise<void> {
   if (fxBusy || !party?.selfId) return;
   if (teleporter?.gone) return comeBack();
-  if (!vanishOn()) return;
+  if (!vanishOn() || plainSays()) return;
   const effect = pick ?? fxChoice();
   if (!roomProOn && !FREE_FX.includes(effect)) {
     openProSheet(FX_PRO_TEXT);
@@ -6258,6 +6265,7 @@ const trailCheck = $<HTMLInputElement>('fx-trail-check');
 let trailBusy = false;
 async function setTrail(on: boolean): Promise<void> {
   if (trailBusy || !party?.selfId) return;
+  if (on && plainSays()) return renderFx();
   if (on && !roomProOn) {
     openProSheet(FX_PRO_TEXT);
     renderFx();
@@ -6344,6 +6352,7 @@ figureSoundCheck.addEventListener('change', () => {
 });
 async function setFigure(on: boolean): Promise<void> {
   if (figureBusy || !party?.selfId) return;
+  if (on && plainSays()) return renderFx();
   if (on && !roomProOn) {
     openProSheet(FX_PRO_TEXT);
     renderFx();
@@ -6407,6 +6416,7 @@ function stopFog(): void {
 }
 async function setFog(on: boolean): Promise<void> {
   if (fogBusy || !party?.selfId) return;
+  if (on && plainSays()) return renderFx();
   const cam = liveCamTrack();
   if (on && (!cam || !camOn)) {
     toast('Turn your camera on first.');
@@ -6512,7 +6522,7 @@ async function syncHandWatch(): Promise<void> {
   const sign = handSign();
   // The hand figure needs the hand points too, even with hand signs off.
   const figure = wantsHands();
-  const want = !!sign || figure;
+  const want = (!!sign && (!plainOn() || !!teleporter?.gone)) || figure;
   const cam = want && camOn && party?.selfId ? liveCamTrack() : null;
   if (handWatch && (handWatch.source !== cam || !want)) {
     handWatch.stop();
@@ -9465,6 +9475,7 @@ function drawAmbient(): void {
   // The stage element itself (not looked up by id): while popped out it lives in the other window.
   const on =
     ambientWanted &&
+    !plainOn() &&
     roomProOn &&
     !!ambientCtx &&
     !document.hidden &&
@@ -9518,10 +9529,10 @@ const saver = new Screensaver(
   Number(localStorage.getItem('opi-test-saver-ms')) || undefined,
 );
 saverCheck.checked = localStorage.getItem('opi-saver') !== 'off';
-saver.enabled = saverCheck.checked;
+saver.enabled = saverCheck.checked && !plainOn();
 saverCheck.addEventListener('change', () => {
   localStorage.setItem('opi-saver', saverCheck.checked ? 'on' : 'off');
-  saver.enabled = saverCheck.checked;
+  saver.enabled = saverCheck.checked && !plainOn();
 });
 (window as unknown as { opiSaver: Screensaver }).opiSaver = saver;
 $('creatures-btn').addEventListener('click', () => {
@@ -9822,7 +9833,47 @@ function chooseTheme(pick: string): void {
   applyTheme();
 }
 applyTheme();
-startLens();
+let lensOn = false;
+
+// ---------- All graphics off (plain.ts) ----------
+const plainCheck = $<HTMLInputElement>('plain-check');
+const lobbyPlain = $('lobby-plain-btn');
+function applyPlain(): void {
+  const off = plainOn();
+  plainCheck.checked = off;
+  $('plain-hint').hidden = !off;
+  lobbyPlain.textContent = off ? 'Turn graphics on' : 'Turn off all graphics';
+  applyCalm();
+  const out = (window as unknown as { documentPictureInPicture?: { window: Window | null } }).documentPictureInPicture?.window;
+  out?.document.documentElement.classList.toggle('plain', off);
+  saver.enabled = saverCheck.checked && !off;
+  drawAmbient();
+  if (!off && !lensOn) {
+    lensOn = true;
+    startLens(); // the bend in the glass: not even built until it is wanted
+  }
+}
+applyPlain();
+onPlain(() => {
+  applyPlain();
+  if (!party?.selfId) return;
+  if (plainOn()) {
+    // Whatever is being drawn on your camera stops. A blur or picture behind you stays: without it people see your room.
+    if (teleporter?.trail) void setTrail(false);
+    if (teleporter?.figure) void setFigure(false);
+    if (teleporter?.fog) void setFog(false);
+    if (teleporter?.gone) void comeBack();
+  }
+  void syncHandWatch();
+  renderViz();
+  renderCall();
+});
+const flipPlain = (off: boolean): void => {
+  setPlain(off);
+  toast(off ? 'All graphics are off on this device.' : 'Graphics are back on.', 'ok');
+};
+plainCheck.addEventListener('change', () => flipPlain(plainCheck.checked));
+lobbyPlain.addEventListener('click', () => flipPlain(!plainOn()));
 themePicks.forEach((b) => b.addEventListener('click', () => chooseTheme(b.dataset.themePick ?? '')));
 
 hookFilePicker(fileInput2);

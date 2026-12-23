@@ -9,7 +9,12 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231a7be8'/%3E%3Cpath d='M7 15h8M5 21h5M50 11h8' stroke='%23bfe3ff' stroke-width='2.4' stroke-linecap='round'/%3E%3Cg transform='translate(32 33) scale(1.14) translate(-32 -32)'%3E%3Cellipse cx='32' cy='42' rx='26' ry='8.5' fill='%23f2bf45' stroke='%233b2510' stroke-width='2.4'/%3E%3Cpath d='M13 43.5q19 6 38 0M17 47q15 3.6 30 0' fill='none' stroke='%23cf9a2c' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M17.5 41C17 27 23 17.5 32 17.5S47 27 46.5 41Z' fill='%23f8d867' stroke='%233b2510' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M17.9 33.5h28.2l.4 6.4H17.5Z' fill='%23e2362c' stroke='%233b2510' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M28.6 21.8l8.6 4.9-8.6 4.9Z' fill='%23fff' stroke='%233b2510' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M21.5 26.5q1-4 4-6' fill='none' stroke='%23fff6c8' stroke-width='1.8' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E" />
     <link rel="stylesheet" href="./src/styles.css" />
     <link rel="stylesheet" href="./src/landing.css" />
+    <link rel="stylesheet" href="./src/plain.css" />
     <script>
+      // All graphics off: before the first paint, so nothing flashes by.
+      try {
+        if (localStorage.getItem('opi-plain') === 'on') document.documentElement.classList.add('plain');
+      } catch (e) {}
       // First visit and no room in the link: show the front page straight away, before the app loads.
       try {
         if (!/room=|tv=|pro=/.test(location.hash) && !localStorage.getItem('opi-been') && !localStorage.getItem('wp-name')) document.documentElement.classList.add('landing-on');
@@ -237,6 +242,7 @@
             <button class="link-btn" id="lobby-pro-btn" type="button" data-icon="ticket">Pro code</button>
             <button class="link-btn" id="lobby-downloads-btn" type="button" data-icon="download">Downloads</button>
             <button class="link-btn" id="lobby-games-btn" type="button" data-icon="game">Games</button>
+            <button class="link-btn" id="lobby-plain-btn" type="button" data-icon="bolt" title="One flat colour, nothing moves. Good for a slow computer.">Turn off all graphics</button>
             <button class="link-btn" id="lobby-creatures-btn" type="button" data-icon="fish" title="ASCII creatures, full screen">Creatures</button>
             <a class="link-btn" href="/privacy.html" data-icon="shield" title="No recording, no video on any server">Privacy</a>
           </div>
@@ -345,12 +351,14 @@
               </section>
               <section class="settings-sec" data-sec="look" hidden aria-label="Look">
                 <p class="eyebrow">Look</p>
-              <label class="switch-line"><span>Calm motion</span><input type="checkbox" role="switch" id="calm-check" /></label>
-              <label class="switch-line" title="After 3 minutes untouched, ASCII creatures run across the page. Move the mouse or press a key and they go. Never during a movie or a call with others."><span>Screensaver</span><input type="checkbox" role="switch" id="saver-check" checked /></label>
+              <label class="switch-line plain-line" title="One flat colour and solid panels. Nothing moves, glows or is drawn just for looks. Only on this device; turning it on again brings back what you had."><span><b>Turn off all graphics</b></span><input type="checkbox" role="switch" id="plain-check" /></label>
+              <p class="hint" id="plain-hint" hidden>Everything drawn for looks is off on this device. Themes, creatures, the visualizer and camera effects come back when you switch this off. A blur or picture behind you stays, so your room is not shown.</p>
+              <label class="switch-line looks"><span>Calm motion</span><input type="checkbox" role="switch" id="calm-check" /></label>
+              <label class="switch-line looks" title="After 3 minutes untouched, ASCII creatures run across the page. Move the mouse or press a key and they go. Never during a movie or a call with others."><span>Screensaver</span><input type="checkbox" role="switch" id="saver-check" checked /></label>
               <label class="switch-line"><span>Hide controls when idle</span><input type="checkbox" role="switch" id="autohide-check" /></label>
               <label class="switch-line" title="Drag the edge of the side panel and the corner of the camera box to any size."><span>Resize freely</span><input type="checkbox" role="switch" id="resize-check" /></label>
               <div class="theme-grid" id="theme-grid" role="group" aria-label="Theme"></div>
-              <label class="switch-line" title="The movie's colors glow softly around it."><span>Ambient light <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="ambient-check" /></label>
+              <label class="switch-line looks" title="The movie's colors glow softly around it."><span>Ambient light <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="ambient-check" /></label>
               <button class="link-btn keys-link" id="keys-btn" type="button" data-icon="keyboard">Keyboard shortcuts</button>
               </section>
               </div>

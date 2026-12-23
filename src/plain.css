@@ -1,0 +1,140 @@
+/* All graphics off (plain.ts): one flat colour, solid panels, nothing moves. Things that carry meaning stay:
+   the movie, the cameras, pictures of what you can pick, and the shadow that keeps captions readable. */
+html.plain {
+  --plain-page: #121927;
+  --plain-panel: #1d2636;
+  --plain-line: rgba(255, 255, 255, 0.2);
+  background: var(--plain-page);
+}
+html.plain body,
+html.plain body[data-theme] {
+  --glass-bg: var(--plain-panel);
+  --glass-blur: none;
+  --glass-edge: inset 0 0 0 1px var(--plain-line);
+  --glass-drop: 0 0 0 transparent;
+  --menu-tint: transparent;
+  background: var(--plain-page);
+}
+html.plain *,
+html.plain *::before,
+html.plain *::after,
+html.plain *::backdrop {
+  animation: none !important;
+  transition: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  scroll-behavior: auto !important;
+}
+
+/* What was only there to look at */
+html.plain .atmos,
+html.plain .ld-sky,
+html.plain #ambient,
+html.plain .hat-drop,
+html.plain .coin-rain,
+html.plain .theme-pick,
+html.plain #theme-grid,
+html.plain #creatures-btn,
+html.plain #lobby-creatures-btn,
+html.plain #viz-btn,
+html.plain .ld-window,
+html.plain .ld-view-names,
+html.plain .settings-sec .looks {
+  display: none !important;
+}
+
+/* See-through panels need the blur to be readable, so here they are solid */
+html.plain .landing {
+  background: var(--plain-page);
+}
+html.plain :is(
+  .sheet,
+  .settings-menu,
+  .react-pop,
+  .fx-pop,
+  .profile-pop,
+  .ready-card,
+  .toast,
+  .peek,
+  .share-aside,
+  .tour-card,
+  .notes-panel,
+  .people-sheet,
+  .knock-card,
+  .share-offer,
+  .shield-card,
+  .cam-float,
+  .chat-fab,
+  .people-fab,
+  .pip-placeholder,
+  .rec-badge.off,
+  .viz-bar .btn,
+  .call-name,
+  .mini-msgs li,
+  #call-add,
+  #dock #moviebar,
+  .app .dock,
+  .app .topbar
+),
+html.plain .app[data-layout].crew-open .side,
+html.plain .app[data-layout] .chat-panel {
+  background: var(--plain-panel) !important;
+}
+html.plain .waiting-screen {
+  background: var(--plain-page) !important;
+}
+html.plain select.btn::picker(select) {
+  background: var(--plain-panel);
+}
+/* No glow, no soft shadow: a thin line marks where a panel ends */
+html.plain :is(
+  .sheet,
+  .settings-menu,
+  .react-pop,
+  .fx-pop,
+  .profile-pop,
+  .notes-panel,
+  .people-sheet,
+  .chat-fab,
+  .cam-float,
+  .shield-card,
+  .toast,
+  .app .dock,
+  .app .topbar
+) {
+  box-shadow: inset 0 0 0 1px var(--plain-line) !important;
+}
+html.plain :is(.logo, .ld-shot, .movie-controls, .site-icon, .edge-hint, .chat-fab-badge, .pro-mark, .call-small .call-face, .btn, .ld-btn),
+html.plain .btn.pro-chip.on {
+  box-shadow: none !important;
+}
+html.plain .btn.pro-chip.on,
+html.plain h1,
+html.plain h2,
+html.plain .btn {
+  text-shadow: none;
+}
+html.plain body .btn.primary:not(.danger),
+html.plain .ld-btn.go {
+  background: #f2c14b;
+  color: #1c1405;
+}
+html.plain :is(.btn, .ld-btn, .site-btn):hover,
+html.plain :is(.btn, .ld-btn, .site-btn):active {
+  transform: none !important;
+}
+html.plain .btn.primary::after {
+  content: none; /* the light that sweeps over a button */
+}
+
+/* Reactions and small chat still tell you something: they appear, stay, and go, without moving */
+html.plain .mini-msgs li {
+  animation: mini-fade 9s steps(1, end) forwards !important;
+}
+html.plain .float-emoji {
+  opacity: 1;
+  transform: none;
+}
+html.plain .float-emoji .face {
+  filter: none;
+}
