@@ -564,3 +564,18 @@ body.calm .ld-wave {
     flex-basis: 100%;
   }
 }
+
+/* Notices stay off the headline: in the empty space beside it, or at the bottom of a narrow screen */
+html.landing-on .toasts {
+  top: auto;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+}
+@media (min-width: 900px) {
+  html.landing-on .toasts {
+    top: 88px;
+    right: clamp(18px, 5vw, 76px);
+    bottom: auto;
+    left: auto;
+    width: min(360px, 36vw);
+  }
+}

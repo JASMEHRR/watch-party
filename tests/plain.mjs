@@ -122,6 +122,20 @@ try {
   check('a very weak computer starts with graphics off', await isPlain(w));
   check('and is told how to turn them on', !!(await waitFor(() => w.$$eval('.toast', (t) => t.some((x) => x.textContent.includes('keep this computer fast'))), 5000)));
   await w.screenshot({ path: `${shots}/plain-weak.png` });
+  // On the front page the notice must not sit on the headline or a button (seen on the netbook)
+  for (const [width, height] of [[1018, 508], [1275, 636], [390, 844]]) {
+    const f = await person(browsers[1], 'front', { viewport: { width, height }, landing: true, init: weakAs(2) });
+    await f.goto(siteUrl);
+    await waitFor(() => f.$$eval('.toast', (t) => t.length > 0), 6000, 50);
+    const hits = await f.evaluate(() => {
+      const n = [...document.querySelectorAll('.toast')].find((x) => x.textContent.includes('keep this computer fast'))?.getBoundingClientRect();
+      if (!n) return ['no notice'];
+      return [...document.querySelectorAll('.ld-hero h1, .ld-hero button, .ld-top .brand, .ld-top button')].filter((e) => { const words = document.createRange(); words.selectNodeContents(e); return e.checkVisibility() && [...(e.tagName === 'H1' ? words.getClientRects() : [e.getBoundingClientRect()])].some((r) => r.left < n.right && r.right > n.left && r.top < n.bottom && r.bottom > n.top); }).map((e) => e.textContent.trim().slice(0, 30));
+    });
+    check(`the notice covers nothing on the front page at ${width}x${height}`, !hits.length, hits.join(', '));
+    await f.screenshot({ path: `${shots}/front-notice-${width}.png` });
+    await f.context().close();
+  }
   await w.click('#lobby-plain-btn');
   await w.reload();
   check('choosing graphics there is remembered', !(await isPlain(w)));
