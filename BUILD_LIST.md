@@ -30,7 +30,7 @@
 26. done Found on the way: about 1 join in 7 never connected. Fixed: 35 of 35 connect now.
 27. done Found while filming: the first blur hid your face too for about 9 seconds. Now about 2, and it says "Finding you" meanwhile.
 28. done Design check: clearer example text in boxes, a more readable TV pairing page, no wrong poster on the TV home.
-29. doing Landing page pictures and the walkthrough video show the real TV home, the real Earthrise and the blur
+29. done Landing page pictures and the walkthrough video show the real TV home, the real Earthrise and the blur
 
 ## Blocked on JasMehr
 - Republish firestore.rules in the Firebase console.

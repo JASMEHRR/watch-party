@@ -1,5 +1,5 @@
 // Films the walkthrough on the real site with the drawn cast: node tools/promo/tour.mjs <footageDir> <workDir> [siteUrl] [pool]
-// With "pool" it films only that scene again and swaps it into the last take.
+// With "pool" or "blur" it films only that scene again and swaps it into the last take.
 // Leaves numbered frames and scenes.json for tools/promo/cut.mjs to put together.
 import { launch, person, waitFor } from '../../tests/helpers.mjs';
 import { ourWords } from './words.mjs';
@@ -104,6 +104,7 @@ const tap = (p, id) => p.evaluate((i) => document.getElementById(i).click(), id)
 const enter = async (p, name, url) => {
   await p.goto(url);
   await p.fill('#name-input', name);
+  if (p === kai) await p.fill('#room-name-input', 'Friday film night');
   await p.uncheck('#mic-check');
   await p.click('#lobby-btn');
 };
@@ -140,12 +141,45 @@ async function playPool() {
     await pool(kai).evaluate(() => window.opiPool.shoot(0.004, 1));
   });
 }
-async function onlyPool() {
+async function sitElsewhere() {
+  const behind = (id) => kai.evaluate((i) => document.querySelector(`.bd-btn[data-id="${i}"]`).click(), id);
+  // Once beforehand, so the model is loaded and warm: four people on one laptop take their time
+  const found = () => waitFor(() => kai.$eval('#tiles', (e) => !e.textContent.includes('Finding you')), 90000);
+  await behind('blur');
+  await kai.waitForTimeout(500);
+  await found();
+  await kai.waitForTimeout(9000);
+  await behind('none');
+  await kai.waitForTimeout(900);
+  await quiet(kai);
+  await scene('blur', 8, async () => {
+    await kai.waitForTimeout(500);
+    await click('#fx-menu summary');
+    await kai.waitForTimeout(400);
+    await click('.bd-btn[data-id="blur"]');
+    await found();
+    await kai.waitForTimeout(1500);
+    await click('.bd-btn[data-id="golden"]');
+    await found();
+    await kai.waitForTimeout(700);
+    await kai.evaluate(() => (document.getElementById('fx-menu').open = false));
+    await kai.evaluate(() => window.tourMove(1180, 660));
+  });
+  await behind('none');
+}
+async function onlyOne() {
   await kai.goto(site);
   await enter(kai, 'Kai', site);
   await waitFor(() => kai.$eval('#status', (e) => e.textContent.includes('captain')), 30000);
   for (const [i, p] of [noor, mei, ravi].entries()) await enter(p, names[i + 1], kai.url());
   await waitFor(() => kai.$$eval('#tiles .tile video', (v) => v.length === 4 && v.every((x) => x.videoWidth > 0)), 40000);
+  if (only === 'blur') {
+    await kai.selectOption('#layout-select', 'meet');
+    await Promise.all([noor, mei, ravi].map((p) => draws(p, false)));
+    await quiet(kai);
+    await film(kai, 'retake', W, H, 1.5);
+    return sitElsewhere();
+  }
   await smallCams();
   await Promise.all([noor, mei, ravi].map((p) => draws(p, false)));
   await homeUp();
@@ -192,24 +226,7 @@ async function everything() {
     await waitFor(() => kai.$$eval('#tiles .tile video', (v) => v.length === 4 && v.every((x) => x.videoWidth > 0)), 30000);
   });
 
-  const behind = (id) => kai.evaluate((i) => document.querySelector(`.bd-btn[data-id="${i}"]`).click(), id);
-  await behind('blur');
-  await kai.waitForTimeout(7000);
-  await behind('none');
-  await kai.waitForTimeout(900);
-  await quiet(kai);
-  await scene('blur', 8, async () => {
-    await kai.waitForTimeout(500);
-    await click('#fx-menu summary');
-    await kai.waitForTimeout(400);
-    await click('.bd-btn[data-id="blur"]');
-    await kai.waitForTimeout(1500);
-    await click('.bd-btn[data-id="golden"]');
-    await kai.waitForTimeout(700);
-    await kai.evaluate(() => (document.getElementById('fx-menu').open = false));
-    await kai.evaluate(() => window.tourMove(1180, 660));
-  });
-  await behind('none');
+  await sitElsewhere();
   await kai.waitForTimeout(600);
 
   await smallCams();
@@ -302,7 +319,7 @@ async function everything() {
 }
 
 try {
-  if (only) await onlyPool();
+  if (only) await onlyOne();
   else await everything();
 } catch (e) {
   console.log('stopped:', e.message);
