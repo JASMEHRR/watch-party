@@ -78,7 +78,9 @@ try {
   check('both cameras are on the big screen with it', !!(await waitFor(async () => (await cap.$$eval('#cam-float .mini', (m) => m.filter((x) => x.checkVisibility()).length)) === 2, 8000)));
 
   // Free songs: the captain searches and picks on Sam's visualizer
-  await waitFor(() => er(cap)?.$('#btnMusic'), 10000);
+  // The button is there before its code has loaded, on a real connection
+  const ready = await waitFor(() => er(cap)?.evaluate(() => document.getElementById('lyrics').textContent.trim().length > 3), 15000);
+  check('the visualizer is up for the friend too', !!ready);
   await press(cap, 'btnMusic');
   check('the music menu opens with free songs to pick', !!(await waitFor(async () => /Paper Boats/.test(await menuText(cap)), 8000)), await menuText(cap));
   check('songs that are not free are left out', !/Only for fans/.test(await menuText(cap)));
