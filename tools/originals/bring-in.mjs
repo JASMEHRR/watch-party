@@ -23,7 +23,8 @@ mkdirSync(E, { recursive: true });
 patch(`${er}/web/style.css`, `${E}/style.css`, []);
 patch(`${er}/web/index.html`, `${E}/index.html`, [
   fonts,
-  ['<script src="app.js"></script>', '<script src="room.js"></script>\n<script src="app.js"></script>'],
+  ['<script src="app.js"></script>', '<script src="room.js"></script>\n<script src="room-music.js"></script>\n<script src="app.js"></script>'],
+  ['aria-label="Search Spotify"', 'aria-label="Search music"'],
   ['<link rel="stylesheet" href="style.css">', '<meta name="robots" content="noindex">\n<link rel="stylesheet" href="style.css">\n<link rel="stylesheet" href="room.css">'],
 ]);
 patch(`${er}/web/app.js`, `${E}/app.js`, [
@@ -45,7 +46,9 @@ function roomTick() {
   var s = ROOM.state(), now = performance.now(), was = np.playing, sg = s.song;
   stage.classList.toggle('watching', !s.drives);
   stage.classList.toggle('no-spotify', !s.connect);
-  stage.classList.toggle('no-add', !s.add);
+  stage.classList.toggle('no-music', !s.menu);
+  if (RM) RM.sync(s);
+  stage.style.setProperty('--room-bar', s.bar + 'px'); stage.style.setProperty('--room-side', s.side + 'px');
   stage.style.setProperty('--room-top', s.top + 'px'); stage.style.setProperty('--room-bottom', s.bottom + 'px');
   if (roomIdle !== s.idle) { roomIdle = s.idle; lyricKey = ''; }
   if (s.calm !== roomCalm) { roomCalm = s.calm; settings.motion = !s.calm; ui(); }
@@ -67,9 +70,20 @@ function roomTick() {
   roomSig = sig;
   queue = s.queue.map(function (q, i) { return { id: 'q' + i + q.title, title: q.title, artist: q.artist || '', thumb: q.cover || '', uri: '' }; });
   buildRows(); ui();
+  if (RM) RM.upNext();
 }
 if (ROOM) { roomTick(); setInterval(roomTick, 250); }`],
-  ["$('btnMusic').addEventListener('click', function () { if", "$('btnMusic').addEventListener('click', function () { if (ROOM) { ROOM.music(); return; } if"],
+  // Your music in the room (room-music.js): Spotify is asked through the room, and the menu has free songs too
+  ["function api(path, opts, retried) {\n  opts = opts || {};\n", "function api(path, opts, retried) {\n  opts = opts || {};\n  if (ROOM) return ROOM.api(opts.method || 'GET', path, opts.body);\n"],
+  ["function checkPlayResponse(r) {\n", "function checkPlayResponse(r) {\n  if (ROOM && !r.ok) { toast(r.why); return false; }\n"],
+  ["  if (!token) { openDrawer('connect'); return Promise.resolve(false); }\n  return tvDevice()", "  if (!token && !ROOM) { openDrawer('connect'); return Promise.resolve(false); }\n  return tvDevice()"],
+  ["    if (r.status !== 404) return checkPlayResponse(r);", "    if (ROOM || r.status !== 404) return checkPlayResponse(r);"],
+  ["  wheel.open = true; wheel.cursor = 0; touchWheel(); switchWheel(0);", "  if (RM && RM.instead()) return;\n  wheel.open = true; wheel.cursor = 0; touchWheel(); switchWheel(0);"],
+  ["    : searchSpotify(v.q);", "    : RM ? RM.search(v.q) : searchSpotify(v.q);"],
+  ["  if (v.kind === 'search') {\n    if (!v.res) {", "  if (RM && v.kind === 'search') { RM.results(body, v); return; }\n  if (v.kind === 'search') {\n    if (!v.res) {"],
+  ["      if (v.kind === 'playlist') playPlaylist({ uri: v.uri, title: v.title }, x.uri);\n      else playThen({ uris: pickUris(v.items, i) }, x.title);\n    }));", "      if (v.kind === 'playlist') playPlaylist({ uri: v.uri, title: v.title }, x.uri);\n      else playThen({ uris: pickUris(v.items, i) }, x.title);\n    }));\n    if (RM) RM.plus(list.lastChild, x);"],
+  ["function renderMusic() {\n  var body = $('musicBody'); body.innerHTML = '';\n", "function renderMusic() {\n  var body = $('musicBody'); body.innerHTML = '';\n  if (RM && !musicView) { RM.home(body); return; }\n"],
+  ["/* ---------- Earthrise Link on the laptop:", "var RM = ROOM && window.EarthriseRoomMusic ? window.EarthriseRoomMusic({\n  el: el, section: section, item: musicItem, toast: toast, api: api, render: renderDrawer, open: openDrawer, close: closeDrawer, isOpen: drawerOpen,\n  LIB: LIB, load: loadLibrary, searchSpotify: searchSpotify, playThen: playThen, view: openMusicView, inView: function () { return musicView; },\n  leaveView: function () { musicView = null; }, forget: function () { library = {}; rowsSig = ''; }, lists: function (l) { WHEEL_LISTS = l; },\n  songs: wheelItems, pick: playQueueFrom\n}) : null;\n/* ---------- Earthrise Link on the laptop:"],
 ]);
 
 // ---------- Glass Home ----------
@@ -93,6 +107,7 @@ patch(`${ui}/index.html`, `${G}/index.html`, [
   ['Good evening, JasMehr', 'Good evening, crew'],
 ]);
 patch(`${ui}/app.js`, `${G}/app.js`, [
+  ["$('fyPoster').style.opacity = 1;", "$('fyPoster').style.opacity = m.poster ? 1 : 0;"],
   ["fog: { label: 'Fog', fg: 1 },\n    water: { label: 'Water' }, albury: { label: 'Albury Storm' }, aresquiers: { label: 'Aresquiers Beach' }, grose: { label: 'Grose Valley' },\n    tessellated: { label: 'Tessellated Pavement' }, vangvieng: { label: 'Vang Vieng Sunset' } };", "fog: { label: 'Fog', fg: 1 } };"],
   // The stage sits at the top when there is room below it for a remote (phones)
   ["    stage.style.top = Math.round((h - 1080 * scale) / 2) + 'px';", "    stage.style.top = (h - 1080 * scale > 190 ? 0 : Math.round((h - 1080 * scale) / 2)) + 'px';"],

@@ -4,6 +4,7 @@
 
 import { steadyConnection } from './steadylink';
 import { joinRoom, scale, type TurnServerConfig, type Room, type SharedState, type UserState, type MessageAction, type RequestAction, type JsonValue } from 'trystero';
+import type { DjAnswer, DjAsk } from './music';
 import type { NoteMsg } from './notes';
 import type { MovieMeta } from './sources';
 import type { Range } from './transfer';
@@ -154,6 +155,16 @@ export type NowPlaying = {
   next?: { title: string; artist: string; cover: string }[];
 };
 
+/** Who runs the music visualizer (they turned it on), and what they let the others do. */
+export type VizDj = {
+  by: string;
+  /** Everyone can control it, search, and use this person's music library. */
+  open: boolean;
+  /** They connected Spotify, and whether that login covers their playlists. */
+  spotify: boolean;
+  library: boolean;
+};
+
 export class Party {
   readonly room: Room;
   readonly host: SharedState<string | null>;
@@ -171,11 +182,14 @@ export class Party {
   readonly everyoneAdds: SharedState<boolean>;
   /** Pause the room while the movie is not playing for someone (the captain can turn it off). */
   readonly pauseForTrouble: SharedState<boolean>;
-  /** The music visualizer on everyone's big screen: 'auto' shows it for song files, or the captain turns it on or off. */
+  /** The music visualizer on everyone's big screen: 'auto' shows it for songs, or someone turned it on or off. */
   readonly visualizer: SharedState<'auto' | 'on' | 'off'>;
+  readonly vizDj: SharedState<VizDj | null>;
+  /** A friend asking the Spotify of whoever runs the visualizer (music.ts says what may be asked). */
+  readonly dj: RequestAction<DjAsk, DjAnswer>;
   /** The game on everyone's big screen, and who put it there. */
   readonly stageGame: SharedState<StageGame | null>;
-  /** The song on the captain's own Spotify, when they connected it for the visualizer. */
+  /** The song on the Spotify of whoever runs the visualizer, when they connected it. */
   readonly nowPlaying: SharedState<NowPlaying | null>;
   /** The captain's ready check, or null when there is none. */
   readonly readyCheck: SharedState<ReadyCheck | null>;
@@ -228,6 +242,8 @@ export class Party {
     this.everyoneAdds = this.room.makeState<boolean>('everyone-adds', true);
     this.pauseForTrouble = this.room.makeState<boolean>('pause-for-trouble', true);
     this.visualizer = this.room.makeState<'auto' | 'on' | 'off'>('visualizer', 'auto');
+    this.vizDj = this.room.makeState<VizDj | null>('viz-dj', null);
+    this.dj = this.room.makeAction<DjAsk, DjAnswer>('dj', { kind: 'request' });
     this.stageGame = this.room.makeState<StageGame | null>('stage-game', null);
     this.nowPlaying = this.room.makeState<NowPlaying | null>('now-playing', null, { maxBytes: 4096 });
     this.readyCheck = this.room.makeState<ReadyCheck | null>('ready-check', null);

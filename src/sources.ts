@@ -15,6 +15,8 @@ export interface MovieMeta {
   ytId?: string;
   /** Who presented it. They can always play, pause and seek it. */
   by?: string;
+  /** The cover of a song from the free music library. */
+  cover?: string;
 }
 
 export interface ByteSource {

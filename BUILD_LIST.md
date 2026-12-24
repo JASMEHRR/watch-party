@@ -48,6 +48,9 @@
 44. done "WHY IT NOT LOCKED TO THE SCREENSHARE": a share takes the main screen for everyone, also over a movie
 45. done "Do one thing add a turn off all graphics everything off": one switch in Settings, Look, and a button on the start page. Backdrop, glass, glows, animation, creatures, visualizer, ambient light and fun camera effects all stop, on that device only.
 46. done From the netbook chat, passed on for JasMehr: very weak computers start with graphics off, and every panel can be used at 1024x600 (Settings ran under the call bar).
+47. done "WHOEVER HAS VISUALLISER ON EVERYOYE CAN CONTROL IT AND GIVE OPTION IF THEY WANNA LET IT BE CONTROLED BY EVERYONE AND HAVE THE MUSIC LIBRARY AND SERCH" (whoever turns it on runs it, everyone controls it unless they switch that off, music menu with search)
+48. done "popout without movie should work to" (works alone, with cameras only and with the visualizer)
+49. done "big screen cam should pop out always to be on screen they arent oding it" (cameras always show on Big screen, whatever is on)
 
 ## Blocked on JasMehr
 - Republish firestore.rules in the Firebase console.

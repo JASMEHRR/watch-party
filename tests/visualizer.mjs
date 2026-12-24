@@ -56,7 +56,7 @@ try {
   // The captain turns it on with nothing playing
   await cap.evaluate(() => document.getElementById('viz-btn').click());
   check('the captain turning it on shows it to everyone', !!(await waitFor(async () => (await shown(cap)) && (await shown(sam)), 10000)));
-  check('with nothing playing it says what to do', !!(await waitFor(async () => /Play.*song.*file/i.test((await text(cap, '#lyrics')) ?? ''), 12000)));
+  check('with nothing playing it says what to do', !!(await waitFor(async () => /Search.*song.*file/i.test((await text(cap, '#lyrics')) ?? ''), 12000)));
   await sleep(900);
   await cap.screenshot({ path: `${SHOTS}viz-empty.png` });
   await sam.click('#viz-close');
@@ -111,7 +111,9 @@ try {
   check('what Spotify plays next shows too', !!(await waitFor(async () => (await text(sam, '#iNextTitle')) === 'Second Song', 12000)));
   await er(cap).evaluate(() => document.getElementById('btnNext').click());
   check("the captain's skip goes to Spotify", !!(await waitFor(() => pressed.includes('next'), 5000)), pressed.join());
-  check('a friend has no skip button for it', await inside(sam, () => getComputedStyle(document.getElementById('btnNext')).display === 'none'));
+  pressed.length = 0;
+  await er(sam).evaluate(() => document.getElementById('btnNext').click());
+  check('a friend can skip it too', !!(await waitFor(() => pressed.includes('next'), 6000)), pressed.join());
   await sleep(2500);
   await sam.mouse.move(500, 300);
   await sam.screenshot({ path: `${SHOTS}viz-spotify.png` });

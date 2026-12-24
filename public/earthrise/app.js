@@ -401,6 +401,7 @@ function accessToken() {
 
 function api(path, opts, retried) {
   opts = opts || {};
+  if (ROOM) return ROOM.api(opts.method || 'GET', path, opts.body);
   return accessToken().then(function (t) {
     if (!t) throw new Error('not connected');
     var init = { method: opts.method || 'GET', headers: { Authorization: 'Bearer ' + t } };
@@ -504,6 +505,7 @@ function loadGenres(item) {
 }
 
 function checkPlayResponse(r) {
+  if (ROOM && !r.ok) { toast(r.why); return false; }
   if (r.status === 403) { toast('Choosing and skipping songs from here needs Spotify Premium.'); return false; }
   if (!r.ok) { toast('Spotify did not accept that (' + r.status + ').'); return false; }
   return true;
@@ -562,12 +564,12 @@ function tvDevice() {
 }
 function startPlayback(body, label) {
   if (DEMO && !token) { toast('Demo mode: connect Spotify to play your music.'); return Promise.resolve(false); }
-  if (!token) { openDrawer('connect'); return Promise.resolve(false); }
+  if (!token && !ROOM) { openDrawer('connect'); return Promise.resolve(false); }
   return tvDevice().then(function (tv) {
     return api('/me/player/play' + (tv ? '?device_id=' + encodeURIComponent(tv.id) : ''), { method: 'PUT', body: body });
   }).then(function (r) {
     if (native && native.backFromSpotify) native.backFromSpotify();
-    if (r.status !== 404) return checkPlayResponse(r);
+    if (ROOM || r.status !== 404) return checkPlayResponse(r);
     return firstDevice().then(function (dev) {
       if (!dev) { toast('Open Spotify on your phone, PC or TV first, then pick again.'); return false; }
       return api('/me/player/play?device_id=' + encodeURIComponent(dev), { method: 'PUT', body: body }).then(checkPlayResponse);
@@ -1230,6 +1232,7 @@ function touchWheel() {
 function openWheel() {
   if (!connected()) { toast('Connect Spotify to see your songs.'); return; }
   if (!wheelItems().length && wheelList() === 'queue') { wheel.list = 1; rowsSig = ''; } // nothing playing: start at your playlists
+  if (RM && RM.instead()) return;
   wheel.open = true; wheel.cursor = 0; touchWheel(); switchWheel(0);
   if (token && Date.now() - lastQueueAt > 8000) loadQueue();
 }
@@ -1623,7 +1626,7 @@ function openMusicView(v) {
   var mine = v, done = function () { if (musicView === mine && drawerOpen()) renderDrawer(); };
   var load = v.kind === 'playlist' ? playlistSongs(v.id)
     : v.kind === 'liked' ? likedSongs(function (sofar) { mine.items = sofar.slice(); done(); })
-    : searchSpotify(v.q);
+    : RM ? RM.search(v.q) : searchSpotify(v.q);
   load.then(function (res) { if (v.kind === 'search') mine.res = res; else mine.items = res; done(); })
     .catch(function (e) {
       // Spotify does not let apps in development mode list the songs of playlists someone else made (403);
@@ -1649,6 +1652,7 @@ function renderMusicView(body) {
   back.addEventListener('click', closeMusicView);
   head.appendChild(back); head.appendChild(el('h3', null, v.title)); body.appendChild(head);
   if (v.error) { body.appendChild(el('p', 'small', v.error)); return; }
+  if (RM && v.kind === 'search') { RM.results(body, v); return; }
   if (v.kind === 'search') {
     if (!v.res) { body.appendChild(el('p', 'small', 'Searching...')); return; }
     var groups = [['Songs', v.res.tracks, function (x) { return playThen({ uris: [x.uri] }, x.title + ' · ' + x.artist); }],
@@ -1686,6 +1690,7 @@ function renderMusicView(body) {
       if (v.kind === 'playlist') playPlaylist({ uri: v.uri, title: v.title }, x.uri);
       else playThen({ uris: pickUris(v.items, i) }, x.title);
     }));
+    if (RM) RM.plus(list.lastChild, x);
   });
   if (v.items.length > v.shown) {
     var more = el('button', 'pbtn', 'Show more (' + (v.items.length - v.shown) + ' left)'); more.type = 'button'; more.id = 'mMore';
@@ -1695,6 +1700,7 @@ function renderMusicView(body) {
 }
 function renderMusic() {
   var body = $('musicBody'); body.innerHTML = '';
+  if (RM && !musicView) { RM.home(body); return; }
   if (!connected()) {
     body.appendChild(el('p', 'lead', 'Connect Spotify to see what is playing, your recent songs and your playlists.'));
     var go = el('button', 'pbtn', 'Show me how to connect'); go.type = 'button';
@@ -1734,6 +1740,12 @@ function renderMusic() {
     }).catch(function () { sec.list.innerHTML = ''; sec.list.appendChild(el('p', 'small', 'Could not load this from Spotify.')); });
   });
 }
+var RM = ROOM && window.EarthriseRoomMusic ? window.EarthriseRoomMusic({
+  el: el, section: section, item: musicItem, toast: toast, api: api, render: renderDrawer, open: openDrawer, close: closeDrawer, isOpen: drawerOpen,
+  LIB: LIB, load: loadLibrary, searchSpotify: searchSpotify, playThen: playThen, view: openMusicView, inView: function () { return musicView; },
+  leaveView: function () { musicView = null; }, forget: function () { library = {}; rowsSig = ''; }, lists: function (l) { WHEEL_LISTS = l; },
+  songs: wheelItems, pick: playQueueFrom
+}) : null;
 /* ---------- Earthrise Link on the laptop: pairing and tokens (calls go through LinkClient.java) ---------- */
 var linkCalls = {}, linkSeq = 0, linkPair = null, linkNote = '', linkPollT = 0;
 window.onLinkResult = function (id, res) { var cb = linkCalls[id]; delete linkCalls[id]; if (cb) cb(res || {}); };
@@ -2055,7 +2067,7 @@ function connectSpotify() {
 }
 $('btnConnect').addEventListener('click', connectSpotify);
 $('searchForm').addEventListener('submit', function (e) { e.preventDefault(); runSearch($('searchQ').value); });
-$('btnMusic').addEventListener('click', function () { if (ROOM) { ROOM.music(); return; } if (drawerOpen() && drawerTab === 'music') closeDrawer(); else openDrawer('music'); });
+$('btnMusic').addEventListener('click', function () { if (drawerOpen() && drawerTab === 'music') closeDrawer(); else openDrawer('music'); });
 $('btnSettings').addEventListener('click', function () { if (drawerOpen() && drawerTab === 'settings') closeDrawer(); else openDrawer('settings'); });
 $('drawerClose').addEventListener('click', closeDrawer);
 Array.prototype.forEach.call(document.querySelectorAll('.tab[data-tab]'), function (b) {
@@ -2118,7 +2130,9 @@ function roomTick() {
   var s = ROOM.state(), now = performance.now(), was = np.playing, sg = s.song;
   stage.classList.toggle('watching', !s.drives);
   stage.classList.toggle('no-spotify', !s.connect);
-  stage.classList.toggle('no-add', !s.add);
+  stage.classList.toggle('no-music', !s.menu);
+  if (RM) RM.sync(s);
+  stage.style.setProperty('--room-bar', s.bar + 'px'); stage.style.setProperty('--room-side', s.side + 'px');
   stage.style.setProperty('--room-top', s.top + 'px'); stage.style.setProperty('--room-bottom', s.bottom + 'px');
   if (roomIdle !== s.idle) { roomIdle = s.idle; lyricKey = ''; }
   if (s.calm !== roomCalm) { roomCalm = s.calm; settings.motion = !s.calm; ui(); }
@@ -2140,6 +2154,7 @@ function roomTick() {
   roomSig = sig;
   queue = s.queue.map(function (q, i) { return { id: 'q' + i + q.title, title: q.title, artist: q.artist || '', thumb: q.cover || '', uri: '' }; });
   buildRows(); ui();
+  if (RM) RM.upNext();
 }
 if (ROOM) { roomTick(); setInterval(roomTick, 250); }
 resize(); buildRows(); ui(); tickClock();

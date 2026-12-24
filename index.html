@@ -494,8 +494,10 @@
           <div class="viz" id="viz" hidden>
             <iframe id="viz-frame" title="Earthrise music visualizer"></iframe>
             <div class="viz-bar">
+              <button class="btn ghost mini" id="viz-open" type="button" role="switch" aria-checked="true" title="On: everyone in the room can play, pause, skip, search and pick from your music. Off: only you." hidden>Everyone can control</button>
               <button class="btn ghost mini" id="viz-spotify" type="button" data-icon="link" hidden>Connect Spotify</button>
               <button class="btn ghost mini" id="viz-close" type="button">Hide</button>
+              <span class="viz-who" id="viz-who" hidden></span>
             </div>
           </div>
           <div class="stage-overlay dim" id="tap-overlay" hidden>

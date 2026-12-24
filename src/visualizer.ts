@@ -5,6 +5,8 @@
 // song, a shared tab, the voices). When the music can't be read (Spotify and YouTube keep their sound to themselves)
 // they follow a made-up beat instead.
 
+import type { FreeSong } from './music';
+
 export interface Song {
   id: string;
   title: string;
@@ -33,13 +35,27 @@ export interface EarthriseState {
   drives: boolean;
   /** Offer the Connect Spotify button. */
   connect: boolean;
-  /** Offer the button that adds a song. */
+  /** Offer the button that adds a song file. */
   add: boolean;
+  /** This person may use the music menu: search, the library, Up next. */
+  menu: boolean;
+  /** This person runs the visualizer. */
+  mine: boolean;
+  /** The name of whoever does. */
+  who: string;
+  /** Their Spotify can be used from here, and whether it covers playlists, liked and recent songs. */
+  spotify: boolean;
+  library: boolean;
+  /** Nobody's Spotify is connected yet, and this person could connect theirs. */
+  mayConnect: boolean;
   /** "Playing on ..." under the clock. */
   device: string;
   /** Pixels at the top and bottom that the room's own bars cover. */
   top: number;
   bottom: number;
+  /** The top without the camera box, and how far that box reaches in from the right. */
+  bar: number;
+  side: number;
   /** What to say while nothing plays. Words between stars are set large. */
   idle: string;
   calm: boolean;
@@ -55,6 +71,13 @@ export interface EarthriseHost {
   connect(): void;
   /** Add a song. */
   music(): void;
+  /** One request to the Spotify of whoever runs it (music.ts says which ones are allowed). */
+  api(method: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; why: string; json(): Promise<unknown> }>;
+  /** Free songs and YouTube videos for the music menu. No words: this week's most played free songs. */
+  find(words: string): Promise<{ songs: FreeSong[]; tube: { link: string; title: string; sub: string; thumb: string }[]; error: string }>;
+  /** Play a free song for everyone, or put it in Up next. */
+  free(id: string, later: boolean): void;
+  tube(link: string): void;
   /** The mouse moved over it, so the room's own buttons should show. */
   poke(): void;
 }

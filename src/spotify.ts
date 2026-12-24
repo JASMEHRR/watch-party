@@ -1,11 +1,15 @@
-// Spotify for the visualizer, optional: the captain connects their own Spotify, and this reads which song is playing.
+// Spotify for the visualizer, optional: whoever runs it connects their own Spotify, and this reads which song is playing.
 // The login is PKCE (no secret anywhere) and stays in this browser. Only the song's name, artist, cover and position
 // are passed to the room (NowPlaying), with the next few songs. Play, pause and skip on Earthrise go to their Spotify
-// (Spotify allows that for Premium accounts). Spotify does not give websites its sound.
+// (Spotify allows that for Premium accounts). Spotify does not give websites its sound. When they let everyone control
+// the visualizer, friends' requests run here too, one by one, after the check in music.ts.
+
+import { slim, type DjAnswer, type DjAsk } from './music';
 
 /** Public app id, the same one the Earthrise web link uses. Not a secret: it is part of every Spotify login address. */
 const CLIENT_ID = '5eae3d5d4aed429daabfca97e4720896';
-const SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
+const LIBRARY = ['user-read-recently-played', 'playlist-read-private', 'playlist-read-collaborative', 'user-library-read'];
+const SCOPES = `user-read-currently-playing user-read-playback-state user-modify-playback-state ${LIBRARY.join(' ')}`;
 const TOKEN_KEY = 'opi-spotify';
 const LOGIN_KEY = 'opi-spotify-login';
 /** public/spotify.html leaves Spotify's answer here, and the room picks it up. */
@@ -27,6 +31,8 @@ interface Token {
   access: string;
   refresh: string;
   exp: number;
+  /** What the person agreed to. Missing on logins from before the music menu. */
+  scope?: string;
 }
 
 let token: Token | null = readToken();
@@ -54,6 +60,12 @@ export function spotifyOn(): boolean {
   return !!token;
 }
 
+/** Whether this login may read playlists, liked and recent songs. An older one has to connect again. */
+export function spotifyLibrary(): boolean {
+  const have = (token?.scope ?? '').split(' ');
+  return !!token && LIBRARY.every((s) => have.includes(s));
+}
+
 export function spotifyOff(): void {
   token = null;
   localStorage.removeItem(TOKEN_KEY);
@@ -65,12 +77,12 @@ async function askToken(body: Record<string, string>): Promise<void> {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: CLIENT_ID, ...body }),
   });
-  const j = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string };
+  const j = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; error?: string; error_description?: string };
   if (!res.ok || !j.access_token) {
     if (j.error === 'invalid_grant') spotifyOff();
     throw new Error(j.error_description || j.error || `HTTP ${res.status}`);
   }
-  token = { access: j.access_token, refresh: j.refresh_token || token?.refresh || '', exp: Date.now() + (j.expires_in ?? 3600) * 1000 };
+  token = { access: j.access_token, refresh: j.refresh_token || token?.refresh || '', exp: Date.now() + (j.expires_in ?? 3600) * 1000, scope: j.scope ?? token?.scope };
   localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
 }
 
@@ -175,16 +187,41 @@ export async function spotifyNext(): Promise<{ title: string; artist: string; co
   }));
 }
 
-/** Play, pause or skip on the captain's own Spotify. Returns why not, or null when it worked. */
-export async function spotifyControl(action: 'play' | 'pause' | 'next' | 'prev'): Promise<string | null> {
-  const t = await access();
-  if (!t) return 'Spotify is not connected.';
-  const path = { play: 'play', pause: 'pause', next: 'next', prev: 'previous' }[action];
-  const res = await fetch(`https://api.spotify.com/v1/me/player/${path}`, { method: action === 'play' || action === 'pause' ? 'PUT' : 'POST', headers: { Authorization: `Bearer ${t}` } });
-  if (res.ok) return null;
-  if (res.status === 404) return 'Start a song in Spotify first, on any of your devices.';
+const API = 'https://api.spotify.com/v1';
+
+/**
+ * One request to this person's own Spotify, already checked by cleanAsk in music.ts. The answer keeps only what the
+ * music menu shows. Picking a song with no Spotify awake uses the first device Spotify knows.
+ */
+export async function spotifyCall(ask: DjAsk, forFriend: boolean, retried = false): Promise<DjAnswer> {
+  if (Date.now() < waitUntil) return { s: 429, why: 'busy' };
+  const t = await access().catch(() => null);
+  if (!t) return { s: 401, why: token ? 'no' : 'again' };
+  const send = (path: string): Promise<Response> =>
+    fetch(API + path, {
+      method: ask.m,
+      headers: { Authorization: `Bearer ${t}`, ...(ask.b === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      ...(ask.b === undefined ? {} : { body: JSON.stringify(ask.b) }),
+    });
+  let res = await send(ask.p);
+  if (res.status === 401 && token && !retried) {
+    token.exp = 0; // renewed, then asked once more
+    return spotifyCall(ask, forFriend, true);
+  }
+  if (res.status === 404 && ask.p.startsWith('/me/player/play')) {
+    const found = await fetch(`${API}/me/player/devices`, { headers: { Authorization: `Bearer ${t}` } });
+    const list = found.ok ? ((await found.json().catch(() => ({}))) as { devices?: Array<{ id?: string; is_restricted?: boolean }> }).devices : [];
+    const device = list?.find((d) => d.id && !d.is_restricted)?.id;
+    if (device) res = await send(`${ask.p}?device_id=${encodeURIComponent(device)}`);
+  }
+  if (res.ok) return { s: res.status, j: ask.m === 'GET' ? slim(await res.json().catch(() => null), forFriend) : null };
+  if (res.status === 429) {
+    waitUntil = Date.now() + (Number(res.headers.get('Retry-After')) || 5) * 1000;
+    return { s: 429, why: 'busy' };
+  }
+  if (res.status === 404 && ask.m !== 'GET') return { s: 404, why: 'device' };
   const j = (await res.json().catch(() => ({}))) as { error?: { message?: string; reason?: string } };
-  if (j.error?.reason === 'PREMIUM_REQUIRED') return 'Spotify only lets Premium accounts play, pause and skip from here.';
-  if (/scope/i.test(j.error?.message ?? '')) return 'Disconnect Spotify and connect it again, so this can play and skip.';
-  return 'Spotify did not take that. Try it in the Spotify app.';
+  if (j.error?.reason === 'PREMIUM_REQUIRED') return { s: res.status, why: 'premium' };
+  if (/scope/i.test(j.error?.message ?? '')) return { s: res.status, why: 'again' };
+  return { s: res.status, why: 'no' };
 }
