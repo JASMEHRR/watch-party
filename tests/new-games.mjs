@@ -77,8 +77,16 @@ async function board(page, name, { tap, open, turns }) {
   const st = () => solo.evaluate(() => window.opiGame.state());
   await solo.click('#vs-computer');
   await tap((s) => solo.click(s, { timeout: 5000 }), await st());
+  // A six rolls again, so it may take more than one
+  while (page === 'snakes.html' && !(await st()).at[1] && (await st()).turn === 0) {
+    await soon(() => solo.evaluate(() => document.body.classList.contains('my-turn')), 9000);
+    if ((await st()).at[1]) break;
+    await tap((s) => solo.click(s, { timeout: 5000 }), await st());
+    await sleep(300);
+  }
   check(`${name}: the computer answers`, !!(await soon(async () => open(await st()) >= 2 && (await st()).turn === 0, 15000)), JSON.stringify(await st()));
   check(`${name}: fits a phone`, await solo.evaluate(() => document.documentElement.scrollWidth <= innerWidth && ['board', 'die'].every((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return !r || (r.right <= innerWidth && r.bottom <= innerHeight); })));
+  await solo.context().close();
   const room = gameRoom(browser, siteUrl, page);
   const [ann, ben] = [await room.sit('a', 'Ann'), await room.sit('b', 'Ben')];
   await soon(() => ann.sees('#vs-room'));
@@ -105,6 +113,7 @@ async function board(page, name, { tap, open, turns }) {
   check(`${name}: when one leaves the other is told`, !!(await soon(async () => (await ann.sees('#card')) && (await ann.text('#card-title')).includes('left'))));
   errors.push(...room.errors);
   check(`${name}: no page errors`, !errors.length, errors.join(' | '));
+  await room.close();
 }
 /** A whole game against the easy computer, counted in the running score. */
 async function finish() {
@@ -181,6 +190,7 @@ async function sketch() {
   await room.leave(ann);
   check('Sketch It: when the one who started it leaves, it ends', !!(await soon(async () => !(await cal.state()).play && (await cal.sees('#card')))));
   check('Sketch It: no page errors', !room.errors.length, room.errors.join(' | '));
+  await room.close();
 }
 const count = (list) => list.filter((v) => v > 0).length;
 const jobs = [

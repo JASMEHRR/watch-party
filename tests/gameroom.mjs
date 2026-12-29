@@ -52,5 +52,10 @@ export function gameRoom(browser, siteUrl, page) {
     await who.page.close();
     tell();
   }
-  return { sit, leave, errors };
+  /** Closes everyone's page, so a long test does not pile them up. */
+  async function close() {
+    for (const p of [...people.values()]) await p.page.context().close();
+    people.clear();
+  }
+  return { sit, leave, close, errors };
 }
