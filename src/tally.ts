@@ -1,6 +1,6 @@
 // The running score of every game between you and each person (and the computer). The games write it, the games panel
 // shows it. Kept on this device only.
-export type GamePage = 'play.html' | 'pool.html' | 'four.html' | 'memory.html' | 'race.html' | 'chess.html';
+export type GamePage = 'play.html' | 'pool.html' | 'four.html' | 'memory.html' | 'race.html' | 'chess.html' | 'sketch.html' | 'snakes.html' | 'flip.html' | 'boxes.html';
 /** Won, lost, drawn. */
 export type Score = [number, number, number];
 export interface Rival {

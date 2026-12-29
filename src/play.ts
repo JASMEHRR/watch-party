@@ -1,7 +1,8 @@
 // Pinch Shot page: the camera fills the background (mirrored, like a mirror), the hand model runs in a background
 // thread, and the game is drawn on top. Without a camera, the mouse or a finger pulls the band.
 import { HandWatch } from './fx';
-import { LEVELS, PinchShot, WORLD_H, WORLD_W, type SlingState } from './sling';
+import { valley } from './gamescene';
+import { GROUND_Y, LEVELS, PinchShot, WORLD_H, WORLD_W, type SlingState } from './sling';
 import { connect, type GameLink } from './gamelink';
 import { record } from './tally';
 
@@ -39,7 +40,8 @@ let race: Race | null = null;
 let raceInvite: { from: string; level: number } | null = null;
 let raceJoining: { from: string; timer: number } | null = null;
 let raceCardOn = false;
-let levelStart = 0;
+/** My points on the towers of this race before the one being played. */
+let raceBefore = 0;
 let sentSig = '';
 
 // ---------- Camera ----------
@@ -141,11 +143,30 @@ canvas.addEventListener('pointerup', up);
 canvas.addEventListener('pointercancel', up);
 
 // ---------- Drawing ----------
+/** The valley behind the tower, painted once for each level and window size. */
+const place = document.createElement('canvas');
+let placeKey = '';
+function scene(): HTMLCanvasElement | null {
+  if (localStorage.getItem('opi-plain') === 'on') return null;
+  const { level } = game.state();
+  const key = [canvas.width, canvas.height, level].join();
+  if (key !== placeKey) {
+    placeKey = key;
+    place.width = canvas.width;
+    place.height = canvas.height;
+    const c = place.getContext('2d', { alpha: false })!;
+    c.scale(dpr, dpr);
+    valley(c, innerWidth, innerHeight, oy + GROUND_Y * scale, level);
+  }
+  return place;
+}
 function frame(now: number): void {
   game.update(now);
   g!.setTransform(dpr, 0, 0, dpr, 0, 0);
   g!.fillStyle = '#0b0d12';
   g!.fillRect(0, 0, innerWidth, innerHeight);
+  const back = scene();
+  const ground = Math.round((oy + GROUND_Y * scale - 10) * dpr);
   if (stream && video.readyState >= 2) {
     const r = videoRect();
     g!.save();
@@ -154,12 +175,25 @@ function frame(now: number): void {
     g!.globalAlpha = 0.55;
     g!.drawImage(video, 0, 0, r.w, r.h);
     g!.restore();
+    // The camera is the sky; the ground stays
+    if (back && ground < canvas.height) {
+      g!.setTransform(1, 0, 0, 1, 0, 0);
+      g!.drawImage(back, 0, ground, canvas.width, canvas.height - ground, 0, ground, canvas.width, canvas.height - ground);
+    }
+  } else if (back) {
+    g!.setTransform(1, 0, 0, 1, 0, 0);
+    g!.drawImage(back, 0, 0);
   } else {
     const sky = g!.createLinearGradient(0, 0, 0, innerHeight);
     sky.addColorStop(0, '#1a2036');
     sky.addColorStop(1, '#0b0d12');
     g!.fillStyle = sky;
     g!.fillRect(0, 0, innerWidth, innerHeight);
+  }
+  if (!back) {
+    g!.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g!.fillStyle = '#232838';
+    g!.fillRect(0, oy + GROUND_Y * scale, innerWidth, innerHeight);
   }
   g!.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
   game.draw(g!);
@@ -186,6 +220,54 @@ function markCleared(level: number): void {
   }
 }
 
+/** Best points and stars for each tower. */
+const BEST_KEY = 'pinchshot-best';
+type Best = Record<string, { score: number; stars: number }>;
+const best: Best = (() => {
+  try {
+    const all = JSON.parse(localStorage.getItem(BEST_KEY) || '{}') as Best;
+    return Object.fromEntries(Object.entries(all ?? {}).filter(([, b]) => b && Number.isFinite(b.score) && b.stars >= 1 && b.stars <= 3));
+  } catch {
+    return {};
+  }
+})();
+/** Keeps a cleared tower, and says whether it beat the one before. */
+function keep(s: SlingState): boolean {
+  markCleared(s.level);
+  const was = best[s.level];
+  if (was && was.score >= s.score) return false;
+  best[s.level] = { score: s.score, stars: s.stars };
+  try {
+    localStorage.setItem(BEST_KEY, JSON.stringify(best));
+  } catch {
+    /* private mode: it lasts this visit only */
+  }
+  return true;
+}
+const comma = (n: number): string => n.toLocaleString('en-IN');
+function starsEl(n: number, big = false): HTMLElement {
+  const e = document.createElement('span');
+  e.className = big ? 'stars big' : 'stars';
+  e.setAttribute('role', 'img');
+  e.setAttribute('aria-label', `${n} of 3 stars`);
+  e.innerHTML = [1, 2, 3].map((i) => `<svg viewBox="0 0 24 24" class="${i <= n ? 'lit' : ''}" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>`).join('');
+  return e;
+}
+/** The card after a tower: stars, where the points came from, and the best. */
+function tally(s: SlingState, fresh: boolean): void {
+  const box = $('tally');
+  const rows: [string, number][] = [['Cores', s.parts.cores], ['Blocks', s.parts.blocks], ['Chains', s.parts.chain], ['Orbs left', s.parts.orbs]];
+  const list = document.createElement('dl');
+  for (const [name, n] of rows) if (n) list.append(Object.assign(document.createElement('dt'), { textContent: name }), Object.assign(document.createElement('dd'), { textContent: comma(n) }));
+  list.append(Object.assign(document.createElement('dt'), { textContent: 'Total', className: 'sum' }), Object.assign(document.createElement('dd'), { textContent: comma(s.score), className: 'sum' }));
+  const next = LEVELS[s.level].stars[s.stars - 1];
+  const note = document.createElement('p');
+  note.className = 'small';
+  note.textContent = [fresh ? 'Your best yet.' : `Your best: ${comma(best[s.level].score)}.`, s.stars < 3 ? `${s.stars + 1} stars at ${comma(next)}.` : ''].filter(Boolean).join(' ');
+  box.replaceChildren(starsEl(s.stars, true), list, note);
+  box.hidden = false;
+}
+
 function showLevels(): void {
   const grid = $('levels');
   grid.replaceChildren(
@@ -193,8 +275,9 @@ function showLevels(): void {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = i === game.state().level ? 'lvl now' : 'lvl';
-      b.innerHTML = `<b>${i + 1}</b><span></span>`;
-      b.querySelector('span')!.textContent = l.name + (cleared.has(i) ? ' \u2713' : '');
+      b.innerHTML = `<b>${i + 1}</b><span class="lvl-name"></span>`;
+      b.querySelector('.lvl-name')!.textContent = l.name + (cleared.has(i) && !best[i] ? ' \u2713' : '');
+      if (best[i]) b.append(starsEl(best[i].stars), Object.assign(document.createElement('small'), { textContent: comma(best[i].score) }));
       b.addEventListener('click', () => {
         card.hidden = true;
         game.load(i);
@@ -223,6 +306,7 @@ let cardAction: (() => void) | null = null;
 function showCard(title: string, text: string, go: string, action: () => void, small = ''): void {
   raceCardOn = false;
   $('card-go').hidden = false;
+  $('again').hidden = true;
   $('card-title').textContent = title;
   $('card-text').textContent = text;
   $('card-small').textContent = small;
@@ -230,6 +314,7 @@ function showCard(title: string, text: string, go: string, action: () => void, s
   $('card-mouse').hidden = true;
   $('card-text').hidden = !text;
   $('levels').hidden = true;
+  $('tally').hidden = true;
   cardAction = action;
   card.hidden = false;
   renderRaceButtons();
@@ -244,6 +329,11 @@ $('card-go').addEventListener('click', () => {
 $('card-mouse').addEventListener('click', () => {
   card.hidden = true;
 });
+$('again').addEventListener('click', () => {
+  card.hidden = true;
+  cardAction = null;
+  game.restart();
+});
 
 function hint(text: string, ms = 0): void {
   const el = $('hint');
@@ -256,7 +346,8 @@ function hint(text: string, ms = 0): void {
 let lastPhase: SlingState['phase'] = 'aim';
 game.onChange = (s) => {
   $('level-name').textContent = s.levelName;
-  $('score').textContent = String(s.score);
+  $('score').textContent = comma(s.score);
+  $('best').textContent = !race && best[s.level] ? `Best ${comma(best[s.level].score)}` : '';
   $('level-num').textContent = `${s.level + 1}/${LEVELS.length}`;
   const total = Math.max(LEVELS[s.level].shots, s.shotsLeft);
   const orbs = $('orbs');
@@ -267,9 +358,16 @@ game.onChange = (s) => {
   }
   if (race) return raceChange(s);
   if (s.phase !== lastPhase) {
-    if (s.phase === 'won' || s.phase === 'done') markCleared(s.level);
-    if (s.phase === 'won') showCard('Tower down', `Score ${s.score}. On to the next one.`, 'Next level', () => game.next());
-    else if (s.phase === 'done') showCard('Every tower down', `Final score ${s.score}.`, 'Play again', () => game.load(0));
+    if (s.phase === 'won' || s.phase === 'done') {
+      const fresh = keep(s);
+      if (s.phase === 'won') showCard('Tower down', '', 'Next level', () => game.next());
+      else {
+        const all = Object.values(best).reduce((n, b) => n + b.stars, 0);
+        showCard('The last tower is down', `${all} of ${LEVELS.length * 3} stars in all.`, 'Back to the first', () => game.load(0));
+      }
+      tally(s, fresh);
+      $('again').hidden = false;
+    }
     else if (s.phase === 'lost') showCard('Out of orbs', `${s.coresLeft} ${s.coresLeft === 1 ? 'core is' : 'cores are'} still standing.`, 'Try again', () => game.restart());
     else if (s.phase === 'aim' && (lastPhase === 'won' || lastPhase === 'lost' || lastPhase === 'done')) card.hidden = true;
     lastPhase = s.phase;
@@ -352,7 +450,7 @@ function renderBoard(): void {
       const n = document.createElement('span');
       n.textContent = nameOf(id);
       const b = document.createElement('b');
-      b.textContent = String(s.total);
+      b.textContent = comma(s.total);
       li.append(n, b);
       return li;
     }),
@@ -421,9 +519,8 @@ function startLevel(level: number, ids: string[], first: boolean): void {
   race.on = true;
   race.played++;
   for (const id of ids) race.racers.set(id, { pts: 0, total: first ? 0 : (race.racers.get(id)?.total ?? 0), state: 'playing' });
-  levelStart = first ? 0 : game.state().score;
-  if (first) game.fresh(level);
-  else game.load(level);
+  raceBefore = first ? 0 : (race.racers.get(link.self.id)?.total ?? 0);
+  game.load(level);
   sentSig = '';
   lastPhase = 'aim';
   card.hidden = true;
@@ -441,8 +538,8 @@ function goLevel(level: number, first: boolean): void {
 
 function myRacer(s: SlingState): Racer {
   return {
-    pts: s.score - levelStart,
-    total: s.score,
+    pts: s.score,
+    total: raceBefore + s.score,
     state: s.phase === 'won' || s.phase === 'done' ? 'cleared' : s.phase === 'lost' ? 'out' : 'playing',
   };
 }
@@ -494,9 +591,9 @@ function raceChange(s: SlingState): void {
   lastPhase = s.phase;
   if (!race?.on) return;
   const ended = s.phase !== was && (s.phase === 'won' || s.phase === 'done' || s.phase === 'lost');
-  if (ended && s.phase !== 'lost') markCleared(s.level);
+  if (ended && s.phase !== 'lost') keep(s);
   sendScore();
-  if (ended && race?.on) raceCard(s.phase === 'lost' ? 'Out of orbs' : 'Tower down', `${s.score - levelStart} points. Waiting for the others…`);
+  if (ended && race?.on) raceCard(s.phase === 'lost' ? 'Out of orbs' : 'Tower down', `${comma(s.score)} points. Waiting for the others…`);
 }
 
 function dropRacer(id: string): void {

@@ -4,6 +4,9 @@ import { connect, type GameLink } from './gamelink';
 import { Course } from './learn';
 import { UNITS } from './stocks-lessons';
 import { Market, COMPANIES, FUND, FEE, CASH, isSaved } from './market-engine';
+import { backdrop } from './gamescene';
+
+backdrop('city');
 
 const rupee = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 const exact = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 });

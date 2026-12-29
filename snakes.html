@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Snakes and Ladders</title>
+    <meta name="description" content="Roll the die, climb the ladders, mind the snakes. Play a friend in the room, on one screen, or the computer." />
+    <link rel="stylesheet" href="/src/play.css" />
+    <link rel="stylesheet" href="/src/games.css" />
+    <link rel="stylesheet" href="/src/boards.css" />
+  </head>
+  <body class="snakes">
+    <header class="hud">
+      <div class="seat p0" id="seat-0"><i class="chip" aria-hidden="true"></i><b class="seat-name"></b><b class="seat-wins" hidden></b></div>
+      <div class="seat p1" id="seat-1"><i class="chip" aria-hidden="true"></i><b class="seat-name"></b><b class="seat-wins" hidden></b></div>
+      <div class="tools">
+        <button type="button" class="icon" id="restart" aria-label="New game" title="New game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg></button>
+        <button type="button" class="icon" id="sound" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+      </div>
+    </header>
+    <main class="felt"><div class="snakes-table"><div class="snakes-board" id="board"></div><button type="button" class="die" id="die" data-n="6" aria-label="Roll the die"><i class="pip-1"></i><i class="pip-2"></i><i class="pip-3"></i><i class="pip-4"></i><i class="pip-5"></i><i class="pip-6"></i><i class="pip-7"></i><i class="pip-8"></i><i class="pip-9"></i></button></div></main>
+    <div class="card" id="card">
+      <h1 id="card-title">Snakes and Ladders</h1>
+      <p id="card-text">Roll the die. Ladders take you up, snakes take you down. A six rolls again. Land on 100 exactly to win.</p>
+      <div class="pick" id="levels" hidden role="group" aria-label="How good the computer is">
+        <span>Computer</span>
+        <button type="button" data-level="easy">Easy</button>
+        <button type="button" data-level="normal">Normal</button>
+        <button type="button" data-level="hard">Hard</button>
+      </div>
+      <div class="card-btns">
+        <button type="button" class="go" id="vs-room" hidden>Play someone here</button>
+        <button type="button" class="go" id="join-room" hidden></button>
+        <button type="button" id="cancel-room" hidden>Cancel</button>
+        <button type="button" class="go solo" id="vs-computer">Play the computer</button>
+        <button type="button" class="solo" id="vs-friend">Two players here</button>
+      </div>
+    </div>
+    <p class="hint" id="turn-line" aria-live="polite" hidden></p>
+    <script type="module" src="/src/snakes.ts"></script>
+  </body>
+</html>

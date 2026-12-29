@@ -6,6 +6,9 @@ import { Chess, thinking, uci, sq, type Level, type Move, type Side } from './ch
 import { Board } from './chess-board';
 import { UNITS, fits } from './chess-lessons';
 import { Course } from './learn';
+import { backdrop } from './gamescene';
+
+backdrop('castle');
 
 const HOW = 'Trap the other king. New to it? The lessons start from zero.';
 const ENDS: Record<string, string> = {

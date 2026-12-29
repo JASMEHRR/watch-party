@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sun and Moon</title>
+    <meta name="description" content="Trap coins between two of yours and they turn over. Play a friend in the room, on one screen, or the computer." />
+    <link rel="stylesheet" href="/src/play.css" />
+    <link rel="stylesheet" href="/src/games.css" />
+    <link rel="stylesheet" href="/src/boards.css" />
+  </head>
+  <body class="flip">
+    <header class="hud">
+      <div class="seat p0" id="seat-0"><i class="chip" aria-hidden="true"></i><b class="seat-name"></b><b class="seat-wins" hidden></b></div>
+      <div class="seat p1" id="seat-1"><i class="chip" aria-hidden="true"></i><b class="seat-name"></b><b class="seat-wins" hidden></b></div>
+      <div class="tools">
+        <button type="button" class="icon" id="restart" aria-label="New game" title="New game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg></button>
+        <button type="button" class="icon" id="sound" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+      </div>
+    </header>
+    <main class="felt"><div class="flip-board" id="board"></div></main>
+    <div class="card" id="card">
+      <h1 id="card-title">Sun and Moon</h1>
+      <p id="card-text">Trap their coins in a line between two of yours and they turn over to you. Most coins at the end wins.</p>
+      <div class="pick" id="levels" role="group" aria-label="How good the computer is">
+        <span>Computer</span>
+        <button type="button" data-level="easy">Easy</button>
+        <button type="button" data-level="normal">Normal</button>
+        <button type="button" data-level="hard">Hard</button>
+      </div>
+      <div class="card-btns">
+        <button type="button" class="go" id="vs-room" hidden>Play someone here</button>
+        <button type="button" class="go" id="join-room" hidden></button>
+        <button type="button" id="cancel-room" hidden>Cancel</button>
+        <button type="button" class="go solo" id="vs-computer">Play the computer</button>
+        <button type="button" class="solo" id="vs-friend">Two players here</button>
+      </div>
+    </div>
+    <p class="hint" id="turn-line" aria-live="polite" hidden></p>
+    <script type="module" src="/src/flip.ts"></script>
+  </body>
+</html>

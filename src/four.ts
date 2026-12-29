@@ -3,6 +3,9 @@ import { $, knock, clink, bad, soundButton, load, save } from './gamekit';
 import { COMPUTER, record, scoreWith } from './tally';
 import { RoomTable } from './table';
 import { Four, think, COLS, ROWS, type Level } from './four-engine';
+import { backdrop } from './gamescene';
+
+backdrop('bay');
 
 const HOW = 'Drop a coin into a column. Four in a line wins: across, up, or slanting.';
 let game: Four | null = null;

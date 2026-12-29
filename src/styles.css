@@ -6340,7 +6340,7 @@ body .app[data-layout] .dock {
 .score-bar {
   height: 8px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #ffc93d calc(var(--me) - 2px), transparent 0 calc(var(--me) + 2px), #35cdf5 0);
+  background: linear-gradient(90deg, #ffc93d calc(var(--me) - 2px), transparent 0 calc(var(--me) + 2px), #b57bff 0);
 }
 .score-foot {
   display: flex;

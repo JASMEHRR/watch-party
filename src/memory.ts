@@ -4,6 +4,9 @@ import { $, knock, good, soundButton, load, save, newSeed } from './gamekit';
 import { RoomTable } from './table';
 import { COMPUTER, record, scoreWith } from './tally';
 import { Pairs, SIZES, Recall, type Level } from './memory-engine';
+import { backdrop } from './gamescene';
+
+backdrop('deep');
 
 const HOW = 'Turn over two cards. A pair is yours, and you go again.';
 const FACES: [IconNode, string, string][] = [

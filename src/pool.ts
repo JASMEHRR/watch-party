@@ -2,6 +2,7 @@
 // In a room it also plays someone else there: each side runs the same table from the same rack, the shooter sends
 // the exact strike, and when the balls stop the shooter's table is the one everyone keeps.
 import { Game, W, H, R, HEAD_X, POCKETS, BREAK_BOOST, preview, planning, groupOf, rng, still, MAX_SPEED, type Ball, type Player, type Phase, type Group, type Plan, type Preview, type Spin } from './pool-engine';
+import { poolRoom } from './gamescene';
 import { RAIL, CUE_LENGTH, BallArt, colorOf, drawAimLines, drawCue, drawShadow, drawTable, smallTable } from './pool-draw';
 import { TABLES, tableNamed } from './pool-tables';
 import { connect, type GameLink } from './gamelink';
@@ -634,23 +635,98 @@ const artOf = (id: number): BallArt => {
   return a;
 };
 /** Balls on their way down a pocket. */
-let drops: Array<{ id: number; x: number; y: number; px: number; py: number; at: number }> = [];
-const seen = new Map<number, { x: number; y: number }>();
+interface Drop {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** How far below the cloth, and how fast it falls. */
+  z: number;
+  vz: number;
+  /** How it was rolling. */
+  rx: number;
+  ry: number;
+  p: (typeof POCKETS)[number];
+}
+let drops: Drop[] = [];
+const DEEP = 95;
+const seen = new Map<number, { x: number; y: number; vx: number; vy: number; rx: number; ry: number }>();
+/** A ball at a pocket keeps its speed, tips over the edge, falls faster and faster, and knocks off the far side. */
+function fall(d: Drop, dt: number): boolean {
+  const { p } = d;
+  for (let left = dt; left > 0; left -= 1 / 480) {
+    const t = Math.min(left, 1 / 480);
+    let dx = d.x - p.x;
+    let dy = d.y - p.y;
+    let out = Math.hypot(dx, dy) || 0.001;
+    // While part of it still rests on the edge it rolls inwards and only begins to sink
+    const on = Math.max(0, Math.min(1, (out - (p.r - R)) / R)) * Math.max(0, 1 - d.z / R);
+    d.vx -= (dx / out) * on * 1500 * t;
+    d.vy -= (dy / out) * on * 1500 * t;
+    d.vz += 1750 * (1 - on * 0.8) * t;
+    d.x += d.vx * t;
+    d.y += d.vy * t;
+    d.z += d.vz * t;
+    dx = d.x - p.x;
+    dy = d.y - p.y;
+    out = Math.hypot(dx, dy) || 0.001;
+    const wall = p.r - R * 0.8;
+    const into = (d.vx * dx + d.vy * dy) / out;
+    if (out > wall && into > 0) {
+      d.vx -= (1.4 * into * dx) / out;
+      d.vy -= (1.4 * into * dy) / out;
+      if (into > 60) click(0.12 + (into / MAX_SPEED) * 1.2, true);
+    }
+  }
+  artOf(d.id).roll(d.rx * dt, d.ry * dt, 0);
+  if (d.z < DEEP) return true;
+  // Lands in the rail with the others
+  click(0.62, true);
+  window.setTimeout(() => click(0.16), 70);
+  window.setTimeout(() => click(0.07), 135);
+  return false;
+}
+function drawDrop(d: Drop): void {
+  const { p } = d;
+  ctx.save();
+  // Nothing of it shows past the hole once it is below the cloth
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, p.r + Math.max(0, 1 - d.z / 13) * R * 2.2, 0, Math.PI * 2);
+  ctx.clip();
+  const k = 1 / (1 + d.z / 150);
+  // Seen from above, deeper things move towards the middle of the hole
+  const x = p.x + (d.x - p.x) * k;
+  const y = p.y + (d.y - p.y) * k;
+  drawBallAt(d.id, x, y, k);
+  ctx.fillStyle = `rgba(2, 4, 7, ${Math.min(0.96, d.z / 62)})`;
+  ctx.beginPath();
+  ctx.arc(x, y, R * k + 0.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
 
 /** Turns each ball by how far it really moved, and notices the ones that just went down. */
-function followBalls(balls: Ball[], dt: number, now: number): void {
+function followBalls(balls: Ball[], dt: number): void {
   for (const b of balls) {
     const was = seen.get(b.id);
     if (b.potted) {
       if (was) {
         const p = POCKETS.reduce((a, c) => (Math.hypot(c.x - was.x, c.y - was.y) < Math.hypot(a.x - was.x, a.y - was.y) ? c : a));
-        if (Math.hypot(p.x - was.x, p.y - was.y) < 110) drops.push({ id: b.id, x: was.x, y: was.y, px: p.x, py: p.y, at: now });
+        const far = Math.hypot(p.x - was.x, p.y - was.y);
+        if (far < 110) {
+          // Seen a moment before it reached the edge: put it there, coming in at its own speed
+          const near = Math.min(1, (p.r - 1) / (far || 1));
+          const v = Math.hypot(was.vx, was.vy);
+          const slow = Math.min(1, 950 / (v || 1));
+          drops.push({ id: b.id, x: p.x + (was.x - p.x) * near, y: p.y + (was.y - p.y) * near, vx: was.vx * slow, vy: was.vy * slow, z: 0, vz: 0, rx: was.rx * slow, ry: was.ry * slow, p });
+        }
         seen.delete(b.id);
       }
       continue;
     }
     if (b.rx || b.ry || b.side) artOf(b.id).roll(b.rx * dt, b.ry * dt, b.side * dt);
-    seen.set(b.id, { x: b.x, y: b.y });
+    seen.set(b.id, { x: b.x, y: b.y, vx: b.vx, vy: b.vy, rx: b.rx, ry: b.ry });
   }
 }
 function drawBallAt(id: number, x: number, y: number, k = 1): void {
@@ -682,8 +758,32 @@ function drawAim(now: number): void {
   drawCue(ctx, cue.x, cue.y, aim.angle, aim.power * 110);
 }
 
+/** The room around the table, painted again only when the window or the table changes. */
+let roomArt: HTMLCanvasElement | null = null;
+let roomKey = '';
+function room(): HTMLCanvasElement {
+  const key = [canvas.width, canvas.height, look.id].join();
+  if (roomArt && key === roomKey) return roomArt;
+  roomKey = key;
+  roomArt ??= document.createElement('canvas');
+  roomArt.width = canvas.width;
+  roomArt.height = canvas.height;
+  const c = roomArt.getContext('2d', { alpha: false })!;
+  c.scale(view.dpr, view.dpr);
+  if (localStorage.getItem('opi-plain') === 'on') {
+    const bg = c.createLinearGradient(0, 0, 0, innerHeight);
+    bg.addColorStop(0, look.room[0]);
+    bg.addColorStop(1, look.room[1]);
+    c.fillStyle = bg;
+    c.fillRect(0, 0, innerWidth, innerHeight);
+  } else {
+    const long = (W + RAIL * 2) * view.s;
+    const wide = (H + RAIL * 2) * view.s;
+    poolRoom(c, innerWidth, innerHeight, look.room, look.inlay, { x: view.ox - RAIL * view.s, y: view.oy - RAIL * view.s, w: view.rot ? wide : long, h: view.rot ? long : wide });
+  }
+  return roomArt;
+}
 let lastHits = 0;
-let lastPotted = 0;
 let lastRails = 0;
 let last = performance.now();
 let wasPhase = '';
@@ -698,13 +798,11 @@ function frame(now: number): void {
       const speed = Math.max(...game.balls.map((b) => Math.hypot(b.vx, b.vy))) / MAX_SPEED;
       if (ev.hits > lastHits) click(0.04 + (ev.loudest / MAX_SPEED) * 0.9);
       ev.loudest = 0;
-      if (ev.potted.length > lastPotted) click(0.5, true);
       if (ev.rails > lastRails) click(0.08 + speed * 0.4, true);
       lastHits = ev.hits;
-      lastPotted = ev.potted.length;
       lastRails = ev.rails;
     } else {
-      lastHits = lastPotted = lastRails = 0;
+      lastHits = lastRails = 0;
     }
     if (game.phase !== wasPhase) {
       if (wasPhase === 'rolling') shotEnded();
@@ -722,15 +820,11 @@ function frame(now: number): void {
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  bg.addColorStop(0, look.room[0]);
-  bg.addColorStop(1, look.room[1]);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(room(), 0, 0);
   setWorldTransform();
   drawTable(ctx, view.s * view.dpr, look);
   const balls = game?.balls ?? demoBalls;
-  followBalls(balls, dt, now);
+  followBalls(balls, dt);
   if (game?.ballInHand && game.phase === 'aim' && !game.shooter.computer) {
     if (game.ballInHand === 'kitchen') {
       ctx.fillStyle = 'rgba(255,255,255,0.06)';
@@ -754,13 +848,8 @@ function frame(now: number): void {
     }
     ctx.restore();
   }
-  drops = drops.filter((d) => now - d.at < 260);
-  for (const d of drops) {
-    const t = (now - d.at) / 260;
-    ctx.globalAlpha = 1 - t * t;
-    drawBallAt(d.id, d.x + (d.px - d.x) * Math.min(1, t * 1.6), d.y + (d.py - d.y) * Math.min(1, t * 1.6), 1 - 0.35 * t);
-    ctx.globalAlpha = 1;
-  }
+  drops = drops.filter((d) => fall(d, dt));
+  for (const d of drops) drawDrop(d);
   // The table moves in fixed steps; the little time since the last one is drawn as well, so balls glide on any screen.
   const lag = game?.phase === 'rolling' ? game.lag : 0;
   for (const b of balls) if (!b.potted) drawShadow(ctx, b.x + b.vx * lag, b.y + b.vy * lag);
@@ -1704,6 +1793,17 @@ renderSound();
     wasPhase = 'over';
     renderHud();
     showEnd();
+  },
+  /** Balls on their way down: where, how deep, and how fast. */
+  drops: () => drops.map(({ id, x, y, z, vz, p }) => ({ id, x, y, z, vz, r: p.r, out: Math.hypot(x - p.x, y - p.y) })),
+  /** Puts balls somewhere: id, x, y, and speed. */
+  lay: (list: [number, number, number, number, number][]) => {
+    if (!game || location.hostname !== 'localhost') return;
+    for (const [id, x, y, vx, vy] of list) {
+      const b = game.balls.find((q) => q.id === id);
+      if (b) Object.assign(b, { x, y, vx, vy, potted: false });
+    }
+    game.phase = 'rolling';
   },
   lines: () => pv && { ball: pv.ball?.id ?? null, object: pv.object.length, white: pv.white },
   /** Lets the clock run down to this many milliseconds. */

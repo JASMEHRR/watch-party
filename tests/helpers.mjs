@@ -58,6 +58,8 @@ export async function givePro(ctx) {
   const code = testProCode();
   if (!code) throw new Error('No test Pro code. Make one: node tools/pro-codes.mjs new 1 --lifetime --note test');
   await ctx.addInitScript((body) => {
+    // These also run in frames from other sites, some of which have no storage
+    try { localStorage.length; } catch { return; }
     if (!localStorage.getItem('opi-pro')) localStorage.setItem('opi-pro', JSON.stringify({ code: body, since: Date.now(), terms: {} }));
     // With Google sign-in on, a code counts once an account claimed it; the site stores that here after sign-in.
     if (!localStorage.getItem('opi-pro-claimed')) localStorage.setItem('opi-pro-claimed', JSON.stringify(body));
@@ -100,9 +102,9 @@ function openMovieMenuFirst(page) {
 /** Controls that slide away when idle would hide buttons from tests that click without moving first. */
 export async function steadyControls(ctx) {
   ctx.on('page', openMovieMenuFirst);
-  await ctx.addInitScript(() => localStorage.getItem('opi-autohide') || localStorage.setItem('opi-autohide', 'off'));
+  await ctx.addInitScript(() => { try { localStorage.getItem('opi-autohide') || localStorage.setItem('opi-autohide', 'off'); } catch {} });
   // Older tests measure sync on their own; pausing while someone loads is covered by tests/trouble.mjs.
-  await ctx.addInitScript(() => localStorage.getItem('opi-pause-trouble') || localStorage.setItem('opi-pause-trouble', 'off'));
+  await ctx.addInitScript(() => { try { localStorage.getItem('opi-pause-trouble') || localStorage.setItem('opi-pause-trouble', 'off'); } catch {} });
 }
 
 /**

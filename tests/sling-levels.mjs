@@ -51,7 +51,11 @@ function attempt(level) {
   while (g.state().phase === 'aim' && guard++ < 20) {
     const pieces = g.layout();
     const cores = pieces.filter((p) => p.kind === 'core');
-    const pool = rand() < 0.7 && cores.length ? cores : pieces;
+    if (!cores.length) {
+      w.run(1300); // the last one just went: the tower is about to be done
+      continue;
+    }
+    const pool = rand() < 0.7 ? cores : pieces;
     const tg = pool[Math.floor(rand() * pool.length)];
     const pull = aim(tg.x + (rand() - 0.5) * 30, tg.y + (rand() - 0.5) * 30);
     if (!pull) continue;

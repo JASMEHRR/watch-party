@@ -64,9 +64,92 @@ body {
   border-color: #ffd98a;
   box-shadow: 0 0 8px rgba(255, 210, 122, 0.6);
 }
-.score {
+.points {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   margin-left: auto;
-  font-size: 22px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.points span {
+  font-size: 13px;
+  color: #dfe3ee;
+}
+.score {
+  font-size: 24px;
+}
+.stars {
+  display: inline-flex;
+  gap: 2px;
+}
+.stars svg {
+  width: 16px;
+  height: 16px;
+  fill: rgba(255, 255, 255, 0.16);
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 1.2;
+}
+.stars .lit {
+  fill: #ffcf4a;
+  stroke: #ffe9a8;
+}
+.stars.big {
+  gap: 10px;
+  margin: 2px 0 10px;
+}
+.stars.big svg {
+  width: 52px;
+  height: 52px;
+}
+.stars.big svg:nth-child(2) {
+  transform: translateY(-8px) scale(1.15);
+}
+.stars.big .lit {
+  animation: star 0.4s cubic-bezier(0.2, 1.6, 0.5, 1) backwards;
+}
+.stars.big .lit:nth-child(2) {
+  animation-delay: 0.18s;
+}
+.stars.big .lit:nth-child(3) {
+  animation-delay: 0.36s;
+}
+@keyframes star {
+  from {
+    opacity: 0;
+    scale: 0.2;
+  }
+}
+.tally[hidden] {
+  display: none;
+}
+.tally dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 24px;
+  max-width: 260px;
+  margin: 0 auto 10px;
+  font-size: 16px;
+  text-align: left;
+}
+.tally dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.tally .sum {
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffe2a0;
+  font-size: 20px;
+  font-weight: 700;
+}
+.lvl .lvl-name {
+  flex: 1;
+}
+.lvl small {
+  font-size: 13px;
+  color: #dfe3ee;
   font-variant-numeric: tabular-nums;
 }
 .tools {

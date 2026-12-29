@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sketch It</title>
+    <meta name="description" content="One of you draws, everyone else in the room guesses what it is." />
+    <link rel="stylesheet" href="/src/play.css" />
+    <link rel="stylesheet" href="/src/games.css" />
+    <link rel="stylesheet" href="/src/sketch.css" />
+  </head>
+  <body class="sketch">
+    <header class="hud">
+      <div class="clock" id="clock" hidden><b id="clock-num"></b></div>
+      <b class="word" id="word" aria-live="polite"></b>
+      <div class="tools">
+        <button type="button" class="icon" id="restart" aria-label="New game" title="New game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg></button>
+        <button type="button" class="icon" id="sound" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+      </div>
+    </header>
+    <main class="studio">
+      <div class="easel">
+        <canvas class="paper" id="paper" aria-label="The drawing"></canvas>
+        <div class="picks" id="picks-box" hidden><p>Pick a word to draw</p><div id="picks"></div></div>
+        <div class="kit" role="group" aria-label="Drawing">
+          <div class="inks" id="inks"></div>
+          <div class="sizes" id="sizes">
+            <button type="button" data-w="4" aria-label="Thin"><i></i></button>
+            <button type="button" data-w="8" aria-label="Medium"><i></i></button>
+            <button type="button" data-w="18" aria-label="Thick"><i></i></button>
+            <button type="button" data-w="44" aria-label="Very thick"><i></i></button>
+          </div>
+          <button type="button" id="undo">Undo</button>
+          <button type="button" id="clear">Clear</button>
+        </div>
+      </div>
+      <aside class="side">
+        <ol class="people" id="people" aria-label="Points"></ol>
+        <ul class="talk" id="talk" aria-live="polite" aria-label="Guesses"></ul>
+        <form id="guess-form"><input id="guess" type="text" maxlength="40" autocomplete="off" autocapitalize="off" enterkeyhint="send" aria-label="Your guess" placeholder="What is it?" /></form>
+      </aside>
+    </main>
+    <div class="card" id="card">
+      <h1 id="card-title">Sketch It</h1>
+      <p id="card-text"></p>
+      <p class="small" id="no-room">To play with friends, open this from a room.</p>
+      <div class="card-btns">
+        <button type="button" class="go" id="vs-room" hidden>Play with the room</button>
+        <button type="button" class="go" id="join-room" hidden></button>
+        <button type="button" class="go" id="start-room" hidden>Start</button>
+        <button type="button" id="cancel-room" hidden>Cancel</button>
+        <button type="button" class="solo" id="alone">Just draw</button>
+      </div>
+    </div>
+    <script type="module" src="/src/sketch.ts"></script>
+  </body>
+</html>

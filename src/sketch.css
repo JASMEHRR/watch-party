@@ -1,0 +1,277 @@
+/* Sketch It: the paper, the inks and the guesses (shared look: play.css, games.css). */
+.sketch .hud {
+  height: 44px;
+}
+.word {
+  position: absolute;
+  left: 50%;
+  max-width: calc(100% - 230px);
+  overflow: hidden;
+  transform: translateX(-50%);
+  font-size: 20px;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.word.blanks {
+  font-size: 24px;
+  letter-spacing: 0.26em;
+}
+.clock {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, #1d3236 78%, transparent 79%),
+    conic-gradient(#ffd98a calc(var(--left, 1) * 360deg), rgba(255, 255, 255, 0.16) 0);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.clock[hidden] {
+  display: none;
+}
+.studio {
+  --p: min(100vw - 24px, (100dvh - 138px) / 0.7);
+  position: fixed;
+  inset: 62px 12px 12px;
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+}
+.playing .studio {
+  --p: min(100vw - 294px, (100dvh - 138px) / 0.7);
+}
+.easel {
+  position: relative;
+  width: var(--p);
+}
+.paper {
+  display: block;
+  width: var(--p);
+  height: calc(var(--p) * 0.7);
+  border-radius: 10px;
+  background: #fffdf6;
+  box-shadow:
+    0 0 0 6px rgba(255, 255, 255, 0.14),
+    0 22px 50px rgba(0, 0, 0, 0.45);
+  touch-action: none;
+}
+.my-draw .paper {
+  cursor: crosshair;
+}
+.kit {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 14px;
+}
+body:not(.my-draw) .kit {
+  visibility: hidden;
+}
+.inks,
+.sizes {
+  display: flex;
+  gap: 5px;
+}
+.kit .ink {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-radius: 50%;
+  background: var(--ink);
+}
+.kit .ink[aria-pressed='true'] {
+  border-color: #fff;
+  box-shadow: 0 0 0 3px #ffd98a;
+}
+.sizes button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+}
+.sizes button[aria-pressed='true'] {
+  border-color: #ffd98a;
+  background: rgba(255, 217, 138, 0.2);
+}
+.sizes i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fff;
+}
+.sizes button:nth-child(2) i {
+  width: 9px;
+  height: 9px;
+}
+.sizes button:nth-child(3) i {
+  width: 15px;
+  height: 15px;
+}
+.sizes button:nth-child(4) i {
+  width: 24px;
+  height: 24px;
+}
+.picks {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  gap: 12px;
+  place-content: center;
+  height: calc(var(--p) * 0.7);
+  border-radius: 10px;
+  background: rgba(18, 38, 42, 0.72);
+  backdrop-filter: blur(8px);
+  text-align: center;
+}
+.picks[hidden] {
+  display: none;
+}
+.picks p {
+  margin: 0;
+  font-size: 17px;
+}
+.picks div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+.picks button {
+  padding: 12px 20px;
+  border-color: rgba(255, 217, 138, 0.7);
+  background: rgba(255, 217, 138, 0.2);
+  font-size: 18px;
+  font-weight: 700;
+}
+.side {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  width: 256px;
+  height: calc(var(--p) * 0.7);
+  min-height: 230px;
+}
+.playing .side {
+  display: flex;
+}
+.people,
+.talk {
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(12, 28, 32, 0.6);
+  backdrop-filter: blur(12px);
+  font-size: 15px;
+}
+.people {
+  max-height: 45%;
+  overflow-y: auto;
+}
+.people li {
+  display: flex;
+  gap: 8px;
+  padding: 3px 0;
+}
+.people span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.people b {
+  font-variant-numeric: tabular-nums;
+}
+.people .draws span::after {
+  content: ' draws';
+  color: #ffd98a;
+  font-size: 13px;
+}
+.people .got {
+  color: #9ff0b4;
+}
+.talk {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.talk li {
+  padding: 2px 0;
+}
+.talk .news {
+  color: #b9cdd0;
+}
+.talk .right {
+  color: #9ff0b4;
+  font-weight: 700;
+}
+.talk .close {
+  color: #ffd98a;
+}
+#guess {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 14px;
+  background: rgba(12, 28, 32, 0.66);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+#guess:focus-visible {
+  outline: 2px solid #ffd27a;
+}
+#guess-form[hidden] {
+  display: none;
+}
+.sketch #card-text {
+  white-space: pre-line;
+}
+.sketch .card [hidden] {
+  display: none;
+}
+/* Upright: the paper on top, guesses under it */
+@media (max-aspect-ratio: 1/1) {
+  .studio,
+  .playing .studio {
+    --p: min(100vw - 24px, (100dvh - 330px) / 0.7);
+    flex-direction: column;
+    align-items: center;
+    justify-content: start;
+    gap: 10px;
+  }
+  .side {
+    flex: 1;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+  }
+  .people {
+    display: flex;
+    flex: none;
+    gap: 14px;
+    max-height: none;
+    overflow-x: auto;
+  }
+  .people span {
+    flex: none;
+  }
+  .kit {
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+  .kit .ink {
+    width: 28px;
+    height: 28px;
+  }
+}

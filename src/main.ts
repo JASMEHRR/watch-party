@@ -5338,7 +5338,7 @@ const gamesSheet = $<HTMLDialogElement>('games-sheet');
 const gamesFrame = $<HTMLIFrameElement>('games-frame');
 const stageGameEl = $('stage-game');
 const stageGameFrame = $<HTMLIFrameElement>('stage-game-frame');
-const GAME_NAMES: Record<string, string> = { 'play.html': 'Pinch Shot', 'pool.html': 'Eight Ball', 'four.html': 'Four in a Row', 'memory.html': 'Memory', 'chess.html': 'Chess', 'stocks.html': 'Stock School', 'race.html': 'Lap Dash' };
+const GAME_NAMES: Record<string, string> = { 'play.html': 'Pinch Shot', 'pool.html': 'Eight Ball', 'four.html': 'Four in a Row', 'memory.html': 'Memory', 'chess.html': 'Chess', 'stocks.html': 'Stock School', 'race.html': 'Lap Dash', 'sketch.html': 'Sketch It', 'snakes.html': 'Snakes and Ladders', 'flip.html': 'Sun and Moon', 'boxes.html': 'Box It' };
 const isGame = (g: unknown): g is string => typeof g === 'string' && Object.hasOwn(GAME_NAMES, g);
 /** The TV home takes the same place on the big screen as a game. */
 const HOME = 'home';
@@ -5695,7 +5695,12 @@ function onGameMessage(msg: { g?: unknown; d?: unknown }, userId: string): void 
 async function openDownloads(): Promise<void> {
   $<HTMLDetailsElement>('settings').open = false;
   keepCheck.checked = keepMovies();
-  if (!downloadsSheet.open) downloadsSheet.showModal();
+  if (!downloadsSheet.open) {
+    // Not the list from last time while the new one is read
+    downloadsList.replaceChildren();
+    downloadsTotal.textContent = '';
+    downloadsSheet.showModal();
+  }
   await renderDownloads();
 }
 

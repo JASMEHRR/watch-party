@@ -99,3 +99,6 @@ Open, by design (tell me if you want any closed):
 
 55. done "add theo otipn t oconnect ai for note taking", then "try mus" "emuse" (Muse first)
 56. done "keep a tally of the scroe from each game in the gaming section so tat it becomes fun and change up the connect four colors they arent distint enough and better sounds and looking of the coins"
+57. done "the scorring in the point shoot is very bad" (Pinch Shot) "the eight ball pool sucks the ball in rather than them falling" "add more games" "add better backdrops in games"
+58. done "there is still alot of bugs" (hunt through the games and the room, fix what turns up; ask which ones they hit) Found and fixed: the downloads list showed the old list for a moment, the die moved while waiting to be tapped. The rest of the hunt passed.
+59. done "make the coin purple as rupanzel reffren" (the blue Four in a Row coin: purple with a golden flower)

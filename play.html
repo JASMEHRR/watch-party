@@ -13,7 +13,7 @@
       <button type="button" class="icon" id="menu" aria-label="Levels" title="Levels"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div class="where"><b id="level-name"></b><span id="level-num"></span></div>
       <div class="orbs" id="orbs" role="img" aria-label="Orbs left"></div>
-      <b class="score" id="score" aria-label="Score">0</b>
+      <div class="points"><b class="score" id="score" aria-label="Score">0</b><span id="best"></span></div>
       <div class="tools">
         <button type="button" class="icon" id="restart" aria-label="Restart" title="Restart (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg></button>
         <button type="button" class="icon" id="sound" aria-label="Sound" title="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
@@ -24,11 +24,13 @@
       <h1 id="card-title">Pinch Shot</h1>
       <p id="card-text">Pinch the band, pull back, let go. Knock off every glowing core.</p>
       <p class="small" id="card-small">No camera? Drag with the mouse.</p>
+      <div class="tally" id="tally" hidden></div>
       <div class="levels" id="levels" hidden></div>
       <div class="card-btns">
         <button type="button" class="go" id="race-join" hidden></button>
         <button type="button" class="go" id="race-start" hidden>Start the race</button>
         <button type="button" class="go" id="card-go">Start with camera</button>
+        <button type="button" id="again" hidden>Play it again</button>
         <button type="button" id="card-mouse">Play with mouse</button>
         <button type="button" id="race-btn" hidden>Race the room</button>
         <button type="button" id="race-cancel" hidden>Leave race</button>

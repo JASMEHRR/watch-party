@@ -10,7 +10,7 @@ const { Engine, Bodies, Body, Composite, Events } = Matter;
 /** The world is always this size; the canvas scales it to fit. */
 export const WORLD_W = 1600;
 export const WORLD_H = 900;
-const GROUND_Y = 840;
+export const GROUND_Y = 840;
 const ANCHOR = { x: 290, y: 600 };
 const MAX_PULL = 170;
 /** Launch speed per unit of pull (world units per physics step). */
@@ -45,17 +45,26 @@ interface Popup {
   y: number;
   text: string;
   life: number;
+  color: string;
+  size: number;
 }
 
 const HP: Record<Kind, number> = { wood: 60, glass: 22, stone: 150, core: 18 };
 const DENSITY: Record<Kind, number> = { wood: 0.0016, glass: 0.0011, stone: 0.004, core: 0.0012 };
-const POINTS: Record<Kind, number> = { wood: 50, glass: 30, stone: 100, core: 500 };
+const POINTS: Record<Kind, number> = { wood: 100, glass: 50, stone: 200, core: 1000 };
+/** Everything one orb breaks is a chain: from the 3rd piece it counts double, from the 6th three times, from the 10th four. */
+const chainOf = (n: number): number => (n >= 10 ? 4 : n >= 6 ? 3 : n >= 3 ? 2 : 1);
+const ORB_LEFT = 2000;
+/** After the last core goes, what is still falling may land and count before the tower is done. */
+const SETTLE_MS = 1100;
 const COLORS: Record<Kind, string> = { wood: '#b8794a', glass: '#8fd8ff', stone: '#8c8f99', core: '#ff5fa8' };
 
 type Block = [Kind, number, number, number, number];
 interface Level {
   name: string;
   shots: number;
+  /** Points for two and for three stars. Clearing it is always one. */
+  stars: [number, number];
   /** [kind, centre x, bottom y measured up from the ground, width, height]; cores use width as the diameter. */
   blocks: Block[];
 }
@@ -65,6 +74,7 @@ export const LEVELS: Level[] = [
   {
     name: 'The Stack',
     shots: 4,
+    stars: [7500, 11500],
     blocks: [
       ['wood', 1100, 0, 30, 140],
       ['wood', 1220, 0, 30, 140],
@@ -79,6 +89,7 @@ export const LEVELS: Level[] = [
   {
     name: 'The Bridge',
     shots: 4,
+    stars: [12000, 15000],
     blocks: [
       ['stone', 1000, 0, 40, 170],
       ['stone', 1320, 0, 40, 170],
@@ -95,6 +106,7 @@ export const LEVELS: Level[] = [
   {
     name: 'The Pyramid',
     shots: 4,
+    stars: [12000, 16000],
     blocks: [
       ['stone', 1100, 0, 40, 100],
       ['stone', 1340, 0, 40, 100],
@@ -114,6 +126,7 @@ export const LEVELS: Level[] = [
   {
     name: 'The Keep',
     shots: 5,
+    stars: [14000, 21000],
     blocks: [
       ['stone', 960, 0, 44, 200],
       ['stone', 1400, 0, 44, 200],
@@ -136,6 +149,7 @@ export const LEVELS: Level[] = [
   {
     name: 'The Bunker',
     shots: 4,
+    stars: [10000, 14000],
     blocks: [
       ['stone', 1000, 0, 40, 130],
       ['stone', 1360, 0, 40, 130],
@@ -152,6 +166,7 @@ export const LEVELS: Level[] = [
   {
     name: 'Stilts',
     shots: 2,
+    stars: [9000, 11500],
     blocks: [
       ['wood', 1080, 0, 24, 300],
       ['wood', 1300, 0, 24, 300],
@@ -167,6 +182,7 @@ export const LEVELS: Level[] = [
   {
     name: 'The Wall',
     shots: 6,
+    stars: [7000, 10000],
     blocks: [
       ['wood', 880, 0, 34, 180],
       ['glass', 925, 0, 26, 120],
@@ -182,6 +198,7 @@ export const LEVELS: Level[] = [
   {
     name: 'The Citadel',
     shots: 5,
+    stars: [11000, 17000],
     blocks: [
       ['stone', 950, 0, 36, 160],
       ['stone', 1070, 0, 36, 160],
@@ -200,10 +217,22 @@ export const LEVELS: Level[] = [
   },
 ];
 
+export interface Parts {
+  cores: number;
+  blocks: number;
+  /** The extra from chains. */
+  chain: number;
+  orbs: number;
+}
 export interface SlingState {
   level: number;
   levelName: string;
+  /** This tower's points, from zero. */
   score: number;
+  /** Where they came from. */
+  parts: Parts;
+  /** 0 until it is cleared, then 1 to 3. */
+  stars: number;
   shotsLeft: number;
   coresLeft: number;
   phase: 'aim' | 'pulling' | 'flying' | 'won' | 'lost' | 'done';
@@ -287,7 +316,10 @@ export class PinchShot {
   private popups: Popup[] = [];
   private level = 0;
   private score = 0;
-  private levelStartScore = 0;
+  private parts: Parts = { cores: 0, blocks: 0, chain: 0, orbs: 0 };
+  /** This orb: pieces broken, cores among them, and points. */
+  private shot = { pieces: 0, cores: 0, points: 0, shown: 0 };
+  private clearedAt = 0;
   private shotsLeft = 0;
   private phase: SlingState['phase'] = 'aim';
   private pull: Pt = { x: 0, y: 0 };
@@ -333,6 +365,8 @@ export class PinchShot {
       level: this.level,
       levelName: LEVELS[this.level].name,
       score: this.score,
+      parts: { ...this.parts },
+      stars: this.phase === 'won' || this.phase === 'done' ? 1 + LEVELS[this.level].stars.filter((n) => this.score >= n).length : 0,
       shotsLeft: this.shotsLeft,
       coresLeft: this.pieces.filter((p) => p.kind === 'core').length,
       phase: this.phase,
@@ -365,7 +399,10 @@ export class PinchShot {
       this.pieces.push({ body, kind, hp: HP[kind], w, h });
       Composite.add(this.engine.world, body);
     }
-    this.levelStartScore = this.score;
+    this.score = 0;
+    this.parts = { cores: 0, blocks: 0, chain: 0, orbs: 0 };
+    this.shot = { pieces: 0, cores: 0, points: 0, shown: 0 };
+    this.clearedAt = 0;
     this.shotsLeft = LEVELS[this.level].shots;
     this.phase = 'aim';
     this.settleUntil = this.clock() + 1200;
@@ -373,14 +410,7 @@ export class PinchShot {
     this.changed();
   }
 
-  /** Starts a level with the score at zero (a race with the room starts this way). */
-  fresh(level: number): void {
-    this.score = 0;
-    this.load(level);
-  }
-
   restart(): void {
-    this.score = this.levelStartScore;
     this.load(this.level);
   }
 
@@ -431,7 +461,7 @@ export class PinchShot {
 
   private press(p: Pt, now: number): void {
     this.pinched = true;
-    if (this.phase !== 'aim' || !this.orb || now < this.quietUntil) return;
+    if (this.phase !== 'aim' || !this.orb || now < this.quietUntil || this.clearedAt) return;
     this.grabStart = p;
     this.pull = { x: 0, y: 0 };
     this.phase = 'pulling';
@@ -473,6 +503,7 @@ export class PinchShot {
     Body.setVelocity(this.orb, { x: -this.pull.x * POWER, y: -this.pull.y * POWER });
     this.sound.launch(len / MAX_PULL);
     this.shotsLeft--;
+    this.shot = { pieces: 0, cores: 0, points: 0, shown: 0 };
     this.launches++;
     this.phase = 'flying';
     this.flyingSince = now;
@@ -510,14 +541,32 @@ export class PinchShot {
     }
   }
 
+  private count(kind: Kind, x: number, y: number): void {
+    const s = this.shot;
+    const base = POINTS[kind];
+    const times = chainOf(++s.pieces);
+    let extra = base * (times - 1);
+    this.parts[kind === 'core' ? 'cores' : 'blocks'] += base;
+    if (kind === 'core' && ++s.cores > 1) {
+      // More cores with the same orb
+      const bonus = (s.cores - 1) * 500;
+      extra += bonus;
+      this.popups.push({ x, y: y - 66, text: `${['Two', 'Three', 'Four', 'Five'][s.cores - 2] ?? 'All those'} cores, one orb! +${bonus}`, life: 1.7, color: '#ffd76a', size: 34 });
+    }
+    this.parts.chain += extra;
+    this.score += base + extra;
+    s.points += base + extra;
+    this.popups.push({ x, y: y - 20, text: `+${base * times}`, life: kind === 'core' ? 1.3 : 0.9, color: kind === 'core' ? '#ff9fcd' : times > 1 ? '#ffd76a' : '#ffffff', size: (kind === 'core' ? 44 : 26) + times * 3 });
+  }
+
   private breakPiece(piece: Piece): void {
     const i = this.pieces.indexOf(piece);
     if (i < 0) return;
     this.pieces.splice(i, 1);
     Composite.remove(this.engine.world, piece.body);
     const { x, y } = piece.body.position;
-    this.score += POINTS[piece.kind];
-    this.popups.push({ x, y: y - 20, text: `+${POINTS[piece.kind]}`, life: 1 });
+    // The tower is over once the card shows: what still topples then counts for nothing
+    if (['aim', 'pulling', 'flying'].includes(this.phase)) this.count(piece.kind, x, y);
     const n = piece.kind === 'core' ? 34 : 14;
     for (let k = 0; k < n; k++) {
       const ang = Math.random() * Math.PI * 2;
@@ -555,12 +604,15 @@ export class PinchShot {
       if (out || resting || now - this.flyingSince > 7000) this.endShot();
     }
     if (this.phase === 'aim' || this.phase === 'pulling' || this.phase === 'flying') {
-      if (!this.pieces.some((p) => p.kind === 'core')) this.win();
+      if (!this.pieces.some((p) => p.kind === 'core')) {
+        this.clearedAt ||= now;
+        if (now - this.clearedAt > SETTLE_MS) this.win();
+      }
     }
   }
 
   private endShot(): void {
-    if (!this.pieces.some((p) => p.kind === 'core')) return this.win();
+    if (!this.pieces.some((p) => p.kind === 'core')) return; // done in a moment (update)
     if (this.shotsLeft <= 0) {
       this.phase = 'lost';
       if (this.orb) Composite.remove(this.engine.world, this.orb);
@@ -574,10 +626,10 @@ export class PinchShot {
   }
 
   private win(): void {
-    const bonus = this.shotsLeft * 1000;
+    const bonus = this.shotsLeft * ORB_LEFT;
     if (bonus) {
       this.score += bonus;
-      this.popups.push({ x: ANCHOR.x, y: ANCHOR.y - 80, text: `+${bonus} for orbs left`, life: 1.6 });
+      this.parts.orbs = bonus;
     }
     this.shotsLeft = 0;
     this.phase = this.level === LEVELS.length - 1 ? 'done' : 'won';
@@ -607,26 +659,48 @@ export class PinchShot {
   // ---------- Drawing ----------
   /** Draws the world; the caller has already scaled the context so one unit is one world unit. */
   draw(g: CanvasRenderingContext2D): void {
-    // Ground line.
-    g.strokeStyle = 'rgba(255,255,255,0.35)';
-    g.lineWidth = 3;
+    // Everything stands on the ground with a soft shadow
+    g.fillStyle = 'rgba(0,0,0,0.2)';
+    for (const p of this.pieces) {
+      const up = GROUND_Y - p.body.bounds.max.y;
+      if (up > 160) continue;
+      const wide = (p.body.bounds.max.x - p.body.bounds.min.x) * 0.62 * (1 + up / 300);
+      g.globalAlpha = 1 - up / 170;
+      g.beginPath();
+      g.ellipse(p.body.position.x + 8, GROUND_Y + 5, wide, 7, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
     g.beginPath();
-    g.moveTo(0, GROUND_Y);
-    g.lineTo(WORLD_W, GROUND_Y);
-    g.stroke();
+    g.ellipse(ANCHOR.x + 10, GROUND_Y + 5, 58, 10, 0, 0, Math.PI * 2);
+    g.fill();
     // Sling posts, back band, orb, front band.
     const orb = this.orb;
     const back = { x: ANCHOR.x + 16, y: ANCHOR.y - 6 };
     const front = { x: ANCHOR.x - 16, y: ANCHOR.y - 6 };
-    g.lineCap = 'round';
-    g.strokeStyle = '#6b4a33';
-    g.lineWidth = 14;
+    g.lineCap = g.lineJoin = 'round';
+    // A forked branch: dark edge, bark, a lit side, and rope where it splits
+    const fork = (dx: number, color: string, wide: number) => {
+      g.strokeStyle = color;
+      g.lineWidth = wide;
+      g.beginPath();
+      g.moveTo(ANCHOR.x + dx, GROUND_Y + 6);
+      g.quadraticCurveTo(ANCHOR.x + dx - 5, ANCHOR.y + 140, ANCHOR.x + dx, ANCHOR.y + 60);
+      g.quadraticCurveTo(back.x + dx + 6, ANCHOR.y + 34, back.x + dx + 5, back.y);
+      g.moveTo(ANCHOR.x + dx, ANCHOR.y + 60);
+      g.quadraticCurveTo(front.x + dx - 6, ANCHOR.y + 34, front.x + dx - 5, front.y);
+      g.stroke();
+    };
+    fork(0, '#2e1b0e', 24);
+    fork(0, '#7a4f2c', 18);
+    fork(-4, 'rgba(255,214,160,0.35)', 4);
+    g.strokeStyle = '#d9bf8f';
+    g.lineWidth = 5;
     g.beginPath();
-    g.moveTo(ANCHOR.x, GROUND_Y);
-    g.lineTo(ANCHOR.x, ANCHOR.y + 40);
-    g.lineTo(back.x, back.y);
-    g.moveTo(ANCHOR.x, ANCHOR.y + 40);
-    g.lineTo(front.x, front.y);
+    for (let i = 0; i < 4; i++) {
+      g.moveTo(ANCHOR.x - 11, ANCHOR.y + 62 + i * 7);
+      g.lineTo(ANCHOR.x + 11, ANCHOR.y + 59 + i * 7);
+    }
     g.stroke();
     const loaded = orb && (this.phase === 'aim' || this.phase === 'pulling');
     if (loaded && orb) this.band(g, back, orb.position);
@@ -657,14 +731,28 @@ export class PinchShot {
       g.fillRect(b.x - b.size / 2, b.y - b.size / 2, b.size, b.size);
     }
     g.globalAlpha = 1;
-    g.font = '700 34px system-ui, sans-serif';
     g.textAlign = 'center';
+    g.lineJoin = 'round';
+    const words = (text: string, x: number, y: number, size: number, color: string) => {
+      g.font = `800 ${size}px system-ui, sans-serif`;
+      g.strokeStyle = 'rgba(10,14,28,0.75)';
+      g.lineWidth = size / 5;
+      g.strokeText(text, x, y);
+      g.fillStyle = color;
+      g.fillText(text, x, y);
+    };
     for (const p of this.popups) {
-      g.globalAlpha = Math.min(1, p.life);
-      g.fillStyle = '#fff';
-      g.fillText(p.text, p.x, p.y);
+      g.globalAlpha = Math.min(1, p.life * 1.6);
+      words(p.text, Math.min(p.x, WORLD_W - 170), p.y, p.size, p.color);
     }
     g.globalAlpha = 1;
+    // What this orb has earned so far, counting up, with its chain
+    const s = this.shot;
+    if (s.points && ['aim', 'pulling', 'flying'].includes(this.phase) && (this.phase === 'flying' || this.clearedAt)) {
+      s.shown += Math.max(1, (s.points - s.shown) * 0.16);
+      const times = chainOf(s.pieces);
+      words(`${Math.round(Math.min(s.points, s.shown)).toLocaleString('en-IN')}${times > 1 ? `  \u00d7${times}` : ''}`, WORLD_W / 2, 190, 56 + times * 4, times > 1 ? '#ffd76a' : '#ffffff');
+    }
     this.drawHand(g);
   }
 
@@ -727,13 +815,7 @@ export class PinchShot {
       g.arc(0, 0, r * 0.35, 0, Math.PI * 2);
       g.fill();
     } else {
-      g.fillStyle = COLORS[p.kind];
-      g.globalAlpha = p.kind === 'glass' ? 0.55 : 1;
-      g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-      g.globalAlpha = 1;
-      g.strokeStyle = p.kind === 'glass' ? 'rgba(220,245,255,0.9)' : 'rgba(0,0,0,0.35)';
-      g.lineWidth = 2;
-      g.strokeRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      this.block(g, p);
       if (hurt > 0.35) {
         // Cracks once a piece is badly hit.
         g.strokeStyle = 'rgba(0,0,0,0.5)';
@@ -745,6 +827,71 @@ export class PinchShot {
       }
     }
     g.restore();
+  }
+
+  /** Wood with grain, rough stone, or glass with a shine. */
+  private block(g: CanvasRenderingContext2D, p: Piece): void {
+    const { w, h, kind } = p;
+    const x = -w / 2;
+    const y = -h / 2;
+    const long = Math.max(w, h);
+    const thin = Math.min(w, h);
+    const flat = w >= h;
+    const dice = (i: number) => {
+      const v = Math.sin((p.body.id + 1) * 12.9 + i * 78.2) * 43758.5;
+      return v - Math.floor(v);
+    };
+    const shade = g.createLinearGradient(x, y, flat ? x : x + w, flat ? y + h : y);
+    const tones = kind === 'wood' ? ['#dca468', '#b8794a', '#86512c'] : kind === 'stone' ? ['#b4b8c4', '#8c8f99', '#62656f'] : ['rgba(214,244,255,0.72)', 'rgba(143,216,255,0.42)', 'rgba(110,190,240,0.62)'];
+    tones.forEach((t, i) => shade.addColorStop(i / 2, t));
+    g.fillStyle = shade;
+    g.beginPath();
+    g.roundRect(x, y, w, h, kind === 'glass' ? 2 : 4);
+    g.fill();
+    g.strokeStyle = kind === 'glass' ? 'rgba(230,250,255,0.95)' : kind === 'wood' ? '#4f2c14' : '#41444d';
+    g.lineWidth = 2;
+    g.stroke();
+    if (!flat) g.rotate(Math.PI / 2);
+    const a = -long / 2;
+    if (kind === 'wood') {
+      g.strokeStyle = 'rgba(70,34,12,0.42)';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      for (let i = 1; i < 4; i++) {
+        const gy = -thin / 2 + (thin * i) / 4;
+        g.moveTo(a + 5, gy);
+        g.bezierCurveTo(a + long * 0.3, gy + (dice(i) - 0.5) * 7, a + long * 0.65, gy + (dice(i + 4) - 0.5) * 7, -a - 5, gy);
+      }
+      g.stroke();
+      g.fillStyle = 'rgba(60,28,10,0.55)';
+      for (const nx of [a + 9, -a - 9]) {
+        g.beginPath();
+        g.arc(nx, 0, 2.6, 0, Math.PI * 2);
+        g.fill();
+      }
+    } else if (kind === 'stone') {
+      g.fillStyle = 'rgba(40,42,52,0.28)';
+      for (let i = 0; i < long / 11; i++) g.fillRect(a + 5 + dice(i) * (long - 14), -thin / 2 + 4 + dice(i + 50) * (thin - 11), 3 + dice(i + 90) * 5, 2.5);
+      g.strokeStyle = 'rgba(40,42,52,0.5)';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      for (let sx = a + 60; sx < -a - 20; sx += 60) {
+        g.moveTo(sx, -thin / 2 + 2);
+        g.lineTo(sx, thin / 2 - 2);
+      }
+      g.stroke();
+    } else {
+      g.fillStyle = 'rgba(255,255,255,0.5)';
+      for (const [at, wide] of [[0.2, 9], [0.32, 4]]) {
+        g.beginPath();
+        g.moveTo(a + long * at, -thin / 2 + 2);
+        g.lineTo(a + long * at + wide, -thin / 2 + 2);
+        g.lineTo(a + long * at + wide - 8, thin / 2 - 2);
+        g.lineTo(a + long * at - 8, thin / 2 - 2);
+        g.fill();
+      }
+    }
+    if (!flat) g.rotate(-Math.PI / 2);
   }
 
   private drawHand(g: CanvasRenderingContext2D): void {

@@ -22,7 +22,11 @@ const some = (n: number, one: string, many: string): string => (n ? `${n} ${n ==
 const lessons = (key: string): string => some(Object.keys((stored(key) as { done?: object } | null)?.done ?? {}).length, 'lesson done', 'lessons done');
 /** What you did on your own in a game. */
 const ALONE: Record<string, () => string> = {
-  'play.html': () => some((stored('pinchshot-cleared') as unknown[] | null)?.length ?? 0, 'tower down', 'towers down'),
+  'play.html': () => {
+    const stars = Object.values((stored('pinchshot-best') as Record<string, { stars?: unknown }> | null) ?? {}).reduce((n, b) => n + (typeof b?.stars === 'number' ? b.stars : 0), 0);
+    if (stars) return `${stars} of 24 stars`;
+    return some((stored('pinchshot-cleared') as unknown[] | null)?.length ?? 0, 'tower down', 'towers down');
+  },
   'memory.html': () => {
     const best = numbers(stored('memory-best'));
     return best.length ? `Best ${Math.min(...best)} tries` : '';
