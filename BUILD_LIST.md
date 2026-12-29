@@ -111,3 +111,4 @@ Open, by design (tell me if you want any closed):
 66. done "shift the winner to have the other persons totall domain" (Land Grab: knock someone out and all their land becomes yours)
 67. done "the game ist oo fast also" (Land Grab: slower boats for everyone)
 68. done "i added it to the site" (ExpressTURN relay: used by the site, tests/relay.mjs proves it)
+69. done "can u add a way where it onyl uses when it detects that this can cant happen without the relay"
