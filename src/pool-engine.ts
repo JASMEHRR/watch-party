@@ -771,16 +771,16 @@ export function preview(balls: Ball[], angle: number, power: number, spin: Spin 
     cue.vy -= jn * ny;
     ball.vx = jn * nx;
     ball.vy = jn * ny;
-    out.object = free(ball, 26 + 48 * full);
+    out.object = free(ball, 14 + 22 * full);
     ev.rails = 0;
-    out.white = free(cue, 38);
+    out.white = free(cue, 17);
   } else {
     // Off the cushion.
     const nx = to.x <= R + 0.5 ? 1 : to.x >= W - R - 0.5 ? -1 : 0;
     const ny = nx ? 0 : to.y <= R + 0.5 ? 1 : -1;
     bounce(cue, nx, ny, ev);
     ev.rails = 0;
-    out.white = free(cue, 60);
+    out.white = free(cue, 28);
   }
   return out;
 }

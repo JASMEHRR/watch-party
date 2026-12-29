@@ -427,7 +427,7 @@ export function drawAimLines(ctx: CanvasRenderingContext2D, cue: Ball, pv: Previ
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const main = legal ? 'rgba(255, 255, 255, 0.62)' : 'rgba(255, 132, 118, 0.85)';
-  const line = (pts: Array<{ x: number; y: number }>, color: string) => {
+  const line = (pts: Array<{ x: number; y: number }>, color: string | CanvasGradient) => {
     if (pts.length < 2) return;
     ctx.beginPath();
     pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
@@ -438,7 +438,14 @@ export function drawAimLines(ctx: CanvasRenderingContext2D, cue: Ball, pv: Previ
   const d = Math.hypot(pv.x - cue.x, pv.y - cue.y) || 1;
   const ux = (pv.x - cue.x) / d;
   const uy = (pv.y - cue.y) / d;
-  if (d > R * 2) line([{ x: cue.x + ux * R, y: cue.y + uy * R }, { x: pv.x - ux * R, y: pv.y - uy * R }], main);
+  if (d > R * 2) {
+    // It fades out a little way from the white; the ring says where it hits
+    const long = Math.min(d - R, R + 150);
+    const fade = ctx.createLinearGradient(cue.x + ux * R, cue.y + uy * R, cue.x + ux * long, cue.y + uy * long);
+    fade.addColorStop(0, main);
+    fade.addColorStop(1, legal ? 'rgba(255, 255, 255, 0)' : 'rgba(255, 132, 118, 0)');
+    line([{ x: cue.x + ux * R, y: cue.y + uy * R }, { x: cue.x + ux * long, y: cue.y + uy * long }], fade);
+  }
   ctx.beginPath();
   ctx.arc(pv.x, pv.y, R - 1.5, 0, Math.PI * 2);
   ctx.strokeStyle = main;

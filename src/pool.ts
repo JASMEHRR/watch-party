@@ -754,7 +754,7 @@ function drawAim(now: number): void {
     pvKey = key;
     pv = preview(game.balls, aim.angle, aim.power || 0.5, spin);
   }
-  drawAimLines(ctx, cue, pv, !pv.ball || game.legalTargets().includes(pv.ball.id), 1.1 / view.s);
+  drawAimLines(ctx, cue, pv, !pv.ball || game.legalTargets().includes(pv.ball.id), 0.8 / view.s);
   drawCue(ctx, cue.x, cue.y, aim.angle, aim.power * 110);
 }
 

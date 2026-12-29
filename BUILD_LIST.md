@@ -104,3 +104,4 @@ Open, by design (tell me if you want any closed):
 59. done "make the coin purple as rupanzel reffren" (the blue Four in a Row coin: purple with a golden flower)
 60. done "in fullscreen i cant press buttons"
 61. doing "learn scribble it and build it then make paper io" (study skribbl.io and bring Sketch It up to it; then a land-grabbing game like Paper.io, own name and look)
+62. done "make the guide lines smallrer" (Eight Ball: the aiming lines, shorter and thinner)
