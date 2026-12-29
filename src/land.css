@@ -1,0 +1,167 @@
+/* Land Grab (shared look: play.css, games.css). */
+body.land {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.land #stage {
+  cursor: default;
+}
+.land [hidden] {
+  display: none !important;
+}
+.gauges,
+.leaders,
+.land .icon {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(10, 34, 46, 0.72);
+  backdrop-filter: blur(12px);
+}
+.gauges {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 8px 18px;
+  border-radius: 20px;
+  font-variant-numeric: tabular-nums;
+}
+#share {
+  min-width: 4ch;
+  font-size: 22px;
+}
+#left {
+  font-size: 16px;
+}
+#left.soon {
+  color: #ffd98a;
+  font-weight: 700;
+}
+.leaders {
+  position: fixed;
+  top: 66px;
+  right: 12px;
+  width: 188px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 16px;
+  list-style: none;
+  font-size: 14px;
+  pointer-events: none;
+}
+.leaders li,
+.results li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.leaders li {
+  padding: 2px 0;
+}
+.leaders i,
+.results i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+.leaders b,
+.results b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.leaders .me b,
+.results .me b {
+  color: #ffe2a0;
+  font-weight: 700;
+}
+.leaders span,
+.results span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.big {
+  position: fixed;
+  top: 22%;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  margin: 0;
+  padding: 10px 26px 12px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 24px;
+  background: rgba(10, 34, 46, 0.66);
+  backdrop-filter: blur(12px);
+  pointer-events: none;
+  font-size: clamp(22px, 4.6vmin, 40px);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+.map {
+  position: fixed;
+  left: 14px;
+  bottom: 14px;
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  background: rgba(10, 34, 46, 0.72);
+  box-shadow: 0 0 0 3px rgba(10, 34, 46, 0.72);
+  pointer-events: none;
+}
+.stick {
+  position: fixed;
+  width: 104px;
+  height: 104px;
+  margin: -52px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-radius: 50%;
+  background: rgba(10, 34, 46, 0.34);
+  pointer-events: none;
+}
+.stick i {
+  position: absolute;
+  inset: 28px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+}
+.results {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+.results li {
+  padding: 5px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.results .me {
+  background: rgba(255, 217, 138, 0.18);
+}
+.room-waiting .solo {
+  display: none;
+}
+@media (max-width: 560px), (max-height: 480px) {
+  .leaders {
+    width: 142px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .map {
+    width: 88px;
+    height: 88px;
+  }
+  .land .card {
+    padding: 14px 18px;
+  }
+}
+@media (max-height: 480px) {
+  .results {
+    grid-template-columns: 1fr 1fr;
+  }
+}

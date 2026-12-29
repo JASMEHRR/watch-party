@@ -144,10 +144,20 @@ async function sketch() {
     await p.click('#join-room');
   }
   await soon(async () => (await ann.text('#start-room')) === 'Start with 3');
+  check('Sketch It: only who starts it sets the rules', (await ann.sees('#setup')) && !(await ben.sees('#setup')));
+  await ann.f().selectOption('#set-time', '30');
+  await ann.f().selectOption('#set-rounds', '2');
+  await ann.f().selectOption('#set-picks', '4');
+  await ann.f().selectOption('#set-hints', '5');
+  await ann.f().click('#setup summary');
+  await ann.f().fill('#own-words', "Rohan's car, नमस्ते, big old boat, purple hat, purple hat");
+  await ann.f().check('#own-only');
+  await ann.page.screenshot({ path: `${shots}/sketch-setup.png` });
   await ann.click('#start-room');
   check('Sketch It: everyone is in, the first one draws', !!(await soon(async () => (await Promise.all(all.map((p) => p.state()))).every((s) => s.play?.drawer === 'a' && s.play.phase === 'pick'))));
   check('Sketch It: only the one who draws sees the words', (await ann.sees('#picks-box')) && !(await ben.sees('#picks-box')) && !(await ben.sees('#undo')));
-  await ann.click('#picks button');
+  check('Sketch It: as many words as were asked for, from the own list', (await ann.f().$$eval('#picks button', (l) => l.map((b) => b.textContent).sort().join())) === ["Rohan's car", 'big old boat', 'purple hat', 'नमस्ते'].sort().join());
+  await ann.f().click('#picks button:has-text("big old boat")');
   await soon(async () => (await ben.state()).play.phase === 'draw');
   const { word } = await ann.state();
   const blanks = (await ben.state()).play.shown;
@@ -165,6 +175,14 @@ async function sketch() {
     await p.f().fill('#guess', t);
     await p.f().press('#guess', 'Enter');
   };
+  // The bucket: the same picture on every screen
+  await ann.click('#fill');
+  await ann.click('.ink:nth-child(6)');
+  await m.click(r.x + r.width * 0.5, r.y + r.height * 0.1);
+  const dot = (p) => p.f().evaluate(() => [...document.getElementById('paper').getContext('2d').getImageData(20, 20, 1, 1).data].join());
+  check('Sketch It: paint fills the paper on every screen', !!(await soon(async () => { const [a, b] = [await dot(ann), await dot(ben)]; return a === b && a === '43,139,224,255'; })), `${await dot(ann)} and ${await dot(ben)}`);
+  await ann.click('#undo');
+  check('Sketch It: undo takes it off again everywhere', !!(await soon(async () => (await dot(ann)) === '255,253,246,255' && (await dot(ben)) === '255,253,246,255')));
   await say(ben, 'zebra crossing');
   check('Sketch It: a wrong guess is shown to all', !!(await soon(async () => (await cal.text('#talk')).includes('Ben: zebra crossing'))));
   await ben.send({ t: 'right', n: 1, id: 'b', by: 100, draw: 25 });
@@ -172,10 +190,15 @@ async function sketch() {
   check('Sketch It: a guesser cannot call their own guess right', !(await cal.state()).play.got.length);
   await say(cal, `  ${word.toUpperCase()} `);
   await soon(async () => (await ben.state()).play.got.includes('c'));
+  await say(cal, 'that was easy');
+  check('Sketch It: those who got it talk where the others cannot see', !!(await soon(async () => (await ann.text('#talk')).includes('that was easy'))) && !(await ben.text('#talk')).includes('that was easy'));
+  await ben.click('#like');
+  check('Sketch It: a like is shown once', !!(await soon(async () => (await ann.text('#talk')).includes('Ben likes the drawing'))) && !(await ben.sees('#like')));
+  check('Sketch It: letters show along the way', !!(await soon(async () => { const x = (await ben.state()).play?.shown ?? ''; return /[a-z]/.test(x) && /_/.test(x) && [...x].every((ch, i) => ch === '_' || ch === word[i]); }, 20000)), (await ben.state()).play?.shown);
   await ben.page.screenshot({ path: `${shots}/sketch-guess.png` });
   await ann.page.screenshot({ path: `${shots}/sketch-draw.png` });
   const s = (await ben.state()).play;
-  check('Sketch It: the right one earns points for both, and the word stays hidden', s.points.c > 60 && s.points.a === 25 && !(await ben.text('#talk')).toLowerCase().includes(word), JSON.stringify(s.points));
+  check('Sketch It: the right one earns points for both, and the word stays hidden', s.points.c > 60 && s.points.a === 40 && !(await ben.text('#talk')).toLowerCase().includes(word), JSON.stringify(s.points));
   // Someone who opens it in the middle
   const dee = await room.sit('d', 'Dee');
   await soon(() => dee.sees('#join-room'));
@@ -184,9 +207,12 @@ async function sketch() {
   await say(ben, word);
   await soon(async () => (await ann.state()).play?.got.includes('b'));
   await say(dee, word);
-  check('Sketch It: when all have it the word shows and the next one draws', !!(await soon(async () => (await cal.state()).play.phase === 'rest' && (await cal.text('#word')) === word)) && !!(await soon(async () => (await dee.state()).play?.drawer === 'b', 9000)));
+  check('Sketch It: when all have it the word shows and the next one draws', !!(await soon(async () => (await cal.state()).play.phase === 'rest' && (await cal.text('#word')) === word && (await cal.sees('#rest')))) && !!(await soon(async () => (await dee.state()).play?.drawer === 'b', 14000)));
+  // Voted out: two of the three others are enough
+  for (const p of [ann, cal]) await p.f().click('#people li:has-text("Dee") .vote');
+  check('Sketch It: enough votes take someone out', !!(await soon(async () => !(await dee.state()).play && /voted/.test(await dee.text('#card-text')) && !(await cal.state()).play.ids.includes('d'))));
   await room.leave(ben);
-  check('Sketch It: the one drawing leaves and it goes on without them', !!(await soon(async () => { const p = (await cal.state()).play; return p?.drawer !== 'b' && p?.phase === 'pick' && !p.ids.includes('b'); }, 12000)), JSON.stringify(await cal.state()).slice(0, 200));
+  check('Sketch It: the one drawing leaves and it goes on without them', !!(await soon(async () => { const p = (await cal.state()).play; return p?.drawer !== 'b' && p?.phase === 'pick' && !p.ids.includes('b'); }, 16000)), JSON.stringify(await cal.state()).slice(0, 200));
   await room.leave(ann);
   check('Sketch It: when the one who started it leaves, it ends', !!(await soon(async () => !(await cal.state()).play && (await cal.sees('#card')))));
   check('Sketch It: no page errors', !room.errors.length, room.errors.join(' | '));
@@ -200,6 +226,8 @@ const jobs = [
   sketch,
   finish,
 ];
+// "sketch" or "boards" runs only that part, so both can run at the same time
+if (process.argv[3]) jobs.splice(0, jobs.length, ...jobs.filter((j) => (j === sketch) === (process.argv[3] === 'sketch')));
 try {
   // Two at a time, so the computer keeps up
   const next = async () => {

@@ -37,6 +37,10 @@ const ALONE: Record<string, () => string> = {
     const s = Math.min(...best);
     return `Best lap ${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
   },
+  'land.html': () => {
+    const best = stored('land-best');
+    return typeof best === 'number' && best > 0 ? `Best ${best}% of the sheet` : '';
+  },
   'chess.html': () => lessons('chess-course'),
   'stocks.html': () => lessons('stocks-course'),
 };
