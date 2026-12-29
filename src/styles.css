@@ -7175,10 +7175,17 @@ body.top-rest .viz-bar:not(:focus-within) {
     visibility: hidden;
   }
 }
-/* Start page footer on a phone: the five links share one row, words only */
+/* Start page footer on a phone: the six links stand in two even rows of three, words only */
 @media (max-width: 480px) {
   .lobby-foot {
-    column-gap: 4px;
+    display: grid;
+    grid-template-columns: auto auto auto;
+    justify-content: space-between;
+    justify-items: center;
+    gap: 4px;
+  }
+  .lobby-foot .theme-pick {
+    grid-column: 1 / -1;
   }
   .lobby-foot .link-btn {
     padding-inline: 3px;

@@ -124,6 +124,7 @@ function giftState(): ProState | null {
 // kept in Firestore) wins when it is earlier, so a new device does not start a fresh trial for the same account.
 export const TRIAL_DAYS = 3;
 const TRIAL_KEY = 'opi-trial';
+const TRIAL_ACCOUNT_KEY = 'opi-trial-account';
 let trialStart: number | null = readJson<{ start: number }>(TRIAL_KEY)?.start ?? null;
 
 function saveTrial(start: number): void {
@@ -146,9 +147,18 @@ export function startTrialIfNew(): boolean {
 
 /** Signed in: line the trial up with the account's, so it is one trial per Google account. */
 export async function syncAccountTrial(): Promise<void> {
-  if (trialStart === null || !accountNow()) return;
-  const at = await accountTrialStart();
-  if (at !== null && at < trialStart) saveTrial(at);
+  const me = accountNow();
+  if (trialStart === null || !me) return;
+  // The account's start never changes, so it is asked for once per device: every ask counts against a daily limit
+  const known = readJson<{ uid: string; at: number }>(TRIAL_ACCOUNT_KEY);
+  const at = known?.uid === me.uid && Number.isFinite(known.at) ? known.at : await accountTrialStart();
+  if (at === null) return;
+  if (at < trialStart) saveTrial(at);
+  try {
+    localStorage.setItem(TRIAL_ACCOUNT_KEY, JSON.stringify({ uid: me.uid, at }));
+  } catch {
+    // Asked again next time.
+  }
 }
 
 // ---------- Paid Pro (Razorpay) ----------

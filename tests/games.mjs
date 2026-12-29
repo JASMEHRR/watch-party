@@ -70,8 +70,17 @@ try {
   // Phone
   const q = await person(browser, 'phone', { viewport: { width: 390, height: 844 }, pro: false });
   await q.goto(siteUrl);
-  const footOneLine = await q.$$eval('.lobby-foot > *', (els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().top / 10))).size <= 2);
-  check('the start card footer stays tidy on a phone', footOneLine);
+  // The theme icons, then the links in even rows of three, none past the card's edge
+  const rows = await q.$$eval('.lobby-foot > .link-btn, .lobby-foot > a', (els) => {
+    const card = document.querySelector('.lobby-foot').getBoundingClientRect();
+    const tops = {};
+    for (const e of els) {
+      const r = e.getBoundingClientRect();
+      tops[Math.round(r.top / 10)] = (tops[Math.round(r.top / 10)] ?? 0) + (r.left >= card.left - 1 && r.right <= card.right + 1 ? 1 : 100);
+    }
+    return Object.values(tops);
+  });
+  check('the start card footer stays tidy on a phone', rows.length === 2 && rows.every((n) => n === 3), JSON.stringify(rows));
   await q.screenshot({ path: `${shots}/games-phone-lobby.png` });
   await q.click('#lobby-games-btn');
   await q.screenshot({ path: `${shots}/games-phone-list.png` });

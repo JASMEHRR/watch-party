@@ -407,3 +407,4 @@
 - 2026-12-29: Installable as an app (manifest, icons, Install the app in the footer and Settings). iPhones get the Add to Home Screen words instead
 - 2026-12-29: Names from other browsers are cut to 40 plain characters and chat to 40 messages per person in half a minute
 - 2026-12-29: Privacy page corrected: friends can see and use the Spotify of whoever runs the visualizer, free songs come from Audius, and people in a room can find out each other's internet address. Terms: 13 or older, and where to report misuse
+- 2026-12-29: Reactions, hats, game invites and gifts are limited per person too. The trial start of an account is asked for once per device, so a signed-in visit costs about one Firestore read. Undo: Turnstile lines in main.ts, TRIAL_ACCOUNT_KEY in pro.ts

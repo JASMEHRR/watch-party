@@ -499,6 +499,7 @@ body.calm .ld-wave {
 .ld-foot {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 8px 26px;
   padding: 18px var(--edge) 22px;
   font-size: 15px;
@@ -585,8 +586,8 @@ html.landing-on .toasts {
   background: none;
   color: inherit;
   font: inherit;
-  font-weight: 700;
   text-decoration: underline;
+  text-underline-offset: 4px;
   cursor: pointer;
 }
 .ld-foot .install-app[hidden] {

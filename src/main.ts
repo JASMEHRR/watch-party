@@ -1174,7 +1174,9 @@ function wireRoom(): void {
     toast(`${nameOf(userId)} may have taken a screenshot (${how}).`);
     systemMessage(`${nameOf(userId)} may have taken a screenshot.`);
   });
+  const cheerTurns = new Turnstile(60); // reactions and hats from one person in half a minute
   party.react.onMessage((msg, { userId }) => {
+    if (!cheerTurns.pass(userId)) return;
     if (msg?.emoji === HAT) dropHat(userId);
     else if (typeof msg?.emoji === 'string' && REACTIONS.includes(msg.emoji)) showReaction(userId, msg.emoji);
   });
@@ -5575,12 +5577,13 @@ function toastAction(text: string, label: string, act: () => void, ms = 20000): 
   window.setTimeout(() => el.remove(), ms);
 }
 
+const inviteTurns = new Turnstile(4); // game invites from one person in half a minute
 function onGameMessage(msg: { g?: unknown; d?: unknown }, userId: string): void {
   if (msg?.g === HOME && userId === roomGame()?.by) return tvHome.mirror(msg.d);
   if (!isGame(msg?.g) || party.isWaiting(userId)) return;
   if (gameHello === msg.g) return toGame({ opi: 'game-msg', from: userId, d: msg.d });
   const d = msg.d as { t?: unknown } | null;
-  if (d?.t !== 'invite') return;
+  if (d?.t !== 'invite' || !inviteTurns.pass(userId)) return;
   const g = msg.g;
   toastAction(`${nameOf(userId)} wants to play ${GAME_NAMES[g]}`, 'Join', () => {
     pendingInvite = { g, from: userId, d: msg.d };
@@ -7793,7 +7796,9 @@ function takeProFrom(userId: string): void {
 
 /** A gift sent to you in the call. Fake ones simply fail the check. */
 function wireGifts(): void {
+  const giftTurns = new Turnstile(5);
   party.gift.onMessage((msg, { userId }) => {
+    if (!giftTurns.pass(userId)) return;
     // Taken back: check the gift again (the server says whether it still exists; a fake message changes nothing).
     if (msg?.revoke === true && userId !== party.selfId) {
       sessionStorage.removeItem(PENDING_GIFT_KEY);
