@@ -74,6 +74,12 @@ async function end(ps, winner) {
   return soon(async () => (await Promise.all(ps.map(table))).every((s) => s.phase === 'over' && s.winner === seat) && (await seen(ps[0], '#card')) && (await seen(ps[1], '#card')));
 }
 
+// It ends games with a shortcut that the live site does not have, or anyone could win a bet with it
+if (!/localhost/.test(process.argv[2] ?? 'localhost')) {
+  console.log('This one runs against a local copy only.');
+  process.exit(0);
+}
+
 try {
   const ann = await sit('a1', 'Ann');
   const ben = await sit('b2', 'Ben', { width: 390, height: 740 });

@@ -7,6 +7,9 @@ import { TRACKS, Track, Car, Driver, places, clock, STEP } from '../src/race-eng
 
 const siteUrl = (process.argv[2] || 'http://localhost:4173/').replace(/\/?$/, '/');
 const { check, state } = makeChecker();
+/** The shortcut to the end of a race works only here, so on the live site those checks are left out. */
+const local = new URL(siteUrl).hostname === 'localhost';
+if (!local) console.log('Live site: the checks that need a finished race run locally only.');
 const soon = (fn, ms = 8000) => waitFor(fn, ms, 50);
 
 // ---- Driving
@@ -73,6 +76,7 @@ async function alone() {
   await p.keyboard.up('ArrowUp');
   await p.keyboard.press('KeyR');
   check('R stops the car on the road', !!(await soon(async () => (await s()).speed < 60, 2000)));
+  if (!local) return;
   await p.evaluate(() => window.opiGame.hurry(120));
   check('three laps finish it', (await s()).done > 30 && (await s()).lap >= 3);
   await soon(() => p.isVisible('#card'));
@@ -130,6 +134,8 @@ async function room() {
   await cat.send({ t: 'at', id: 1, p: ['x', 1, 1, 1, 1, 1] });
   await r.leave(cat);
   check('someone who leaves is marked', !!(await soon(async () => (await other(ann, 'Cat')).gone)));
+  errors.push(...r.errors);
+  if (!local) return;
   await ben.f().evaluate(() => window.opiGame.hurry(120));
   check('Ann sees that Ben finished', !!(await soon(async () => (await other(ann, 'Ben')).done > 0)));
   await ann.f().evaluate(() => window.opiGame.hurry(120));
@@ -140,7 +146,6 @@ async function room() {
   await ben.click('#vs-room');
   await soon(() => ann.sees('#join-room'));
   check('racing again goes the same way', /Join Ben/.test(await ann.text('#join-room')));
-  errors.push(...r.errors);
 }
 await Promise.all([alone(), phone(), room()].map((x) => x.catch((e) => check('no crash', false, String(e?.stack ?? e).slice(0, 600)))));
 check('no page errors', !errors.length, errors.join(' | '));

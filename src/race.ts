@@ -496,9 +496,9 @@ requestAnimationFrame(frame);
       others: race.others.map((o) => ({ name: o.name, way: o.now.way, x: o.now.x, y: o.now.y, done: o.now.done, gone: o.gone })),
     },
   room: () => link && { mates: link.mates.length },
-  /** Lets the computer drive my car and time run faster. */
+  /** Lets the computer drive my car and time run faster. Only on the developer's machine, or it would win races. */
   hurry: (seconds: number) => {
-    if (!race) return;
+    if (!race || location.hostname !== 'localhost') return;
     const d = new Driver('hard', 0);
     const r = race;
     const mine = r.me.step.bind(r.me);
