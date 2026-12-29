@@ -5313,7 +5313,7 @@ const gamesSheet = $<HTMLDialogElement>('games-sheet');
 const gamesFrame = $<HTMLIFrameElement>('games-frame');
 const stageGameEl = $('stage-game');
 const stageGameFrame = $<HTMLIFrameElement>('stage-game-frame');
-const GAME_NAMES: Record<string, string> = { 'play.html': 'Pinch Shot', 'pool.html': 'Eight Ball', 'four.html': 'Four in a Row', 'memory.html': 'Memory' };
+const GAME_NAMES: Record<string, string> = { 'play.html': 'Pinch Shot', 'pool.html': 'Eight Ball', 'four.html': 'Four in a Row', 'memory.html': 'Memory', 'chess.html': 'Chess', 'stocks.html': 'Stock School', 'race.html': 'Lap Dash' };
 const isGame = (g: unknown): g is string => typeof g === 'string' && Object.hasOwn(GAME_NAMES, g);
 /** The TV home takes the same place on the big screen as a game. */
 const HOME = 'home';

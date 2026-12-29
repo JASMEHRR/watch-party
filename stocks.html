@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stock School</title>
+    <meta name="description" content="How shares work, in small lessons, and a practice market with made-up companies and pretend money." />
+    <link rel="stylesheet" href="/src/play.css" />
+    <link rel="stylesheet" href="/src/games.css" />
+    <link rel="stylesheet" href="/src/learn.css" />
+    <link rel="stylesheet" href="/src/stocks.css" />
+  </head>
+  <body class="stocks" data-view="learn">
+    <header class="hud">
+      <div class="tabs" role="group" aria-label="Learn or practise">
+        <button type="button" data-view="learn">Learn</button>
+        <button type="button" data-view="play">Practise</button>
+      </div>
+      <div class="tools">
+        <button type="button" class="icon" id="sound" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+      </div>
+    </header>
+    <main class="path" id="path"></main>
+    <section class="player" id="player" aria-label="Lesson" hidden></section>
+    <main class="desk play-only">
+      <section class="sum" aria-label="Your account">
+        <div><span>All together</span><b id="worth"></b></div>
+        <div><span>Cash</span><b id="cash"></b></div>
+        <div><span>You</span><b id="me"></b></div>
+        <div title="What you would have if you had put it all into the fund on day one"><span>The fund</span><b id="fund"></b></div>
+        <div class="clock">
+          <b id="day"></b>
+          <button type="button" class="go" id="next">Next day</button>
+          <button type="button" id="run" aria-pressed="false">Run</button>
+        </div>
+      </section>
+      <section class="list" id="list" aria-label="Companies"></section>
+      <section class="one">
+        <header><div><h2 id="name"></h2><p id="does"></p></div><div class="now"><b id="price"></b><span id="change"></span></div></header>
+        <div class="chart" id="chart"></div>
+        <div class="pick" id="range" role="group" aria-label="How much time to show">
+          <button type="button" data-n="30">1 month</button>
+          <button type="button" data-n="90">3 months</button>
+          <button type="button" data-n="365">1 year</button>
+        </div>
+        <form class="ticket" id="ticket">
+          <div class="pick" id="kind" role="group" aria-label="Kind of order">
+            <button type="button" data-kind="now">At today's price</button>
+            <button type="button" data-kind="limit">At my price</button>
+          </div>
+          <label id="limit-row" hidden>My price ₹<input id="limit" type="number" min="1" step="0.05" inputmode="decimal" /></label>
+          <label>How many <input id="count" type="number" min="1" step="1" value="10" inputmode="numeric" /></label>
+          <button type="button" id="max">Most I can</button>
+          <button type="submit" class="go" value="buy">Buy</button>
+          <button type="submit" value="sell">Sell</button>
+          <p id="cost"></p>
+        </form>
+        <p class="told" id="told" role="status"></p>
+      </section>
+      <section class="side">
+        <h3>Waiting orders</h3>
+        <ul id="orders"></ul>
+        <h3>News</h3>
+        <ul id="news"></ul>
+        <div id="others" hidden><h3>In the room</h3><ul id="others-list"></ul></div>
+        <button type="button" id="again">Start over</button>
+        <p class="fine">Made-up companies and pretend money. The prices are random, so doing well here says nothing about real shares.</p>
+      </section>
+    </main>
+    <script type="module" src="/src/stocks.ts"></script>
+  </body>
+</html>

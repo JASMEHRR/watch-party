@@ -20,7 +20,7 @@ try {
   await p.click('#lobby-games-btn');
   check('Games opens from the start page', await p.isVisible('#games-sheet'));
   const cards = await p.$$eval('.game-card b', (e) => e.map((x) => x.textContent));
-  check('it lists the games', cards.join() === 'Pinch Shot,Eight Ball,Four in a Row,Memory', cards.join());
+  check('it lists the games', cards.join() === 'Pinch Shot,Eight Ball,Four in a Row,Memory,Lap Dash,Chess,Stock School', cards.join());
   check('the game pictures load', !!(await waitFor(() => p.$$eval('.game-card img', (imgs) => imgs.every((i) => i.complete && i.naturalWidth > 0)), 15000)));
   await p.waitForTimeout(500);
   await p.screenshot({ path: `${shots}/games-list.png` });

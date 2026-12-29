@@ -6198,7 +6198,7 @@ body .app[data-layout] .dock {
 
 /* ---------- Games panel: pick a game, then it plays inside the panel ---------- */
 .games-sheet {
-  width: min(860px, calc(100vw - 24px));
+  width: min(1040px, calc(100vw - 24px));
 }
 .games-head {
   display: flex;
@@ -6210,7 +6210,7 @@ body .app[data-layout] .dock {
 }
 .games-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 14px;
   margin-top: 18px;
 }
@@ -6290,7 +6290,19 @@ body .app[data-layout] .dock {
     width: 100vw;
   }
   .games-list {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .game-card {
+    padding: 7px 7px 12px;
+    border-radius: 18px;
+  }
+  .game-card b {
+    font-size: 15px;
+  }
+  .game-card span {
+    font-size: 12px;
+    line-height: 1.4;
   }
 }
 /* Start page footer on a phone: theme icons on one row, the three links spread on the next */

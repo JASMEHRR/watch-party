@@ -94,5 +94,5 @@ Open, by design (tell me if you want any closed):
 50. done (9153932 and the commit after) "I am gonna be making this website public in the next 10 hours for over 100,000 users, and I am gonna be making this as an app. Find all the bugs and fix all of them till then."
 51. done "pool shoots are off also add diffrent pop tables and wisehes dont need to be said they are just counted"
 52. done "sank white after the eight should have a better name"
-53. todo "add memeroy game connect 4 add car racing add teaching stocks add chess douoliggi type teaching" (memory game, Connect 4, car racing, stocks lessons with pretend money and no advice, chess taught in small steps)
+53. done "add memeroy game connect 4 add car racing add teaching stocks add chess douoliggi type teaching" (memory game, Connect 4, car racing, stocks lessons with pretend money and no advice, chess taught in small steps)
 54. done "add the option to turn on waiting room each time someo joins"

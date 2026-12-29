@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Lap Dash</title>
+    <meta name="description" content="Three laps, four tracks. Race everyone in the room, the computer, or the clock." />
+    <link rel="stylesheet" href="/src/play.css" />
+    <link rel="stylesheet" href="/src/games.css" />
+    <link rel="stylesheet" href="/src/race.css" />
+  </head>
+  <body class="race">
+    <canvas id="stage" aria-label="The race track"></canvas>
+    <header class="hud">
+      <div class="gauges" id="gauges" hidden>
+        <b id="place"></b><b id="lap"></b><b id="time"></b><span id="best"></span>
+      </div>
+      <div class="tools">
+        <button type="button" class="icon" id="reset" aria-label="Back on the road" title="Back on the road (R)" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21L11 3M16 21L13 3M12 8v2M12 14v2"/></svg></button>
+        <button type="button" class="icon" id="restart" aria-label="New race" title="New race"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg></button>
+        <button type="button" class="icon" id="sound" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+      </div>
+    </header>
+    <p class="big" id="big" aria-live="assertive" hidden></p>
+    <canvas class="map" id="map" width="260" height="170" aria-hidden="true" hidden></canvas>
+    <div class="pads" id="pads" hidden>
+      <div><button type="button" data-pad="left" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" data-pad="right" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+      <div><button type="button" data-pad="brake">Brake</button><button type="button" data-pad="gas" class="gas">Gas</button></div>
+    </div>
+    <div class="card" id="card">
+      <h1 id="card-title">Lap Dash</h1>
+      <p id="card-text">Three laps. Arrow keys or W A S D, and R puts you back on the road.</p>
+      <ol class="results" id="results" hidden></ol>
+      <div class="tracks" id="tracks" role="group" aria-label="Track"></div>
+      <div class="pick" id="levels" role="group" aria-label="How good the computer is">
+        <span>Computer</span>
+        <button type="button" data-level="easy">Easy</button>
+        <button type="button" data-level="normal">Normal</button>
+        <button type="button" data-level="hard">Hard</button>
+      </div>
+      <div class="card-btns">
+        <button type="button" class="go" id="vs-room" hidden>Race the room</button>
+        <button type="button" class="go" id="join-room" hidden></button>
+        <button type="button" class="go" id="start-room" hidden></button>
+        <button type="button" id="cancel-room" hidden>Cancel</button>
+        <button type="button" class="go solo" id="vs-computer">Race the computer</button>
+        <button type="button" class="solo" id="alone">Just the clock</button>
+      </div>
+    </div>
+    <script type="module" src="/src/race.ts"></script>
+  </body>
+</html>

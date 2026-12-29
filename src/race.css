@@ -1,0 +1,197 @@
+/* Lap Dash (shared look: play.css, games.css). */
+body.race {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.race #stage {
+  cursor: default;
+}
+.race [hidden] {
+  display: none !important;
+}
+.gauges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 9px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 20px;
+  background: rgba(12, 26, 38, 0.5);
+  backdrop-filter: blur(12px);
+  font-variant-numeric: tabular-nums;
+}
+.gauges b:empty,
+.gauges span:empty {
+  display: none;
+}
+#place {
+  color: #ffe2a0;
+  font-size: 18px;
+}
+#time {
+  min-width: 58px;
+}
+.gauges span {
+  color: #d3dde6;
+  font-size: 13px;
+}
+.race .icon {
+  background: rgba(12, 26, 38, 0.5);
+  backdrop-filter: blur(12px);
+}
+.big {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 20%;
+  margin: 0;
+  pointer-events: none;
+  font-size: clamp(52px, 13vmin, 120px);
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.6);
+}
+.map {
+  position: fixed;
+  left: 14px;
+  bottom: 14px;
+  width: 168px;
+  height: 110px;
+  pointer-events: none;
+}
+.pads {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: space-between;
+  padding: 0 14px;
+  pointer-events: none;
+}
+.pads div {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.pads button {
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  border-radius: 24px;
+  background: rgba(12, 26, 38, 0.52);
+  color: #fff;
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+  touch-action: none;
+  font-size: 15px;
+}
+.pads .gas {
+  height: 104px;
+  background: rgba(150, 98, 8, 0.62);
+}
+.pads button.on {
+  background: rgba(255, 217, 138, 0.6);
+}
+.pads svg {
+  width: 34px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tracks {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+.tracks button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px 4px;
+  border-radius: 14px;
+  font-size: 12px;
+}
+.tracks button[aria-pressed='true'] {
+  border-color: rgba(255, 217, 138, 0.8);
+  background: rgba(255, 217, 138, 0.16);
+}
+.tracks svg {
+  width: 78px;
+  max-width: 100%;
+  fill: none;
+  stroke: #e8f0f6;
+  stroke-width: 130;
+  stroke-linejoin: round;
+}
+.room-waiting .tracks {
+  display: none;
+}
+.results {
+  display: grid;
+  gap: 5px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+.results li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 12px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.results .me {
+  background: rgba(255, 217, 138, 0.2);
+}
+.results i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+}
+.results span {
+  margin-left: auto;
+  color: #d3dde6;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 560px) {
+  .tracks {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .gauges {
+    padding: 7px 12px;
+    gap: 2px 10px;
+    font-size: 14px;
+  }
+  .map {
+    top: 104px;
+    bottom: auto;
+    width: 118px;
+    height: 77px;
+  }
+}
+@media (max-height: 480px) {
+  .map {
+    top: 66px;
+    bottom: auto;
+    width: 118px;
+    height: 77px;
+  }
+  .race .card {
+    padding: 12px 18px;
+  }
+  .tracks svg {
+    width: 50px;
+  }
+}

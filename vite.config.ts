@@ -5,6 +5,6 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   worker: { format: 'es' },
-  build: { target: 'es2022', modulePreload: { polyfill: false }, rollupOptions: { input: { main: resolve(__dirname, 'index.html'), play: resolve(__dirname, 'play.html'), pool: resolve(__dirname, 'pool.html'), four: resolve(__dirname, 'four.html'), memory: resolve(__dirname, 'memory.html'), fog: resolve(__dirname, 'fog.html'), tv: resolve(__dirname, 'tv.html'), privacy: resolve(__dirname, 'privacy.html'), terms: resolve(__dirname, 'terms.html') } } },
+  build: { target: 'es2022', modulePreload: { polyfill: false }, rollupOptions: { input: { main: resolve(__dirname, 'index.html'), play: resolve(__dirname, 'play.html'), pool: resolve(__dirname, 'pool.html'), four: resolve(__dirname, 'four.html'), chess: resolve(__dirname, 'chess.html'), stocks: resolve(__dirname, 'stocks.html'), race: resolve(__dirname, 'race.html'), memory: resolve(__dirname, 'memory.html'), fog: resolve(__dirname, 'fog.html'), tv: resolve(__dirname, 'tv.html'), privacy: resolve(__dirname, 'privacy.html'), terms: resolve(__dirname, 'terms.html') } } },
   define: { __OPI_EXT__: 'false' },
 });

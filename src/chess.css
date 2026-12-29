@@ -1,0 +1,230 @@
+/* The chess board and pieces (shared look: play.css, games.css, learn.css). */
+.felt .cb {
+  width: min(100cqw, 100cqh);
+}
+.cb {
+  position: relative;
+  display: grid;
+  grid-template: repeat(8, 1fr) / repeat(8, 1fr);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 5px rgba(255, 255, 255, 0.12),
+    0 22px 50px rgba(0, 0, 0, 0.42);
+  touch-action: none;
+  user-select: none;
+}
+.cb.still {
+  pointer-events: none;
+}
+.sq {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #d9e6e8;
+  cursor: default;
+}
+.sq:hover {
+  background: #d9e6e8;
+}
+.sq.dark,
+.sq.dark:hover {
+  background: #4f8a9b;
+}
+.sq.mine,
+.sq.can {
+  cursor: pointer;
+}
+.sq:focus-visible {
+  z-index: 2;
+  outline: 3px solid #ffd98a;
+  outline-offset: -3px;
+}
+.sq::before,
+.sq::after {
+  position: absolute;
+  font: 600 clamp(8px, 1.5cqmin, 11px) / 1 system-ui, sans-serif;
+  color: #2c6172;
+  pointer-events: none;
+}
+.sq.dark::before,
+.sq.dark::after {
+  color: #e2eef0;
+}
+.sq::before {
+  content: attr(data-rank);
+  left: 4%;
+  top: 5%;
+}
+.sq::after {
+  content: attr(data-file);
+  right: 5%;
+  bottom: 5%;
+}
+.sq.last {
+  box-shadow: inset 0 0 0 100px rgba(255, 214, 92, 0.42);
+}
+.sq.lit {
+  box-shadow: inset 0 0 0 100px rgba(255, 150, 90, 0.55);
+}
+.sq.held {
+  box-shadow: inset 0 0 0 100px rgba(120, 224, 190, 0.62);
+}
+.sq.check {
+  background: radial-gradient(circle, #ff5a4a 20%, rgba(255, 90, 74, 0.2) 75%), #d9e6e8;
+}
+.piece {
+  position: absolute;
+  inset: 4%;
+  width: 92%;
+  height: 92%;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 1.5px rgba(0, 0, 0, 0.35));
+}
+.lifted .piece {
+  opacity: 0.28;
+}
+.piece path,
+.piece circle {
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.piece.white path,
+.piece.white circle {
+  fill: #fffaf0;
+  stroke: #25323d;
+}
+.piece.black path,
+.piece.black circle {
+  fill: #27323f;
+  stroke: #0c1218;
+}
+.piece .line {
+  fill: none !important;
+}
+.piece.black .line {
+  stroke: #a9bccb;
+}
+.piece.white .eye {
+  fill: #25323d;
+}
+.piece.black .eye {
+  fill: #dfe9f0;
+  stroke: none;
+}
+.sq.can i.star {
+  z-index: 1;
+}
+.sq.can:not(:has(.piece)) {
+  background-image: radial-gradient(circle, rgba(12, 60, 74, 0.5) 0 17%, transparent 18%);
+}
+.sq.can:has(.piece) {
+  background-image: radial-gradient(circle, transparent 0 60%, rgba(12, 60, 74, 0.55) 61%);
+}
+.star {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #ffc637;
+  font-style: normal;
+  font-size: clamp(16px, 7cqmin, 40px);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  animation: twinkle 1.1s ease-in-out infinite alternate;
+}
+@keyframes twinkle {
+  to {
+    transform: scale(1.14);
+  }
+}
+.ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+}
+.ink path {
+  fill: none;
+  stroke: rgba(255, 140, 40, 0.85);
+  stroke-width: 0.13;
+  stroke-linecap: round;
+}
+.ink .tip {
+  fill: rgb(255, 140, 40);
+  stroke: none;
+}
+.ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 50;
+  pointer-events: none;
+}
+.promo {
+  position: absolute;
+  inset: auto 0;
+  top: 50%;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  margin: auto;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 18px;
+  background: rgba(16, 30, 44, 0.62);
+  backdrop-filter: blur(14px);
+  transform: translateY(-50%);
+}
+.promo button {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.55);
+}
+.white .chip {
+  background: radial-gradient(circle at 34% 28%, #fff, #efe7d6 60%, #b9ae98);
+}
+.black .chip {
+  background: radial-gradient(circle at 34% 28%, #6c7f90, #27323f 60%, #0c1218);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.seat-up {
+  color: #a8e6c4;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.seat-up:empty {
+  display: none;
+}
+.tools [hidden] {
+  display: none;
+}
+/* A narrow screen: the two players get a line of their own */
+@media (max-width: 560px) {
+  body[data-view='play'] .hud {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .chess .seat {
+    order: 3;
+    flex: 1 1 40%;
+    justify-content: center;
+  }
+  .chess .seat-name {
+    max-width: 30vw;
+  }
+  .chess .felt {
+    inset: 108px 10px 52px;
+  }
+}

@@ -413,3 +413,7 @@
 - Eight Ball physics (29 Dec): two balls are now checked along the whole way they went in a step, so thin hits count at full speed. The aim line and the shot use the same rules.
 - Waiting room, every time (29 Dec): a visit is known by its connection id, so a short network drop does not send anyone back to wait, but opening the room again does. Off by default, under the Waiting room switch. Kept on the captain's device for their next rooms.
 - TV home shows one "More games" tile for the new games, so its row stays short.
+- New games (29 Dec): Four in a Row, Memory, Lap Dash, Chess, Stock School. Own names and looks, no copy of a known game or app.
+- Lessons (chess, stocks): nothing is locked and there are no hearts to lose; a wrong answer comes back at the end. Points, streak and progress stay on the device.
+- Stock School teaches how shares work and never says what to buy. The practice market has made-up companies, random prices and pretend money.
+- Lap Dash: every screen drives its own car and cars pass through each other, so a slow connection cannot push anyone off the road.

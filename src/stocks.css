@@ -1,0 +1,365 @@
+/* Stock School: charts, sliders and the practice market (shared look: play.css, games.css, learn.css). */
+.plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.plot text {
+  fill: #c3cfda;
+  font: 13px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.plot .big {
+  fill: #fff;
+  font-size: 34px;
+  font-weight: 700;
+}
+.plot .grid {
+  stroke: rgba(255, 255, 255, 0.12);
+}
+.plot .price {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.plot .mine {
+  stroke: #ffd98a;
+  stroke-dasharray: 5 5;
+}
+.plot .mine-name {
+  fill: #ffe2a0;
+}
+.plot .dot {
+  fill: #12283a;
+  stroke: #7fc8ff;
+  stroke-width: 2.5;
+}
+.tappable {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.dot.wrong {
+  stroke: #ff8f7f;
+}
+.dot.right {
+  fill: #7fe0ac;
+  stroke: #fff;
+}
+.dot.hint-dot {
+  stroke: #ffd98a;
+  stroke-width: 5;
+}
+.dot:focus-visible {
+  outline: 2px solid #ffd98a;
+}
+.stage-in > .pic,
+.stage-in > .task {
+  width: min(460px, 100%);
+}
+.plot.round {
+  width: min(260px, 60vw);
+}
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.two figure {
+  min-width: 0;
+  margin: 0;
+}
+.two figcaption {
+  color: #cbd6e0;
+  font-size: 14px;
+  text-align: center;
+}
+.sliders {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+.sliders label,
+.years {
+  display: grid;
+  grid-template-columns: 132px 1fr 66px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  font-size: 14px;
+}
+.years {
+  grid-template-columns: 50px 1fr 30px;
+}
+.sliders b,
+.years b {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+input[type='range'] {
+  width: 100%;
+  accent-color: #ffd98a;
+}
+.pic-in {
+  width: 100%;
+}
+@media (min-width: 760px) {
+  .stage-in > .pic,
+  .stage-in > .task {
+    width: min(46vw, 460px);
+  }
+  .plot.round {
+    width: 260px;
+  }
+}
+
+/* ---------- The practice market ---------- */
+.desk {
+  position: fixed;
+  inset: 62px 0 0;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 270px minmax(0, 1fr) 250px;
+  gap: 12px;
+  padding: 0 12px 12px;
+}
+.desk > section {
+  min-width: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.up {
+  color: #8fe3b6;
+}
+.down {
+  color: #ffaa9c;
+}
+.sum {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 28px;
+  padding: 10px 16px;
+}
+.sum div {
+  display: grid;
+}
+.sum span {
+  color: #b9c6d2;
+  font-size: 12px;
+}
+.sum b {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.sum .clock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.clock b {
+  margin-right: 6px;
+  font-size: 15px;
+}
+.clock button {
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.list,
+.side,
+.one {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.list {
+  padding: 6px;
+}
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1px 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 7px 10px;
+  border-color: transparent;
+  border-radius: 11px;
+  background: none;
+  font-size: 14px;
+  text-align: left;
+}
+.row[aria-pressed='true'] {
+  border-color: rgba(255, 217, 138, 0.6);
+  background: rgba(255, 217, 138, 0.12);
+}
+.row-price,
+.row-change {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.row-own {
+  color: #ffe2a0;
+}
+.row-own,
+.row-change {
+  min-height: 16px;
+  font-size: 12px;
+}
+.one {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+}
+.one header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.one h2,
+.one header p {
+  margin: 0;
+}
+.one h2 {
+  font-size: 19px;
+}
+.one header p {
+  color: #b9c6d2;
+  font-size: 13px;
+}
+.now {
+  display: grid;
+  flex: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.now b {
+  font-size: 19px;
+}
+.chart {
+  flex: 1;
+  min-height: 170px;
+  overflow: hidden;
+}
+.one .pick {
+  margin: 0;
+}
+.ticket {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 14px;
+}
+.ticket [hidden] {
+  display: none;
+}
+.ticket .pick {
+  flex-basis: 100%;
+}
+.ticket input {
+  width: 84px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: inherit;
+}
+.ticket button {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.ticket p {
+  flex-basis: 100%;
+  min-height: 17px;
+  margin: 0;
+  color: #b9c6d2;
+  font-size: 13px;
+  text-align: center;
+}
+.told {
+  min-height: 19px;
+  margin: 0;
+  color: #a8f0c8;
+  font-size: 14px;
+  text-align: center;
+}
+.told.no {
+  color: #ffc0b5;
+}
+.side {
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.side h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.side ul {
+  display: grid;
+  gap: 7px;
+  margin: 0 0 16px;
+  padding: 0;
+  color: #cbd6e0;
+  line-height: 1.4;
+  list-style: none;
+}
+.side li button {
+  min-height: 28px;
+  margin-left: 8px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+.side > button {
+  min-height: 36px;
+  font-size: 13px;
+}
+.fine {
+  color: #a9b7c4;
+  font-size: 12px;
+  line-height: 1.45;
+}
+@media (max-width: 980px) {
+  .desk {
+    grid-template: auto auto auto / 250px minmax(0, 1fr);
+    align-content: start;
+    overflow-y: auto;
+  }
+  .side {
+    grid-column: 1 / -1;
+  }
+  .list,
+  .side,
+  .one {
+    overflow: visible;
+  }
+}
+@media (max-width: 759px) {
+  .desk {
+    grid-template: none / minmax(0, 1fr);
+  }
+  .sum {
+    gap: 8px 20px;
+  }
+  .sum .clock {
+    width: 100%;
+    margin: 0;
+  }
+  .clock b {
+    margin-right: auto;
+  }
+  .chart {
+    height: 200px;
+    flex: none;
+  }
+}
