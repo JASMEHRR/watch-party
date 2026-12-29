@@ -559,6 +559,12 @@
           <button type="button" data-side="mine" aria-pressed="true">Just me <span class="n"></span></button>
           <button type="button" data-side="all" aria-pressed="false">Everyone <span class="n"></span></button>
         </div>
+        <div class="notes-ai" role="group" aria-label="AI notes">
+          <button type="button" id="notes-ai" data-icon="sparkles"><span>Connect AI</span></button>
+          <button type="button" id="notes-write" data-icon="edit" title="The AI writes notes from this list and from what it heard" hidden><span>Write notes</span></button>
+          <button type="button" id="notes-listen" data-icon="mic" aria-pressed="false" title="Write down what is said, for the AI. Everyone is asked first"><span>Listen</span></button>
+        </div>
+        <p class="notes-heard" id="notes-heard" role="status" hidden></p>
         <ol class="notes-list" id="notes-list"></ol>
         <form class="notes-form" id="notes-form">
           <textarea id="notes-input" rows="1" maxlength="2000" aria-label="New note"></textarea>
@@ -566,6 +572,20 @@
           <p class="notes-stamp" id="notes-stamp"></p>
         </form>
       </section>
+
+      <!-- Someone wants AI notes: nobody is written down without saying yes (src/scribe.ts) -->
+      <section class="scribe-ask" id="scribe-ask" role="alertdialog" aria-labelledby="scribe-who" aria-describedby="scribe-what" hidden>
+        <h2 id="scribe-who"></h2>
+        <p id="scribe-what">If you say yes, your browser turns what you say into text and sends it to them. They give it to an AI to write the notes. Muting your mic pauses it.</p>
+        <div>
+          <button class="btn" type="button" id="scribe-no">No</button>
+          <button class="btn primary" type="button" id="scribe-yes">Yes, include me</button>
+        </div>
+      </section>
+      <div class="scribe-on" id="scribe-on" role="status" hidden>
+        <span id="scribe-to"></span>
+        <button type="button" id="scribe-end">Stop</button>
+      </div>
 
       <div class="ready-card" id="ready-card" role="region" aria-label="Ready check" hidden>
         <p class="eyebrow">Ready check</p>
@@ -861,6 +881,38 @@
         <p class="sheet-lead">Not while you type.</p>
       </div>
       <dl class="keys-list" id="keys-list"></dl>
+    </dialog>
+
+    <!-- An AI for the notes, with the person's own key (src/ai.ts, src/ainotes.ts) -->
+    <dialog class="sheet ai-sheet" id="ai-sheet" aria-labelledby="ai-title">
+      <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close"></button></form>
+      <div class="sheet-head">
+        <h2 id="ai-title">AI for your notes</h2>
+        <p class="sheet-lead">It turns what you typed, and what it heard if you press Listen, into short notes.</p>
+      </div>
+      <div class="ai-pick" id="ai-pick" role="group" aria-label="Which AI"></div>
+      <form class="ai-form" id="ai-form">
+        <div class="ai-row">
+          <input id="ai-key" type="password" autocomplete="off" spellcheck="false" aria-label="Key" required />
+          <button class="btn primary" type="submit" id="ai-connect">Connect</button>
+        </div>
+        <label class="switch-line"><span>Remember it on this device</span><input type="checkbox" role="switch" id="ai-keep" checked /></label>
+        <a id="ai-get" target="_blank" rel="noopener noreferrer"></a>
+      </form>
+      <div class="ai-linked" id="ai-linked" hidden>
+        <p id="ai-linked-line"></p>
+        <label class="field-row"><span>Model</span><select class="btn select" id="ai-model"></select></label>
+        <button class="btn" type="button" id="ai-off">Disconnect</button>
+      </div>
+      <p class="ai-says" id="ai-says" role="status"></p>
+      <p class="hint" id="ai-fine"></p>
+      <div class="ai-more">
+        <p>No key? Paste them in yourself.</p>
+        <button class="btn" type="button" id="ai-paste" data-icon="copy"><span></span></button>
+      </div>
+      <label class="field-row"><span>Language you speak</span><select class="btn select" id="ai-lang"></select></label>
+      <button class="link-btn" type="button" id="ai-forget-heard" hidden>Delete what was heard</button>
+      <p class="hint">Your key stays in this browser and goes only to that company, along with the notes in the open list and what was heard. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></p>
     </dialog>
 
     <dialog class="sheet tv-sheet" id="tv-sheet" aria-labelledby="tv-sheet-title">

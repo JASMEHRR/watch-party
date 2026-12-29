@@ -417,3 +417,6 @@
 - Lessons (chess, stocks): nothing is locked and there are no hearts to lose; a wrong answer comes back at the end. Points, streak and progress stay on the device.
 - Stock School teaches how shares work and never says what to buy. The practice market has made-up companies, random prices and pretend money.
 - Lap Dash: every screen drives its own car and cars pass through each other, so a slow connection cannot push anyone off the road.
+- 2026-12-29: AI notes: people bring their own key (Muse first, then Gemini, Claude, ChatGPT), used straight from their browser. One shared key on our server would mean paying for every visitor and passing their words through us. Undo: src/ai.ts, src/ainotes.ts, src/claude.ts.
+- 2026-12-29: Listen writes down only people who tap yes, each in their own browser, and only on computers: on a phone the speech engine takes the mic from the call. The AI gets the open list only, so Just me notes are never mixed into Everyone. Undo: src/scribe.ts.
+- 2026-12-29: Tiny shared files are bundled as one (base) so the front page still asks for 11 files. Undo: codeSplitting in vite.config.ts.

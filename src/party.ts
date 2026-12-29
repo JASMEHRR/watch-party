@@ -6,6 +6,7 @@ import { steadyConnection } from './steadylink';
 import { joinRoom, scale, type TurnServerConfig, type Room, type SharedState, type UserState, type MessageAction, type RequestAction, type JsonValue } from 'trystero';
 import type { DjAnswer, DjAsk } from './music';
 import type { NoteMsg } from './notes';
+import type { ScribeMsg } from './scribe';
 import type { MovieMeta } from './sources';
 import type { Range } from './transfer';
 
@@ -240,6 +241,7 @@ export class Party {
   readonly gift: MessageAction<{ code: string; revoke?: boolean }>;
   /** Notes for everyone (notes.ts). */
   readonly notes: MessageAction<NoteMsg>;
+  readonly scribe: MessageAction<ScribeMsg>;
   selfId = '';
 
   constructor(readonly roomId: string, turn?: TurnServerConfig[]) {
@@ -285,6 +287,7 @@ export class Party {
     this.game = this.room.makeAction<{ g: string; d: JsonValue }>('game');
     this.gift = this.room.makeAction<{ code: string; revoke?: boolean }>('gift');
     this.notes = this.room.makeAction<NoteMsg>('notes');
+    this.scribe = this.room.makeAction<ScribeMsg>('scribe');
   }
 
   async start(): Promise<void> {

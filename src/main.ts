@@ -30,6 +30,8 @@ import { encode } from 'uqr';
 import { cameraConstraints, getLocalMedia, setTrackEnabled } from './call';
 import { CallStage, type Face } from './callstage';
 import { Notes, type NoteMsg } from './notes';
+import { Scribe } from './scribe';
+import { wireAiNotes } from './ainotes';
 import {
   CHUNK_SIZE,
   FileSource,
@@ -737,6 +739,7 @@ function askForMissingCameras(): void {
 
 // ---------- Notes (notes.ts) ----------
 let notes: Notes | null = null;
+let scribe: Scribe | null = null;
 let noteTold: Element | null = null;
 function wireNotes(): void {
   if (tvMode) return;
@@ -767,6 +770,26 @@ function wireNotes(): void {
       noteTold = toastsEl.lastElementChild;
     },
     clock: clockText,
+    nameOf,
+  });
+  let drawAi = (): void => undefined;
+  scribe = new Scribe({
+    roomId: party.roomId,
+    me: () => party.selfId,
+    online: () => party.online(),
+    nameOf,
+    mic: () => localStream?.getAudioTracks()[0] ?? null,
+    micOn: () => micOn && !kicked,
+    send: (msg, to) => {
+      const target = party.peerIdsOf(to);
+      if (target.length) party.scribe.send(msg, { target }).catch(() => undefined);
+    },
+    toast,
+    changed: () => drawAi(),
+  });
+  drawAi = wireAiNotes(notes, scribe, toast);
+  party.scribe.onMessage((msg, { userId }) => {
+    if (userId && party.online().has(userId)) scribe?.hear(msg, userId);
   });
   party.notes.onMessage((msg, { userId }) => {
     if (userId && party.online().has(userId)) notes?.hear(msg, userId);
@@ -779,6 +802,7 @@ function wireNotes(): void {
       if (!who || greeted.has(peerId) || !party.online().has(who)) continue;
       greeted.add(peerId);
       notes?.greet(peerId);
+      scribe?.greet(who);
     }
   };
   party.room.onPeerJoin(() => window.setTimeout(greet, 1200), { replay: true });
@@ -2109,6 +2133,7 @@ function renderControls(): void {
   addDeviceBtn.hidden =
     !fileMovie ||
     !m || (!!localSource && localSourceId === m.id) || (!!store && store.meta.id === m.id && store.complete);
+  scribe?.micChanged();
   micBtn.innerHTML = micOn ? ICONS.mic : ICONS.micOff;
   camBtn.innerHTML = camOn ? ICONS.cam : ICONS.camOff;
   micBtn.classList.toggle('off', !micOn);
@@ -5716,6 +5741,7 @@ async function kickedOut(): Promise<void> {
   if (kicked) return;
   forgetRoom(party.roomId); // they can't come back with this link
   kicked = true;
+  scribe?.end();
   faceWatch?.stop();
   faceWatch = null;
   localStream?.getTracks().forEach((t) => t.stop());
@@ -8199,6 +8225,7 @@ function checkSeat(): void {
 async function turnedAway(): Promise<void> {
   if (kicked) return;
   kicked = true;
+  scribe?.end();
   faceWatch?.stop();
   faceWatch = null;
   turnedAwayNow = true;

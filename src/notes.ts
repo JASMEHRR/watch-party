@@ -2,6 +2,8 @@
 // shared with the room and each person can add. A note remembers where the film was, so you can jump back to it.
 // Notes are kept per room on this device, so they are still there the next time you open the same room.
 
+import type { Said } from './scribe';
+
 export interface Note {
   id: string;
   /** Who wrote it (their id in the room) and their name at the time. */
@@ -16,6 +18,8 @@ export interface Note {
   pos?: number;
   /** Deleted: kept as an empty mark, so a copy from someone else does not bring it back. */
   gone?: boolean;
+  /** Written by an AI: its name. */
+  ai?: string;
 }
 export type NoteMsg = { notes: Note[] };
 export interface NotesRoom {
@@ -27,6 +31,7 @@ export interface NotesRoom {
   film: () => { name: string; pos: number } | null;
   /** Jump everyone to that moment; false when it cannot be done now. */
   jump: (film: string, pos: number) => boolean;
+  nameOf: (id: string) => string;
   send: (msg: NoteMsg, to?: string) => void;
   toast: (text: string, kind?: 'info' | 'error' | 'ok') => void;
   /** Say that someone wrote a note, until the notes are opened. */
@@ -38,7 +43,7 @@ const MAX_NOTES = 400;
 const MAX_TEXT = 2000;
 const KEEP_ROOMS = 40;
 const KEY = 'opi-notes';
-type Side = 'mine' | 'all';
+export type Side = 'mine' | 'all';
 interface Kept {
   mine: Note[];
   all: Note[];
@@ -59,6 +64,7 @@ export function readNote(v: unknown): Note | null {
   const text = str(n.text, MAX_TEXT);
   if (!text.trim() && n.gone !== true) return null;
   const out: Note = { id, by, name: str(n.name, 40) || 'Someone', text: n.gone === true ? '' : text, at: n.at, edited: n.edited };
+  if (typeof n.ai === 'string' && n.ai) out.ai = n.ai.slice(0, 20);
   if (n.gone === true) out.gone = true;
   else if (typeof n.pos === 'number' && Number.isFinite(n.pos) && n.pos >= 0) {
     out.pos = Math.round(n.pos);
@@ -196,9 +202,9 @@ export class Notes {
     this.tell(n);
     this.edit(null);
   }
-  private tell(n: Note): void {
+  private tell(n: Note, side: Side = this.kept.side): void {
     this.save();
-    if (this.kept.side === 'all') this.room.send({ notes: [n] });
+    if (side === 'all') this.room.send({ notes: [n] });
   }
   private edit(id: string | null): void {
     this.editing = id;
@@ -212,15 +218,64 @@ export class Notes {
     this.draw();
     this.list.scrollTop = this.list.scrollHeight;
   }
+  get side(): Side {
+    return this.kept.side;
+  }
+  nameOf(id: string): string {
+    return this.room.nameOf(id);
+  }
+  /** What the AI gets to read: what is new since it last wrote here, or all of it when nothing is. Empty when there is nothing. */
+  forAi(said: Said[], side: Side = this.kept.side): string {
+    const live = this.kept[side].filter((n) => !n.gone);
+    const since = Math.max(0, ...live.filter((n) => n.ai).map((n) => n.at));
+    const typed = live.filter((n) => !n.ai);
+    let notes = typed.filter((n) => n.edited > since);
+    let talk = said.filter((s) => s.at > since);
+    if (!notes.length && !talk.length) [notes, talk] = [typed, said];
+    if (!notes.length && !talk.length) return '';
+    const film = this.room.film();
+    return [
+      film ? `On screen: ${film.name}` : '',
+      '----------',
+      notes.length ? `Typed notes:\n${this.asText(notes, side)}` : '',
+      talk.length ? `What was said:\n${talk.map((s) => `[${this.clockOf(s.at)}] ${s.name}: ${s.text}`).join('\n')}` : '',
+      '----------',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  }
+  /** What the AI wrote, as notes of mine. Long ones are cut between lines, never thrown away. */
+  addFromAi(text: string, ai: string, side: Side, at: number): void {
+    const me = this.room.me();
+    const parts: string[] = [];
+    let rest = text.trim();
+    while (rest.length > MAX_TEXT) {
+      const cut = rest.lastIndexOf('\n', MAX_TEXT);
+      const end = cut > MAX_TEXT / 2 ? cut : MAX_TEXT;
+      parts.push(rest.slice(0, end).trim());
+      rest = rest.slice(end).trim();
+    }
+    parts.push(rest);
+    parts.forEach((t, i) => {
+      const n: Note = { id: `${at.toString(36)}${Math.random().toString(36).slice(2, 8)}`, by: me.id, name: me.name, text: t, at: at + i, edited: at + i, ai };
+      this.kept[side].push(n);
+      this.tell(n, side);
+    });
+    this.draw();
+    this.list.scrollTop = this.list.scrollHeight;
+  }
   private seen(): void {
     this.unseen = 0;
     this.room.news(null);
     $('notes-btn').classList.remove('news');
   }
 
+  private clockOf(at: number): string {
+    return new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
+  }
   private when(n: Note): string {
     const d = new Date(n.at);
-    const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
+    const time = this.clockOf(n.at);
     return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${time}`;
   }
   private drawStamp(): void {
@@ -272,7 +327,9 @@ export class Notes {
       head.append(at);
     }
     const who = document.createElement('span');
-    who.textContent = `${side === 'all' ? `${n.by === me ? 'You' : n.name} · ` : ''}${this.when(n)}`;
+    const writer = n.ai ? `${n.ai}${side === 'all' && n.by !== me ? ` for ${n.name}` : ''} · ` : side === 'all' ? `${n.by === me ? 'You' : n.name} · ` : '';
+    who.textContent = `${writer}${this.when(n)}`;
+    li.classList.toggle('by-ai', !!n.ai);
     head.append(who);
     li.append(head);
     if (own && this.editing === n.id) {
@@ -317,13 +374,12 @@ export class Notes {
     return li;
   }
 
-  private asText(): string {
-    const { side } = this.kept;
+  private asText(list: Note[] = this.kept[this.kept.side], side: Side = this.kept.side): string {
     const me = this.room.me().id;
-    return this.kept[side]
+    return list
       .filter((n) => !n.gone)
       .map((n) => {
-        const marks = [n.pos !== undefined ? `${this.room.clock(n.pos)}${n.film ? ` in ${n.film}` : ''}` : '', this.when(n), side === 'all' ? (n.by === me ? this.room.me().name : n.name) : ''];
+        const marks = [n.pos !== undefined ? `${this.room.clock(n.pos)}${n.film ? ` in ${n.film}` : ''}` : '', this.when(n), n.ai ? `written by ${n.ai}` : side === 'all' ? (n.by === me ? this.room.me().name : n.name) : ''];
         return `[${marks.filter(Boolean).join(', ')}]\n${n.text}`;
       })
       .join('\n\n');
