@@ -5249,7 +5249,7 @@ const gamesSheet = $<HTMLDialogElement>('games-sheet');
 const gamesFrame = $<HTMLIFrameElement>('games-frame');
 const stageGameEl = $('stage-game');
 const stageGameFrame = $<HTMLIFrameElement>('stage-game-frame');
-const GAME_NAMES: Record<string, string> = { 'play.html': 'Pinch Shot', 'pool.html': 'Eight Ball' };
+const GAME_NAMES: Record<string, string> = { 'play.html': 'Pinch Shot', 'pool.html': 'Eight Ball', 'four.html': 'Four in a Row', 'memory.html': 'Memory' };
 const isGame = (g: unknown): g is string => typeof g === 'string' && Object.hasOwn(GAME_NAMES, g);
 /** The TV home takes the same place on the big screen as a game. */
 const HOME = 'home';
@@ -5400,6 +5400,8 @@ const tvApps: TvApp[] = [
   { id: 'opi.music', name: 'Music', run: musicFromHome },
   { id: 'opi.pool', name: 'Eight Ball', run: () => playGame('pool.html') },
   { id: 'opi.pinch', name: 'Pinch Shot', run: () => playGame('play.html') },
+  { id: 'opi.four', name: 'Four in a Row', run: () => playGame('four.html') },
+  { id: 'opi.memory', name: 'Memory', run: () => playGame('memory.html') },
   { id: 'opi.window', name: 'An app or window', run: () => presentApp() },
   { id: 'local.sendtotv', name: 'Send to a real TV', run: () => $('tv-btn').click() },
 ];

@@ -13,6 +13,11 @@
     'opi.file': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
     'opi.music': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12a6 6 0 0 1 6-6"/><path d="M18 12a6 6 0 0 1-6 6"/>',
     'opi.pool': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="4.6"/><circle cx="12" cy="8.9" r="1.1"/><circle cx="12" cy="11.4" r="1.4"/>',
+    'opi.four': '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><circle cx="16" cy="8" r="2"/><circle cx="8" cy="16" r="2"/><circle cx="16" cy="16" r="2"/>',
+    'opi.memory': '<rect x="3" y="5" width="8" height="14" rx="2"/><rect x="13" y="5" width="8" height="14" rx="2"/><circle cx="17" cy="12" r="1.8"/>',
+    'opi.chess': '<circle cx="12" cy="6.5" r="3.2"/><path d="M8.5 10.5h7M10 10.5c0 4-1 6-3 8h10c-2-2-3-4-3-8M6 21h12"/>',
+    'opi.race': '<path d="M5 21V4M5 4h14l-3 4.5L19 13H5"/>',
+    'opi.stocks': '<path d="M3 20h18M4 15l5-5 4 3 7-8M15 5h5v5"/>',
     'opi.pinch': '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.6"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/>',
     'opi.window': '<rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M2.5 8.5h19"/><path d="M6 6.3h.01M8.6 6.3h.01"/>'
   };
