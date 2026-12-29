@@ -16,7 +16,7 @@ export interface Shown {
 }
 const CHUNK = 20;
 const ACROSS = SIZE / CHUNK;
-const Q = 14;
+const Q = 12;
 /** How thick the paper looks, in squares. */
 const THICK = 0.42;
 const TAU = Math.PI * 2;
@@ -39,6 +39,10 @@ export class Chart {
   private readonly bits: { x: number; y: number; vx: number; vy: number; t: number; r: number; color: string }[] = [];
   private readonly words: { x: number; y: number; t: number; text: string; color: string }[] = [];
   cam = { x: SIZE / 2, y: SIZE / 2, z: 14 };
+  /** How many dots it may draw. A slow computer gets fewer, so it stays smooth. */
+  private dots = 2.1e6;
+  private pace = 12;
+  private calm = 0;
   private readonly plain = localStorage.getItem('opi-plain') === 'on';
 
   constructor(private readonly el: HTMLCanvasElement) {
@@ -47,11 +51,18 @@ export class Chart {
     addEventListener('resize', () => this.size());
   }
   private size(): void {
-    this.k = Math.min(2, devicePixelRatio || 1);
-    this.w = innerWidth;
-    this.h = innerHeight;
+    this.w = Math.max(1, innerWidth);
+    this.h = Math.max(1, innerHeight);
+    this.k = Math.min(2, devicePixelRatio || 1, Math.sqrt(this.dots / (this.w * this.h)));
     this.el.width = Math.round(this.w * this.k);
     this.el.height = Math.round(this.h * this.k);
+  }
+  private watch(dt: number): void {
+    this.pace += (Math.min(80, dt * 1000) - this.pace) * 0.04;
+    if (++this.calm < 70 || this.pace < 21 || this.dots < 5e5) return;
+    this.dots *= 0.62;
+    this.calm = 0;
+    this.size();
   }
   /** A new sheet: nothing on it is drawn yet. */
   fresh(): void {
@@ -88,7 +99,8 @@ export class Chart {
     const img = Object.assign(document.createElement('canvas'), { width: x1 - x0 + 1, height: y1 - y0 + 1 });
     const c = img.getContext('2d')!;
     c.fillStyle = '#fff';
-    eachRun(runs, (cell) => c.fillRect((cell % SIZE) - x0, Math.floor(cell / SIZE) - y0, 1, 1));
+    // A run never goes round the edge, as nobody owns that
+    for (let i = 0; i < runs.length; i += 2) c.fillRect((runs[i] % SIZE) - x0, Math.floor(runs[i] / SIZE) - y0, runs[i + 1], 1);
     this.flashes.push({ img, x: x0, y: y0, t: 0 });
   }
   /** Bits of paper where a boat went under. */
@@ -123,10 +135,18 @@ export class Chart {
     const shapes = [...here].map((who) => {
       const p = new Path2D();
       // Between four square middles the edge goes straight through halfway points, so corners come out cut
-      for (let y = oy - 1; y < oy + CHUNK + 1; y++)
-        for (let x = ox - 1; x < ox + CHUNK + 1; x++) {
+      for (let y = oy - 1; y < oy + CHUNK + 1; y++) {
+        let full = 0; // whole squares in a row go in as one piece
+        for (let x = ox - 1; x <= ox + CHUNK + 1; x++) {
           const v = [at(x, y) === who, at(x + 1, y) === who, at(x + 1, y + 1) === who, at(x, y + 1) === who];
-          if (!v[0] && !v[1] && !v[2] && !v[3]) continue;
+          const whole = x <= ox + CHUNK && v[0] && v[1] && v[2] && v[3];
+          if (whole) {
+            full++;
+            continue;
+          }
+          if (full) p.rect(x + 0.5 - full, y + 0.5, full, 1);
+          full = 0;
+          if (x > ox + CHUNK || (!v[0] && !v[1] && !v[2] && !v[3])) continue;
           const px = [x + 0.5, x + 1.5, x + 1.5, x + 0.5];
           const py = [y + 0.5, y + 0.5, y + 1.5, y + 1.5];
           let first = true;
@@ -142,6 +162,7 @@ export class Chart {
           }
           p.closePath();
         }
+      }
       return { p, color: colors[who - 1] ?? '#888' };
     });
     c.lineWidth = 0.09;
@@ -156,6 +177,7 @@ export class Chart {
   }
 
   draw(grid: Uint8Array, boats: Shown[], eye: Shown | null, share: number, dt: number): void {
+    this.watch(dt);
     const { c, w, h, k, cam } = this;
     const colors = boats.map((b) => b.color);
     if (eye?.alive) {
@@ -169,10 +191,7 @@ export class Chart {
     cam.z += (Math.max(6, want) - cam.z) * (1 - Math.exp(-dt * 2));
     const z = cam.z;
     c.setTransform(k, 0, 0, k, 0, 0);
-    const sea = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
-    sea.addColorStop(0, '#14616f');
-    sea.addColorStop(1, '#0a3344');
-    c.fillStyle = sea;
+    c.fillStyle = '#104f5f';
     c.fillRect(0, 0, w, h);
     const ox = w / 2 - cam.x * z;
     const oy = h / 2 - cam.y * z;
@@ -191,23 +210,21 @@ export class Chart {
     c.beginPath();
     c.arc(mid, mid, REACH + 1.5, 0, TAU);
     c.fill();
-    c.save();
-    c.clip();
     this.marks(mid);
-    c.restore();
     // Land: the parts in sight, a few new ones each time
     const x0 = Math.max(0, Math.floor(-ox / z / CHUNK));
     const x1 = Math.min(ACROSS - 1, Math.floor((w - ox) / z / CHUNK));
     const y0 = Math.max(0, Math.floor(-oy / z / CHUNK));
     const y1 = Math.min(ACROSS - 1, Math.floor((h - oy) / z / CHUNK));
-    let left = 10;
+    const until = performance.now() + 2.5;
+    let painted = false;
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1; x++) {
         const i = y * ACROSS + x;
-        if (left > 0 && this.dirty.has(i)) {
+        if (this.dirty.has(i) && (!painted || performance.now() < until)) {
+          painted = true;
           this.dirty.delete(i);
           this.paint(i, grid, colors);
-          left--;
         }
         const cv = this.chunks[i];
         if (!cv) continue;
@@ -299,11 +316,12 @@ export class Chart {
     c.strokeStyle = 'rgba(120,92,48,.13)';
     c.lineWidth = 0.14;
     c.beginPath();
-    for (let i = 0; i <= SIZE; i += 10) {
-      c.moveTo(i, 0);
-      c.lineTo(i, SIZE);
-      c.moveTo(0, i);
-      c.lineTo(SIZE, i);
+    for (let i = 10; i < SIZE; i += 10) {
+      const long = Math.sqrt(Math.max(0, (REACH + 1.5) ** 2 - (i - mid) ** 2));
+      c.moveTo(i, mid - long);
+      c.lineTo(i, mid + long);
+      c.moveTo(mid - long, i);
+      c.lineTo(mid + long, i);
     }
     for (const r of [14, 34, 62, 84]) {
       c.moveTo(mid + r, mid);

@@ -17,6 +17,10 @@ async function alone() {
   p.on('pageerror', (e) => errors.push(e.message));
   await p.goto(siteUrl + 'land.html');
   await sleep(500);
+  await p.click('#full');
+  check('opened on its own it has a full screen button', !!(await waitFor(() => p.evaluate(() => !!document.fullscreenElement), 3000)));
+  await p.click('#full');
+  await waitFor(() => p.evaluate(() => !document.fullscreenElement), 3000);
   await p.screenshot({ path: `${shots}/land-card.png` });
   await p.click('[data-level="easy"]');
   await p.click('#vs-computer');
@@ -74,6 +78,37 @@ async function phone() {
   await touch('touchEnd');
   check('and goes when it lifts', !(await p.isVisible('#stick')));
   await p.context().close();
+}
+/** On a slow, uneven connection the one who joined still steers without delay and sees steady boats. */
+async function slow() {
+  const r = gameRoom(browser, siteUrl, 'land.html', () => 60 + Math.random() * (Math.random() < 0.1 ? 260 : 70));
+  const [ann, ben] = [await r.sit('ann', 'Ann'), await r.sit('ben', 'Ben')];
+  await ann.f().click('#vs-room');
+  await ben.f().click('#join-room', { timeout: 8000 });
+  await ann.f().click('#start-room', { timeout: 8000 });
+  await waitFor(async () => (await st(ben.f()))?.seq > 8, 8000);
+  const got = await ben.f().evaluate(() => new Promise((done) => {
+    const t0 = performance.now();
+    const from = window.opiGame.state().sides[1].a;
+    let turned = 0;
+    const v = [];
+    let was = null;
+    dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', clientX: innerWidth / 2 + Math.cos(from + 1.5) * 200, clientY: innerHeight / 2 + Math.sin(from + 1.5) * 200 }));
+    const f = (n) => {
+      const s = window.opiGame.state().sides;
+      if (!turned && Math.abs(Math.sin(s[1].a - from)) > 0.3) turned = performance.now() - t0;
+      if (was) for (const i of [2, 3, 4]) if (s[i].alive && was.s[i].alive) v.push(Math.hypot(s[i].x - was.s[i].x, s[i].y - was.s[i].y) / ((n - was.n) / 1000));
+      was = { n, s };
+      if (n - t0 < 5000) requestAnimationFrame(f);
+      else done({ turned, v: v.sort((a, b) => a - b) });
+    };
+    requestAnimationFrame(f);
+  }));
+  const at = (x) => got.v[Math.floor(got.v.length * x)];
+  check('a slow connection: your boat turns at once', got.turned > 0 && got.turned < 160, `${Math.round(got.turned)} ms`);
+  check('a slow connection: the others sail steadily', at(0.1) > 6 && at(0.9) < 22, `${at(0.1).toFixed(0)} to ${at(0.9).toFixed(0)}`);
+  await r.close();
+  errors.push(...r.errors);
 }
 async function room() {
   const r = gameRoom(browser, siteUrl, 'land.html');
@@ -136,6 +171,7 @@ async function room() {
 try {
   await alone();
   await phone();
+  await slow();
   await room();
   check('no errors on the page', !errors.length, errors.slice(0, 3).join(' | '));
 } catch (e) {

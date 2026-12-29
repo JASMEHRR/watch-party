@@ -106,3 +106,7 @@ Open, by design (tell me if you want any closed):
 61. done "learn scribble it and build it then make paper io" (study skribbl.io and bring Sketch It up to it; then a land-grabbing game like Paper.io, own name and look)
 62. done "make the guide lines smallrer" (Eight Ball: the aiming lines, shorter and thinner)
 63. done "change tablre for everyone" (Eight Ball: picking a table changes it on every screen in the game)
+64. done "the game paper io is lagging alot" (Land Grab: find the lag, alone and in a room, and fix it)
+65. done "full screen is very difficut" (getting a game into full screen and playing in it has to be one easy press)
+66. done "shift the winner to have the other persons totall domain" (Land Grab: knock someone out and all their land becomes yours)
+67. done "the game ist oo fast also" (Land Grab: slower boats for everyone)

@@ -4107,9 +4107,11 @@ let fullAsked = false;
 let roomFull = false;
 function toggleFullscreen(): void {
   const doc = stage.ownerDocument; // the pop-out window has its own document
+  if (roomFull && !doc.fullscreenElement) return setRoomFull(false);
   if (doc.fullscreenElement) return void doc.exitFullscreen().catch(() => undefined);
-  const no = () => toast('Full screen is not available here.', 'error');
   const whole = doc === document && !tvMode;
+  // An iPhone cannot put a page in full screen: there the room fills the page instead
+  const no = () => (whole && !app.hidden ? setRoomFull(true) : toast('Full screen is not available here.', 'error'));
   const el = whole ? document.documentElement : stage;
   if (!el.requestFullscreen) return no();
   // The whole room goes full, not only the big screen: buttons outside a full screen element cannot be pressed
@@ -4122,11 +4124,40 @@ function toggleFullscreen(): void {
 document.addEventListener('fullscreenchange', () => {
   const on = fullAsked && document.fullscreenElement === document.documentElement;
   if (!document.fullscreenElement) fullAsked = false;
+  setRoomFull(on);
+});
+function setRoomFull(on: boolean): void {
   if (on === roomFull) return;
   roomFull = on;
   document.body.classList.toggle('room-full', on);
   for (const id of ['fullscreen-btn', 'mc-full', 'stage-game-full']) $(id).title = on ? 'Leave full screen' : 'Full screen';
+  $('stage-game-full').querySelector('.full-word')!.textContent = on ? 'Leave full screen' : 'Full screen';
   applyLayout();
+}
+/** Cameras beside a game in full screen, or the game alone. */
+function gameCams(on: boolean): void {
+  document.body.classList.toggle('game-alone', !on);
+  $('stage-game-cams').setAttribute('aria-pressed', String(on));
+  $('stage-game-cams').textContent = on ? 'Hide cameras' : 'Show cameras';
+}
+gameCams(localStorage.getItem('opi-game-cams') !== 'off');
+// Mic and camera on the game's own bar in full screen, always the same as the real ones
+for (const [id, real] of [['stage-game-mic', micBtn], ['stage-game-cam', camBtn]] as const) {
+  const b = $<HTMLButtonElement>(id);
+  const copy = () => {
+    if (b.innerHTML !== real.innerHTML) b.innerHTML = real.innerHTML;
+    b.classList.toggle('off', real.classList.contains('off'));
+    b.title = b.ariaLabel = real.getAttribute('aria-label') ?? '';
+    b.disabled = real.disabled;
+  };
+  copy();
+  new MutationObserver(copy).observe(real, { attributes: true, childList: true });
+  b.addEventListener('click', () => real.click());
+}
+$('stage-game-cams').addEventListener('click', () => {
+  const on = document.body.classList.contains('game-alone');
+  localStorage.setItem('opi-game-cams', on ? 'on' : 'off');
+  gameCams(on);
 });
 $('fullscreen-btn').addEventListener('click', toggleFullscreen);
 $('tap-btn').addEventListener('click', () => {
@@ -5665,6 +5696,8 @@ addEventListener('message', (e) => {
     const mates = gameMates();
     matesSent = JSON.stringify(mates);
     toGame({ opi: 'game-ready', self: { id: party.selfId, name: myName || 'You' }, mates, invite });
+  } else if (m?.opi === 'game-full') {
+    if (gameFrame() === stageGameFrame) toggleFullscreen();
   } else if (m?.opi === 'game-esc') {
     if (gamesSheet.open) gamesSheet.close(); // on the big screen Escape must not take the game off everyone's screen
   } else if (m?.opi === 'game-send' && gameHello && inRoomNow()) {

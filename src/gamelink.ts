@@ -26,7 +26,46 @@ export interface GameLink {
 const isMate = (m: unknown): m is Mate =>
   !!m && typeof (m as Mate).id === 'string' && typeof (m as Mate).name === 'string';
 
-export function connect(game: string, waitMs = 1500): Promise<GameLink | null> {
+/** Outside a room the game has its own full screen button; in a room the bar above it has one. F works in both. */
+let inRoom = false;
+function full(): void {
+  if (inRoom) return window.parent.postMessage({ opi: 'game-full' }, location.origin);
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+}
+function fullKey(): void {
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyF' || e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains('sketch') || (e.target as Element).closest?.('input, textarea, select')) return;
+    e.preventDefault();
+    full();
+  });
+}
+function fullButton(): void {
+  const tools = document.querySelector('.tools');
+  if (!tools || !document.fullscreenEnabled) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'icon';
+  b.id = 'full';
+  const named = () => {
+    const on = !!document.fullscreenElement;
+    b.title = b.ariaLabel = on ? 'Leave full screen' : 'Full screen';
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${on ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'}"/></svg>`;
+  };
+  named();
+  document.addEventListener('fullscreenchange', named);
+  b.addEventListener('click', full);
+  tools.append(b);
+}
+
+export async function connect(game: string, waitMs = 1500): Promise<GameLink | null> {
+  fullKey();
+  const link = await reach(game, waitMs);
+  inRoom = !!link;
+  if (!link) fullButton();
+  return link;
+}
+function reach(game: string, waitMs: number): Promise<GameLink | null> {
   if (window.parent === window) return Promise.resolve(null);
   return new Promise((resolve) => {
     const onMsg: ((d: unknown, from: string) => void)[] = [];

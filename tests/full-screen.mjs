@@ -96,6 +96,16 @@ async function games() {
     for (const s of g === 'play.html' ? ['#card-mouse', '#restart'] : ['#vs-computer', '#restart'])
       check(`${g}: ${s} inside the game works`, await inside.locator(s).click({ timeout: 4000 }).then(() => true, () => false));
     await a.screenshot({ path: `${shots}/fs-${g}.png` });
+    const wide = () => a.evaluate(() => document.getElementById('stage-game-frame').getBoundingClientRect().width / innerWidth);
+    check(`${g}: the game fills the height`, await a.evaluate(() => { const r = document.getElementById('stage-game-frame').getBoundingClientRect(); return r.bottom >= innerHeight - 1 && r.height > innerHeight - 70; }));
+    const was = await a.getAttribute('#mic-btn', 'aria-label');
+    await press(a, `${g}: the mic is on the bar`, '#stage-game-mic', async () => (await a.getAttribute('#mic-btn', 'aria-label')) !== was && (await a.getAttribute('#stage-game-mic', 'aria-label')) === (await a.getAttribute('#mic-btn', 'aria-label')));
+    await press(a, `${g}: hiding the cameras gives it all the width`, '#stage-game-cams', async () => (await wide()) > 0.99);
+    await press(a, `${g}: and they come back`, '#stage-game-cams', async () => (await wide()) < 0.9);
+    await inside.locator('body').press('f');
+    check(`${g}: F leaves full screen from inside the game`, !!(await waitFor(async () => !(await isFull(a)), 3000)));
+    await inside.locator('body').press('f');
+    check(`${g}: and F opens it`, !!(await waitFor(() => isFull(a), 3000)));
     await press(a, `${g}: the button leaves full screen`, '#stage-game-full', async () => !(await isFull(a)));
   }
   await close();

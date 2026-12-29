@@ -24,7 +24,7 @@ const count = (g, who) => g.grid.reduce((n, v) => n + (v === who + 1), 0);
   g.news = [];
   run(g, 0.4);
   check('running over a trail takes that boat out', !a.alive && b.alive && b.cuts === 1 && g.news.some((n) => n.t === 'out' && n.who === 0 && n.by === 1));
-  check('its land is free again', count(g, 0) === 0);
+  check('and whoever cut it gets all of its land', count(g, 0) === 0 && b.land === count(g, 1) && b.land > 90, `${b.land}`);
   run(g, BACK_IN);
   check('and it comes back with a bit of land', a.alive && a.land > 40);
 }
@@ -51,7 +51,7 @@ for (let s = 1; s <= 6; s++) {
     g.step();
     slow = Math.max(slow, performance.now() - t);
     for (const n of g.news) {
-      if (n.t === 'out') { for (let c = 0; c < copy.length; c++) if (copy[c] === n.who + 1) copy[c] = 0; } else eachRun(n.runs, (c) => (copy[c] = n.who + 1));
+      eachRun(n.runs, (c) => (copy[c] = n.t === 'out' ? n.to + 1 : n.who + 1));
     }
     g.news = [];
     for (const b of g.boats) if (!Number.isFinite(b.x + b.y + b.a) || Math.hypot(b.x - SIZE / 2, b.y - SIZE / 2) > REACH + 0.01) stray++;

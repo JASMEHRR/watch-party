@@ -6,8 +6,8 @@ export const SIZE = 180;
 /** How far from the middle a boat can go. */
 export const REACH = SIZE / 2 - 3;
 export const STEP = 1 / 60;
-export const SPEED = 19;
-const TURN = 6.2;
+export const SPEED = 13;
+export const TURN = 5;
 /** How close a boat has to come to a trail to cut it. */
 const CUT = 0.95;
 const TRAIL = 0.85;
@@ -45,7 +45,8 @@ interface Bot {
 export type News =
   /** Squares that now belong to someone: start, how many, start, how many, ... */
   | { t: 'land'; who: number; runs: number[]; got: number }
-  | { t: 'out'; who: number; by: number }
+  /** Someone is out. Their squares go to boat `to`, or to nobody when it is -1. */
+  | { t: 'out'; who: number; by: number; to: number; runs: number[] }
   | { t: 'in'; who: number; runs: number[] };
 
 const at = (x: number, y: number) => Math.floor(y) * SIZE + Math.floor(x);
@@ -149,13 +150,18 @@ export class Land {
   private swallowed(by: number): void {
     this.boats.forEach((o, i) => i !== by && o.alive && o.land <= 0 && this.sink(i, by));
   }
-  private sink(who: number, by: number): void {
+  /** Whoever knocks a boat out gets all of its land. */
+  private sink(who: number, by: number, gets = true): void {
     const b = this.boats[who];
     if (!b.alive) return;
-    for (let c = 0; c < this.grid.length; c++) if (this.grid[c] === who + 1) this.grid[c] = 0;
+    const to = gets && by !== who && this.boats[by]?.alive ? by : -1;
+    const cells: number[] = [];
+    for (let c = 0; c < this.grid.length; c++) if (this.grid[c] === who + 1) cells.push(c);
+    if (to >= 0) this.take(to, cells);
+    else for (const c of cells) this.grid[c] = 0;
     Object.assign(b, { alive: false, out: false, trail: [], land: 0, wait: BACK_IN });
     if (by !== who && by >= 0) this.boats[by].cuts++;
-    this.news.push({ t: 'out', who, by });
+    this.news.push({ t: 'out', who, by, to, runs: runsOf(cells) });
   }
   /** The loop is closed: the trail and everything it goes round is theirs. */
   private close(who: number): void {
@@ -242,7 +248,8 @@ export class Land {
           }
       });
     });
-    for (const [who, by] of cut) this.sink(who, by);
+    // Two that cut each other at once both lose their land
+    for (const [who, by] of cut) this.sink(who, by, !cut.some((c) => c[0] === by));
   }
 
   // ---------- The computer's boats ----------

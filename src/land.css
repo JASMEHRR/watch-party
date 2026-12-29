@@ -1,4 +1,5 @@
-/* Land Grab (shared look: play.css, games.css). */
+/* Land Grab (shared look: play.css, games.css). See-through but without blur: blurring a picture that moves all the
+   time makes the whole game slow. */
 body.land {
   touch-action: none;
   user-select: none;
@@ -6,6 +7,10 @@ body.land {
 }
 .land #stage {
   cursor: default;
+}
+body.land .card {
+  background: rgba(10, 34, 46, 0.84);
+  backdrop-filter: none;
 }
 .land [hidden] {
   display: none !important;
@@ -15,7 +20,6 @@ body.land {
 .land .icon {
   border: 1px solid rgba(255, 255, 255, 0.2);
   background: rgba(10, 34, 46, 0.72);
-  backdrop-filter: blur(12px);
 }
 .gauges {
   display: flex;
@@ -93,7 +97,6 @@ body.land {
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 24px;
   background: rgba(10, 34, 46, 0.66);
-  backdrop-filter: blur(12px);
   pointer-events: none;
   font-size: clamp(22px, 4.6vmin, 40px);
   font-weight: 700;

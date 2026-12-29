@@ -3,23 +3,22 @@
 import { $, bad, clink, good, knock, load, save, soundButton } from './gamekit';
 import { connect, type GameLink } from './gamelink';
 import { Chart, COLORS, miniMap, type Shown } from './land-draw';
-import { ALL, BACK_IN, eachRun, Land, runsOf, SIZE, STEP, type Level, type News } from './land-engine';
+import { ALL, BACK_IN, eachRun, Land, REACH, runsOf, SIZE, SPEED, STEP, TURN, type Level, type News } from './land-engine';
 import { COMPUTER, record } from './tally';
 
 const TITLE = 'Land Grab';
 const coarse = matchMedia('(pointer: coarse)').matches;
-const HOW = `Sail out and back to your land, and everything inside the loop is yours. Cross someone's line to knock them out, and mind your own. ${coarse ? 'Drag a finger to steer.' : 'Steer with the mouse, the arrow keys or W A S D.'}`;
+const HOW = `Sail out and back to your land, and everything inside the loop is yours. Cross someone's line to knock them out and get all their land, and mind your own. ${coarse ? 'Drag a finger to steer.' : 'Steer with the mouse, the arrow keys or W A S D.'}`;
 const SECONDS = 180;
 const SEATS = 8;
 const CREW = ['Rosa', 'Tariq', 'Mina', 'Otto', 'Kei', 'Zara', 'Bruno', 'Lulu'];
-const TELL = 66;
+const TELL = 50;
 
 /** One boat as this screen shows it. */
 interface Side extends Shown {
   id: string | null;
   land: number;
-  /** In someone else's sheet: from where to where it glides. */
-  from: { x: number; y: number; a: number };
+  /** In someone else's sheet: where the last message had it. */
   to: { x: number; y: number; a: number };
 }
 interface Game {
@@ -36,7 +35,6 @@ interface Game {
   /** The last message heard, and when. */
   seq: number;
   heard: number;
-  gap: number;
   /** When the whole sheet was last asked for. */
   quiet: number;
 }
@@ -117,11 +115,11 @@ addEventListener('pointerup', lift);
 addEventListener('pointercancel', lift);
 
 // ---------- A game ----------
-const side = (i: number, id: string | null): Side => ({ id, name: id ? nameOf(id) : CREW[i], color: COLORS[i], x: SIZE / 2, y: SIZE / 2, a: 0, alive: false, out: false, trail: [], glow: 0, land: 0, from: { x: 0, y: 0, a: 0 }, to: { x: 0, y: 0, a: 0 } });
+const side = (i: number, id: string | null): Side => ({ id, name: id ? nameOf(id) : CREW[i], color: COLORS[i], x: SIZE / 2, y: SIZE / 2, a: 0, alive: false, out: false, trail: [], glow: 0, land: 0, to: { x: 0, y: 0, a: 0 } });
 function begin(mode: Game['mode'], host: string, seats: (string | null)[], id: number, land: Land | null): Game {
   hosting = joined = null;
   const mine = mode === 'computer' ? 0 : seats.indexOf(me());
-  const g: Game = { id, mode, host, me: mine, sides: seats.map((s, i) => side(i, s)), land, grid: land?.grid ?? new Uint8Array(SIZE * SIZE), left: SECONDS, over: false, seq: -1, heard: performance.now(), gap: TELL, quiet: 0 };
+  const g: Game = { id, mode, host, me: mine, sides: seats.map((s, i) => side(i, s)), land, grid: land?.grid ?? new Uint8Array(SIZE * SIZE), left: SECONDS, over: false, seq: -1, heard: performance.now(), quiet: 0 };
   if (mode === 'computer') g.sides[0].name = 'You';
   game = g;
   behind = null;
@@ -153,17 +151,25 @@ function apply(g: Game, news: News[]): void {
     const s = g.sides[n.who];
     if (!s) continue;
     if (n.t === 'out') {
-      if (!g.land) for (let c = 0; c < g.grid.length; c++) if (g.grid[c] === n.who + 1) g.grid[c] = 0;
-      chart.all();
+      eachRun(n.runs, (c) => {
+        if (!g.land) g.grid[c] = n.to + 1;
+        chart.touch(c);
+      });
+      const size = n.runs.reduce((sum, v, i) => sum + (i % 2 ? v : 0), 0);
+      if (n.to >= 0) {
+        chart.flash(n.runs);
+        g.sides[n.to].glow = 1;
+      }
       chart.burst(s.x, s.y, s.color);
       s.alive = s.out = false;
       s.trail = [];
       const by = g.sides[n.by];
       if (n.who === g.me) {
-        big(n.by === n.who ? 'You crossed your own line' : `${by?.name ?? 'Someone'} got you`, BACK_IN * 1000);
+        big(n.by === n.who ? 'You crossed your own line' : `${by?.name ?? 'Someone'} got you${n.to >= 0 ? ' and your land' : ''}`, BACK_IN * 1000);
         bad();
       } else if (n.by === g.me) {
-        chart.word(s.x, s.y, `${s.name} is out`, '#ffe2a0');
+        if (n.to >= 0 && size > 40) big(`All of ${s.name}'s land is yours: +${share(size)}`, 1500);
+        else chart.word(s.x, s.y, `${s.name} is out`, '#ffe2a0');
         [0, 1, 2].forEach((i) => window.setTimeout(() => clink(0.4, 1 + i * 0.12), i * 90));
       }
       continue;
@@ -208,6 +214,8 @@ function run(g: Game, dt: number): void {
     l.news = [];
   }
   sync(g);
+  // The rules go in steps of a sixtieth; the picture shows the bit in between too
+  if (!l.over) for (const s of g.sides) if (s.alive) forward(s, spare);
   const now = performance.now();
   if (g.mode === 'room' && (now - toldAt >= TELL || l.over)) {
     toldAt = now;
@@ -216,19 +224,35 @@ function run(g: Game, dt: number): void {
   }
   if (l.over) finish(g);
 }
-/** Between two messages the boats glide. */
+/** Straight on for a moment, but never off the sheet. */
+function forward(s: { x: number; y: number; a: number }, dt: number): void {
+  s.x += Math.cos(s.a) * SPEED * dt;
+  s.y += Math.sin(s.a) * SPEED * dt;
+  const r = Math.hypot(s.x - SIZE / 2, s.y - SIZE / 2);
+  if (r <= REACH) return;
+  s.x = SIZE / 2 + ((s.x - SIZE / 2) * REACH) / r;
+  s.y = SIZE / 2 + ((s.y - SIZE / 2) * REACH) / r;
+}
+/** Someone else's sheet: between messages every boat sails on by itself and is drawn softly to where the rules have it,
+ *  so a slow or uneven connection does not make them stutter. Your own turns the moment you steer. */
 function glide(g: Game, dt: number): void {
   const now = performance.now();
-  const t = Math.min(1.6, (now - g.heard) / g.gap);
-  for (const s of g.sides) {
-    s.x = s.from.x + (s.to.x - s.from.x) * t;
-    s.y = s.from.y + (s.to.y - s.from.y) * t;
-    const d = s.to.a - s.from.a;
-    s.a = s.from.a + Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, t);
-  }
+  const late = Math.min(0.3, (now - g.heard) / 1000);
+  g.sides.forEach((s, i) => {
+    if (!s.alive) return;
+    const d = (i === g.me ? want : s.to.a) - s.a;
+    s.a += Math.max(-TURN * dt, Math.min(TURN * dt, Math.atan2(Math.sin(d), Math.cos(d))));
+    const real = { ...s.to };
+    forward(real, late);
+    if (late < 0.3) forward(s, dt);
+    const off = Math.hypot(real.x - s.x, real.y - s.y);
+    const pull = 1 - Math.exp(-dt * (off > 6 ? 14 : i === g.me ? 3 : 5));
+    s.x += (real.x - s.x) * pull;
+    s.y += (real.y - s.y) * pull;
+  });
   g.left = Math.max(0, g.left - dt);
   const turned = Math.abs(want - wantSent) > 0.03;
-  if ((turned && now - wantAt > 45) || now - wantAt > 700) {
+  if ((turned && now - wantAt > 30) || now - wantAt > 700) {
     wantAt = now;
     wantSent = want;
     link?.send({ t: 'want', n: g.id, a: Math.round(want * 100) / 100 }, g.host);
@@ -238,11 +262,11 @@ function glide(g: Game, dt: number): void {
 
 let last = performance.now();
 let lastDraw = 0;
-let tick = 0;
-function pass(): void {
-  const now = performance.now();
-  const dt = Math.min(1.2, (now - last) / 1000);
-  last = now;
+let gaugesAt = 0;
+/** now: the time of the picture being drawn, which goes on more evenly than the clock. */
+function pass(now = performance.now()): void {
+  const dt = Math.max(0, Math.min(1.2, (now - last) / 1000));
+  last = Math.max(last, now);
   const g = game;
   if (g && !g.over) {
     if (g.land) run(g, dt);
@@ -251,7 +275,7 @@ function pass(): void {
 }
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  pass();
+  pass(now);
   const dt = Math.min(0.1, (now - lastDraw) / 1000);
   lastDraw = now;
   const g = game;
@@ -259,7 +283,10 @@ function frame(now: number): void {
   for (const s of g.sides) s.glow = Math.max(0, s.glow - dt * 3);
   const mine = g.sides[g.me];
   chart.draw(g.grid, g.sides, mine, mine.land / ALL, dt);
-  if (++tick % 8 === 0) gauges(g);
+  if (now - gaugesAt > 180) {
+    gaugesAt = now;
+    gauges(g);
+  }
 }
 // With the page behind another one no pictures are drawn, but the others still need the sheet to run
 window.setInterval(() => performance.now() - last > 220 && pass(), 100);
@@ -335,7 +362,7 @@ const still = localStorage.getItem('opi-plain') === 'on';
 function drift(dt: number): void {
   if (!behind) {
     const land = new Land(Array.from({ length: SEATS }, () => 'normal' as const), 1e9);
-    if (!still) for (let i = 0; i < 1500; i++) land.step();
+    if (!still) for (let i = 0; i < 1000; i++) land.step();
     behind = { land, sides: land.boats.map((_, i) => ({ ...side(i, null), name: '' })), spare: 0 };
     land.news = [];
     chart.fresh();
@@ -347,8 +374,7 @@ function drift(dt: number): void {
     b.land.step();
   }
   for (const n of b.land.news) {
-    if (n.t === 'out') chart.all();
-    else eachRun(n.runs, (c) => chart.touch(c));
+    eachRun(n.runs, (c) => chart.touch(c));
   }
   b.land.news = [];
   b.land.boats.forEach((x, i) => Object.assign(b.sides[i], { x: x.x, y: x.y, a: x.a, alive: x.alive, out: x.out, trail: x.trail }));
@@ -462,7 +488,7 @@ function sit(g: Game, i: number, id: string | null): void {
 const nums = (v: unknown, most: number): v is number[] => Array.isArray(v) && v.length <= most && v.every((x) => typeof x === 'number' && Number.isInteger(x));
 const runs = (v: unknown): v is number[] => nums(v, SIZE * SIZE) && v.length % 2 === 0 && v.every((x, i) => x >= 0 && (i % 2 === 0 || v[i - 1] + x <= SIZE * SIZE));
 const seatNo = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < SEATS;
-const isNews = (n: News | null): n is News => !!n && seatNo(n.who) && (n.t === 'out' ? Number.isInteger(n.by) : (n.t === 'land' ? Number.isInteger(n.got) : n.t === 'in') && runs(n.runs));
+const isNews = (n: News | null): n is News => !!n && seatNo(n.who) && (n.t === 'out' ? Number.isInteger(n.by) && (n.to === -1 || seatNo(n.to)) && runs(n.runs) : (n.t === 'land' ? Number.isInteger(n.got) : n.t === 'in') && runs(n.runs));
 function put(g: Game, p: number[], snap: boolean): void {
   g.sides.forEach((s, i) => {
     const to = { x: p[i * 4] / 20, y: p[i * 4 + 1] / 20, a: p[i * 4 + 2] / 100 };
@@ -472,8 +498,6 @@ function put(g: Game, p: number[], snap: boolean): void {
       if (!s.out) s.trail = [];
       s.trail.push([jump ? to.x : s.to.x, jump ? to.y : s.to.y]);
     }
-    // From where it is shown now, so a late message never makes a boat jump back
-    s.from = jump ? to : { x: s.x, y: s.y, a: s.a };
     s.to = to;
     if (jump) Object.assign(s, to);
     s.alive = alive;
@@ -571,7 +595,6 @@ function hear(raw: unknown, from: string): void {
         link.send({ t: 'again', n: g.id }, g.host);
       }
       g.seq = m.s as number;
-      g.gap = Math.max(40, Math.min(300, g.gap * 0.85 + (now - g.heard) * 0.15));
       g.heard = now;
       apply(g, m.news as News[]);
       put(g, m.p, false);

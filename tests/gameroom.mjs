@@ -2,7 +2,9 @@
 // here, so no call is needed. sit() opens the page for one person; the others hear about it as they would in a room.
 import { waitFor } from './helpers.mjs';
 
-export function gameRoom(browser, siteUrl, page) {
+/** lag: how many milliseconds a message takes, a new number for each. They still arrive in order. */
+export function gameRoom(browser, siteUrl, page, lag = null) {
+  const due = new Map();
   const people = new Map();
   const errors = [];
   const HARNESS = `<!doctype html><body style="margin:0"><script>
@@ -37,7 +39,12 @@ export function gameRoom(browser, siteUrl, page) {
       tell();
       return p.evaluate((m) => window.into(m), { opi: 'game-ready', self: { id, name }, mates: mates(id), invite: null });
     });
-    await p.exposeFunction('out', (d, to) => {
+    await p.exposeFunction('out', async (d, to) => {
+      if (lag) {
+        const at = Math.max(due.get(id) ?? 0, performance.now() + lag());
+        due.set(id, at);
+        await new Promise((ok) => setTimeout(ok, at - performance.now()));
+      }
       for (const o of people.values())
         if (o.id !== id && (!to || o.id === to)) void o.page.evaluate((m) => window.into(m), { opi: 'game-msg', from: id, d: JSON.parse(d) }).catch(() => undefined);
     });

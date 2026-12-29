@@ -8957,3 +8957,55 @@ body.idle .call-stage[data-count='1'] .call-big .call-name {
     font-size: 12px;
   }
 }
+/* A game in full screen: the game takes all of it. One slim bar on top, the cameras in a narrow column you can hide. */
+#stage-game-cams,
+.stage-game-bar .game-call {
+  display: none;
+}
+.stage-game-bar .game-call.off {
+  color: #ff9d92;
+}
+body.room-full .app.gaming .topbar {
+  display: none;
+}
+body.room-full .app.gaming .stage {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  width: auto;
+  height: auto;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+body.room-full .app.gaming .stage-game {
+  padding: 0;
+}
+@media (min-width: 901px) {
+  body.room-full .app.gaming .game-call,
+  body.room-full .app.gaming #stage-game-cams {
+    display: inline-flex;
+  }
+  body.room-full:not(.game-alone) .app.gaming:not([data-layout='big']) .stage {
+    right: 176px;
+  }
+  body.room-full:not(.game-alone) .app.gaming:not([data-layout='big']) .side {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: 176px;
+    border-radius: 0;
+  }
+  body.room-full.game-alone .app.gaming:not(.crew-open):not(.chat-open) .side {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  body.room-full .app.gaming .stage {
+    height: auto;
+    inset: 0 0 74px;
+  }
+  #stage-game-full .full-word {
+    display: none;
+  }
+}
