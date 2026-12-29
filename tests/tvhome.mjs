@@ -18,7 +18,7 @@ const label = (p) => inside(p, () => GHR.chosen());
 const screen = (p) => inside(p, () => GHS.top());
 const who = (p) => inside(p, () => document.getElementById('roomWho').textContent);
 const app = (p, name) => glass(p).locator('#dockTrack > *').nth(1 + JSON.parse(DOCK).indexOf(name));
-const DOCK = '["YouTube","Free films","Stremio","A film from here","Music","Eight Ball","Pinch Shot","An app or window","Send to a real TV","Lichess"]';
+const DOCK = '["YouTube","Free films","Stremio","A film from here","Music","Eight Ball","Pinch Shot","More games","An app or window","Send to a real TV","Lichess"]';
 const press = (p, id) => p.evaluate((k) => document.getElementById(k).click(), id);
 const stageShut = (p) => p.$eval('#stage-game', (e) => e.hidden);
 

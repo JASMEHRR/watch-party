@@ -38,7 +38,7 @@
   // ---- "Original colours" icons ----
   var COLOURS = {
     'org.smarttube.stable': ['#ff5a4d', '#a3130b'], 'opi.films': ['#f2b04a', '#8a4a07'], 'com.stremio.one': ['#8b5cf6', '#4c1d95'], 'opi.file': ['#5bb0ff', '#1b4d9b'], 'opi.music': ['#2dd36f', '#0c6a36'],
-    'opi.pool': ['#23b58a', '#0a5a45'], 'opi.pinch': ['#ff8a5c', '#a43414'], 'opi.four': ['#2f9dbb', '#0f4f6c'], 'opi.memory': ['#e0a53a', '#7a4a12'], 'opi.chess': ['#8f9bb3', '#333d52'], 'opi.race': ['#e5533d', '#7a1c12'], 'opi.stocks': ['#3aa876', '#0e4a33'], 'opi.window': ['#7c8aa5', '#2f3a50'], 'local.sendtotv': ['#2563eb', '#1e3a8a']
+    'opi.pool': ['#23b58a', '#0a5a45'], 'opi.pinch': ['#ff8a5c', '#a43414'], 'opi.games': ['#2f9dbb', '#0f4f6c'], 'opi.window': ['#7c8aa5', '#2f3a50'], 'local.sendtotv': ['#2563eb', '#1e3a8a']
   };
   function icon(id) {
     var c = COLOURS[id] || ['#5d6b82', '#232c3c'], g = window.GHS && GHS.GLYPHS[id], a = room.apps().filter(function (x) { return x.id === id; })[0];

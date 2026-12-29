@@ -1070,6 +1070,7 @@ function wireRoom(): void {
     renderRoomName();
     rememberRoom(true);
   });
+  party.waitEach.onChange(() => renderAll());
   party.waitingRoom.onChange(() => {
     renderAll();
     renderPeople();
@@ -2253,6 +2254,7 @@ function muteUser(userId: string): void {
 // ---------- Waiting room: newcomers wait until the captain lets them in ----------
 const waitingScreen = $('waiting-screen');
 const waitingCheck = $<HTMLInputElement>('waiting-check');
+const eachCheck = $<HTMLInputElement>('waiting-each-check');
 const knockCard = $('knock-card');
 let wasWaiting = false;
 let mutedForWaiting = false;
@@ -2290,6 +2292,9 @@ const WAITING_KEY = 'opi-waiting-on';
 const admittedKey = () => `opi-admitted:${party.roomId}`;
 let waitingRestored = false;
 function rememberWaitingRoom(): void {
+  const each = !waitingRestored && localStorage.getItem(WAITING_KEY) === 'on' && localStorage.getItem(EACH_KEY) === 'on';
+  if (each && party.waitEach.get() !== true) party.waitEach.set(true).catch(() => undefined);
+  if (each || party.waitEach.get() === true) return everyoneWaits();
   let saved: string[] = [];
   try {
     saved = JSON.parse(localStorage.getItem(admittedKey()) || '[]');
@@ -2315,7 +2320,42 @@ function rememberWaitingRoom(): void {
   }
 }
 
+// "Every time": being let in counts for one visit. A visit is known by its connection id, which stays the same through a
+// short drop of the network and is new each time someone opens the room.
+const EACH_KEY = 'opi-waiting-each';
+const visitsKey = () => `opi-visits:${party.roomId}`;
+function visits(): Set<string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(visitsKey()) || '[]');
+    return new Set(Array.isArray(v) ? v : []);
+  } catch {
+    return new Set();
+  }
+}
+function allowVisits(ids: Iterable<string>): void {
+  const ok = visits();
+  for (const id of ids) for (const p of party.peerIdsOf(id)) ok.add(p);
+  localStorage.setItem(visitsKey(), JSON.stringify([...ok].slice(-300)));
+}
+/** On the captain's device: only people whose visit was let in stay on the list, so whoever leaves has to ask again. */
+function everyoneWaits(): void {
+  const now = party.admitted.get();
+  if (!waitingRestored) {
+    waitingRestored = true;
+    const here = [...party.present()];
+    // Taking over as captain, or opening a room that starts again: whoever is inside already stays in
+    if (localStorage.getItem(visitsKey()) === null) allowVisits(party.waitingRoom.get() === true ? here.filter((id) => now.includes(id)) : here);
+    if (party.waitingRoom.get() !== true) party.waitingRoom.set(true).catch(() => undefined);
+  }
+  const ok = visits();
+  const may = [...party.present()].filter((id) => id === party.selfId || (party.peerIdsOf(id).length > 0 && party.peerIdsOf(id).every((p) => ok.has(p))));
+  if (may.length === now.length && may.every((id) => now.includes(id))) return;
+  for (const id of now) if (!may.includes(id)) knockSeen.delete(id); // the next knock is heard again
+  party.admitted.set(may).catch(() => undefined);
+}
+
 function letIn(ids: string[]): void {
+  if (party.waitEach.get() === true) allowVisits(ids);
   const now = party.admitted.get();
   party.admitted.set([...now.filter((u) => !ids.includes(u)), ...ids]).catch((e) => toast(errorText(e), 'error'));
 }
@@ -2357,6 +2397,8 @@ function renderWaiting(): void {
   const host = party.isHost();
   if (host) rememberWaitingRoom();
   waitingCheck.checked = party.waitingRoom.get() === true;
+  eachCheck.checked = party.waitEach.get() === true;
+  eachCheck.closest('label')!.hidden = !waitingCheck.checked;
   const waiting = host ? party.waiting().filter((id) => party.profiles.get(id)) : [];
   $('waiting-list').hidden = waiting.length === 0;
   $('waiting-count').textContent = `Waiting to join (${waiting.length})`;
@@ -2413,12 +2455,34 @@ waitingCheck.addEventListener('change', () => {
   const on = waitingCheck.checked;
   // The switch stays as the captain left it, for every room they captain, until they turn it off.
   if (on) localStorage.setItem(WAITING_KEY, 'on');
-  else localStorage.removeItem(WAITING_KEY);
+  else {
+    localStorage.removeItem(WAITING_KEY);
+    localStorage.removeItem(EACH_KEY);
+    if (party.waitEach.get()) party.waitEach.set(false).catch(() => undefined);
+  }
   // Everyone here now stays in; only people who arrive later wait
   const ready = on ? party.admitted.set([...new Set([...party.admitted.get(), ...party.present()])]) : Promise.resolve();
   ready
     .then(() => party.waitingRoom.set(on))
     .then(() => toast(on ? 'Waiting room on. New people wait until you let them in.' : 'Waiting room off. Anyone with the link comes straight in.', 'ok'))
+    .catch((e) => toast(errorText(e), 'error'));
+});
+
+eachCheck.addEventListener('change', () => {
+  if (!party?.isHost()) {
+    eachCheck.checked = party?.waitEach.get() === true;
+    return;
+  }
+  const on = eachCheck.checked;
+  if (on) {
+    localStorage.setItem(EACH_KEY, 'on');
+    localStorage.removeItem(admittedKey());
+    // Whoever is in the room now stays; people still waiting keep waiting
+    allowVisits([...party.present()].filter((id) => !party.isWaiting(id)));
+  } else localStorage.removeItem(EACH_KEY);
+  party.waitEach
+    .set(on)
+    .then(() => toast(on ? 'Everyone waits every time they join, also people you let in before.' : 'People you let in come straight back in next time.', 'ok'))
     .catch((e) => toast(errorText(e), 'error'));
 });
 
@@ -5400,8 +5464,7 @@ const tvApps: TvApp[] = [
   { id: 'opi.music', name: 'Music', run: musicFromHome },
   { id: 'opi.pool', name: 'Eight Ball', run: () => playGame('pool.html') },
   { id: 'opi.pinch', name: 'Pinch Shot', run: () => playGame('play.html') },
-  { id: 'opi.four', name: 'Four in a Row', run: () => playGame('four.html') },
-  { id: 'opi.memory', name: 'Memory', run: () => playGame('memory.html') },
+  { id: 'opi.games', name: 'More games', run: () => openGames() },
   { id: 'opi.window', name: 'An app or window', run: () => presentApp() },
   { id: 'local.sendtotv', name: 'Send to a real TV', run: () => $('tv-btn').click() },
 ];

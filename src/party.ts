@@ -224,6 +224,8 @@ export class Party {
   readonly waitingRoom: SharedState<boolean>;
   /** userIds the captain let in (or who were here when the waiting room was turned on). */
   readonly admitted: SharedState<string[]>;
+  /** Being let in counts for one visit: coming back means waiting again. */
+  readonly waitEach: SharedState<boolean>;
   /** Captain-only commands such as muting someone's mic. */
   readonly hostCmd: MessageAction<{ type: 'mute' | 'lower-hand' }>;
   /** Emoji reactions that float up over the movie. */
@@ -275,6 +277,7 @@ export class Party {
     this.removed = this.room.makeState<string[]>('removed', [], { maxBytes: 8192 });
     this.waitingRoom = this.room.makeState<boolean>('waiting-room', false);
     this.admitted = this.room.makeState<string[]>('admitted', [], { maxBytes: 16384 });
+    this.waitEach = this.room.makeState<boolean>('wait-each', false);
     this.hostCmd = this.room.makeAction<{ type: 'mute' | 'lower-hand' }>('host-cmd');
     this.react = this.room.makeAction<{ emoji: string }>('react');
     this.shot = this.room.makeAction<{ how: string }>('shot');

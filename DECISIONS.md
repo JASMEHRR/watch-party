@@ -411,3 +411,5 @@
 - Eight Ball tables (29 Dec): six looks (src/pool-tables.ts). Everyone picks their own and it is not shared with the room; size and pockets are the same on all, so no table is easier. Undo: remove the table button in pool.html.
 - Eight Ball wishes (29 Dec): one wish per game, no words, only a count per person. Dares keep their words, since a dare without words is nothing. Older wishes that have words still show them until done.
 - Eight Ball physics (29 Dec): two balls are now checked along the whole way they went in a step, so thin hits count at full speed. The aim line and the shot use the same rules.
+- Waiting room, every time (29 Dec): a visit is known by its connection id, so a short network drop does not send anyone back to wait, but opening the room again does. Off by default, under the Waiting room switch. Kept on the captain's device for their next rooms.
+- TV home shows one "More games" tile for the new games, so its row stays short.

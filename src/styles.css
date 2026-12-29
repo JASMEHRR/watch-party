@@ -1714,6 +1714,10 @@ body.pip-body .chat-overlay {
 .settings-menu .eyebrow:first-child {
   margin-top: 0;
 }
+.switch-line.sub {
+  padding-left: 14px;
+  color: var(--muted);
+}
 .settings-menu .switch-line {
   font-size: 13px;
 }
