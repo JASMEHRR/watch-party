@@ -88,6 +88,8 @@ try {
     return a && b && !a.on && !b.on ? { a, b } : null;
   }, 15000);
   check('when both are done the standings show', !!standings);
+  const tallies = await Promise.all([host, friend].map((x) => x.evaluate(() => Object.values(JSON.parse(localStorage.getItem('opi-tally') ?? '{}')).map((r) => r.games['play.html'])[0])));
+  check('the tower goes in the running score of both, opposite ways round', !!tallies[0] && !!tallies[1] && tallies[0].reduce((a, b) => a + b) === 1 && [tallies[0][1], tallies[0][0], tallies[0][2]].join() === tallies[1].join(), JSON.stringify(tallies));
   check('the host can start the next level', await hf.locator('#race-start').isVisible() && (await hf.locator('#race-start').textContent()) === 'Next level');
   check('the friend waits for the host', ((await frame(friend).locator('#card-text').textContent()) || '').includes('Ann starts the next one'), await frame(friend).locator('#card-text').textContent());
   await friend.screenshot({ path: `${shots}/race-standings.png` });

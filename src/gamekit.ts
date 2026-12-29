@@ -3,8 +3,8 @@ export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.g
 
 let audio: AudioContext | null = null;
 let soundOn = localStorage.getItem('games-sound') !== 'off';
-/** A short soft knock. Deep for something heavy, bright for something small. */
-export function knock(volume = 0.4, pitch = 1400, long = 0.05): void {
+/** A short soft knock. Deep for something heavy, bright for something small. A high ring makes it sound like metal. */
+export function knock(volume = 0.4, pitch = 1400, long = 0.05, ring = 2.2): void {
   if (!soundOn) return;
   try {
     audio ??= new AudioContext();
@@ -17,14 +17,21 @@ export function knock(volume = 0.4, pitch = 1400, long = 0.05): void {
     const wood = audio.createBiquadFilter();
     wood.type = 'bandpass';
     wood.frequency.value = pitch;
-    wood.Q.value = 2.2;
+    wood.Q.value = ring;
     const gain = audio.createGain();
-    gain.gain.value = Math.min(1, volume) * 1.6;
+    gain.gain.value = Math.min(1, volume) * 1.6 * Math.sqrt(ring / 2.2); // a narrow sound is a quieter one
     src.connect(wood).connect(gain).connect(audio.destination);
     src.start();
   } catch {
     // No sound device: play on silently.
   }
+}
+/** A coin that meets something hard: a dull knock below, and three short metal rings on top. */
+export function clink(volume: number, size = 1): void {
+  knock(volume, 330 * size, 0.08, 1);
+  knock(volume * 0.8, 2350 * size, 0.26, 24);
+  knock(volume * 0.6, 3870 * size, 0.22, 28);
+  knock(volume * 0.35, 6120 * size, 0.15, 28);
 }
 export const good = () => {
   knock(0.4, 1500, 0.06);

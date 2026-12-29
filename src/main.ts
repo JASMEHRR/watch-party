@@ -5585,7 +5585,18 @@ function showGame(game: string | null): void {
   gamesFrame.hidden = !playing;
   $('games-title').textContent = playing ? GAME_NAMES[game] : 'Games';
   if (playing || gamesFrame.hasAttribute('src')) loadGame(gamesFrame, playing ? game : null);
+  $('games-score').hidden = playing;
+  if (!playing && gamesSheet.open) renderScores();
 }
+/** Your score with each person, over the list of games. Loaded the first time the panel opens. */
+function renderScores(): void {
+  void import('./scoreboard')
+    .then((m) => m.drawScores($('games-score'), gamesSheet.querySelectorAll<HTMLElement>('.game-card'), new Map(gameMates().map((x) => [x.id, x.name]))))
+    .catch(() => undefined); // offline: the games still open, just without the score
+}
+addEventListener('storage', (e) => {
+  if ((e.key === 'opi-tally' || e.key === 'pool-record') && gamesSheet.open && !$('games-list').hidden) renderScores();
+});
 function openGames(game: string | null = null): void {
   for (const id of ['settings', 'more-menu', 'fx-menu']) $<HTMLDetailsElement>(id).open = false;
   if (game && !app.hidden) return playGame(game);

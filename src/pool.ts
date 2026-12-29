@@ -5,6 +5,7 @@ import { Game, W, H, R, HEAD_X, POCKETS, BREAK_BOOST, preview, planning, groupOf
 import { RAIL, CUE_LENGTH, BallArt, colorOf, drawAimLines, drawCue, drawShadow, drawTable, smallTable } from './pool-draw';
 import { TABLES, tableNamed } from './pool-tables';
 import { connect, type GameLink } from './gamelink';
+import { COMPUTER, record as tallyUp, scoreWith } from './tally';
 import { FUN, COIN_STEPS, WORDS_MAX, words, wishes, readStake, readDeal, readTally, same, agree, honest, forWhat, coinWord, coins, addCoins, topUp, record, saveRecord, owed, owe, changeOwed, type Stake, type Deal, type Tally, type Owed } from './pool-stakes';
 import { Glide, OneEuro } from './handfilter.ts';
 import type { HandWatch } from './fx';
@@ -1136,7 +1137,7 @@ function onAgain(m: Msg): void {
 }
 
 // ---------- After a game: the score, the coins, and what somebody owes ----------
-const soloTally: Record<'computer' | 'friend', Tally> = { computer: [0, 0], friend: [0, 0] };
+const soloTally: Record<'computer' | 'friend', Tally> = { computer: scoreWith('pool.html', COMPUTER).slice(0, 2) as Tally, friend: [0, 0] };
 /** This game is already in the score. */
 let counted = false;
 let outcome = '';
@@ -1155,11 +1156,13 @@ function settle(): void {
   const won = game.winner;
   const t = tallyNow();
   t[won] = Math.min(9999, t[won] + 1);
+  if (mode === 'computer') tallyUp('pool.html', COMPUTER, 'Computer', won === 0 ? 1 : -1);
   if (mode !== 'room' || !table || table.mySeat === -1) return;
   const me = table.mySeat;
   const opp = table.seats[1 - me];
   const mine = won === me;
-  saveRecord(opp, t[me], t[1 - me]);
+  tallyUp('pool.html', opp, link?.nameOf(opp) ?? '', mine ? 1 : -1);
+  saveRecord(opp, t[me], t[1 - me]); // this is the count both agreed on, so it has the last word
   const d = table.deal;
   if (d.k === 'coins') {
     const now = addCoins(mine ? d.n : -d.n);

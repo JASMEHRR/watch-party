@@ -1,6 +1,7 @@
 // The racing page: my car, the computer's cars or everyone in the room, and the card in between.
 // In a room each screen drives its own car and sends where it is twelve times a second.
 import { $, knock, good, soundButton, load, save } from './gamekit';
+import { COMPUTER, record } from './tally';
 import { connect, type GameLink } from './gamelink';
 import { TRACKS, Track, Car, Driver, places, clock, turn, LAPS, STEP, type Level, type Pedals } from './race-engine';
 import { COLORS, Scene, drawMap, outline, type Shown } from './race-draw';
@@ -215,7 +216,12 @@ function finish(r: Race): void {
   const home = (o: Other) => o.gone || o.now.done > 0;
   if (!r.first && (r.me.done || r.others.some((o) => o.now.done))) r.first = performance.now();
   const late = r.first > 0 && performance.now() - r.first > 60000;
-  if (!r.over && r.me.done && (r.others.every(home) || r.mode === 'computer' || late)) r.over = true;
+  if (!r.over && r.me.done && (r.others.every(home) || r.mode === 'computer' || late)) {
+    r.over = true;
+    // Against the computer only first place wins. In a room it counts with each person: who was home first.
+    if (r.mode === 'computer') record('race.html', COMPUTER, 'Computer', table(r)[0].me ? 1 : -1);
+    else if (r.mode === 'room') for (const o of r.others) if (!o.gone || o.now.done) record('race.html', o.id, o.name, o.now.done ? (Math.sign(o.now.done - r.me.done) as 1 | -1 | 0) : 1);
+  }
   if (!r.me.done || (r.shownEnd && $('results').dataset.sig === sig(r))) return;
   if (!r.shownEnd) {
     r.shownEnd = true;

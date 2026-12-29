@@ -232,6 +232,8 @@ async function room() {
   check('mate on both screens', (await ann.state()).over === 'mate' && (await ben.state()).over === 'mate');
   await soon(async () => (await ann.sees('#card')) && (await ben.sees('#card')));
   check('it says who won', (await ann.text('#card-title')) === 'Ben won' && (await ben.text('#card-title')) === 'You won');
+  const tallies = await Promise.all([ann, ben, cat].map((x) => x.f().evaluate(() => Object.values(JSON.parse(localStorage.getItem('opi-tally') ?? '{}')).map((r) => r.name + r.games['chess.html']).join())));
+  check('the win goes in the running score, not for someone who watched', tallies.join('|') === 'Ben0,1,0|Ann1,0,0|', tallies.join('|'));
   await ann.click('#vs-room');
   await ben.click('#vs-room');
   await soon(async () => (await ann.state()).side === -1);

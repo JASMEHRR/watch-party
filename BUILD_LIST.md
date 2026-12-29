@@ -98,3 +98,4 @@ Open, by design (tell me if you want any closed):
 54. done "add the option to turn on waiting room each time someo joins"
 
 55. done "add theo otipn t oconnect ai for note taking", then "try mus" "emuse" (Muse first)
+56. done "keep a tally of the scroe from each game in the gaming section so tat it becomes fun and change up the connect four colors they arent distint enough and better sounds and looking of the coins"

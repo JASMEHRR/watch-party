@@ -2,6 +2,7 @@
 import { Anchor, Bell, Bird, Castle, Compass, Crown, Feather, Fish, Flame, Gem, Key, LifeBuoy, Map as Chart, Moon, Sailboat, Shell, Snowflake, Star, Sun, Telescope, TreePalm, Umbrella, Waves, Wind, createElement as icon, type IconNode } from 'lucide';
 import { $, knock, good, soundButton, load, save, newSeed } from './gamekit';
 import { RoomTable } from './table';
+import { COMPUTER, record, scoreWith } from './tally';
 import { Pairs, SIZES, Recall, type Level } from './memory-engine';
 
 const HOW = 'Turn over two cards. A pair is yours, and you go again.';
@@ -102,9 +103,14 @@ function turn(i: number, quick: boolean): void {
   render();
   if (game.over) {
     const g = game;
+    const vs = rival();
+    const seat = mode === 'room' && table.mySeat === 1 ? 1 : 0;
+    if (vs) record('memory.html', vs.id, vs.name, Math.sign(g.found[seat] - g.found[1 - seat]) as 1 | -1 | 0);
     window.setTimeout(() => game === g && ended(), quick ? 0 : 900);
   } else if (what !== 'miss') computer();
 }
+/** Who this game counts against: not two people on one screen, and not a game I only watch. */
+const rival = (): { id: string; name: string } | null => (mode === 'computer' ? { id: COMPUTER, name: 'Computer' } : mode === 'room' ? table.rival : null);
 function computer(): void {
   const g = game;
   if (!g || mode !== 'computer' || g.turn !== 1 || g.over || closing) return;
@@ -123,7 +129,9 @@ function ended(): void {
   } else {
     const [a, b] = g.found;
     $('card-title').textContent = a === b ? 'A draw' : `${names[a > b ? 0 : 1]} won`;
-    $('card-text').textContent = `${names[0]} ${a}, ${names[1]} ${b}`;
+    const vs = rival();
+    const s = vs && scoreWith('memory.html', vs.id);
+    $('card-text').textContent = `${names[0]} ${a}, ${names[1]} ${b}${vs && s ? `. Games won: you ${s[0]}, ${vs.name} ${s[1]}` : ''}`;
   }
   $('card').hidden = false;
   table.render();

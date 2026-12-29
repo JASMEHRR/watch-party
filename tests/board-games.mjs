@@ -100,6 +100,10 @@ async function four() {
   await ann.click('.col:nth-child(1)');
   check('Four: the win shows for both', !!(await soon(async () => (await ann.sees('#card')) && (await ben.sees('#card')))) && (await ann.text('#card-title')) === 'You won' && (await ben.text('#card-title')) === 'Ann won', await ben.text('#card-title'));
   await ann.page.screenshot({ path: `${shots}/four-won.png` });
+  const kept = (who) => who.f().evaluate(() => JSON.parse(localStorage.getItem('opi-tally') ?? '{}'));
+  const [ka, kb, kc] = [await kept(ann), await kept(ben), await kept(cal)];
+  check('Four: the win is kept on both sides, once', ka.b?.games['four.html'].join() === '1,0,0' && ka.b.name === 'Ben' && kb.a?.games['four.html'].join() === '0,1,0', JSON.stringify([ka, kb]));
+  check('Four: someone who only watched has no score from it', !Object.keys(kc).length, JSON.stringify(kc));
   await ann.click('#vs-room');
   await soon(async () => (await ben.text('#card-text')).includes('wants a rematch'));
   await ben.click('#vs-room');

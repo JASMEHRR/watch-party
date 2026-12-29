@@ -1,6 +1,7 @@
 // The chess page: lessons in small steps on one side, a real game on the other.
 import { $, knock, good, bad, soundButton, load, save } from './gamekit';
 import { RoomTable } from './table';
+import { COMPUTER, record, scoreWith } from './tally';
 import { Chess, thinking, uci, sq, type Level, type Move, type Side } from './chess-engine';
 import { Board } from './chess-board';
 import { UNITS, fits } from './chess-lessons';
@@ -153,6 +154,13 @@ const myTurn = (): Side | 0 => {
 const board = new Board(new Chess(), myTurn, (m) => (mode === 'room' ? table.move(uci(m)) : play(uci(m), false)));
 $('felt').append(board.root);
 
+/** Who this game counts against: not two people on one screen, and not a game I only watch. */
+const rival = (): { id: string; name: string } | null => (mode === 'computer' ? { id: COMPUTER, name: 'Computer' } : mode === 'room' ? table.rival : null);
+/** Puts this finished game in the score, or takes it back out. */
+function count(undo = false): void {
+  const vs = rival();
+  if (vs && game && over) record('chess.html', vs.id, vs.name, over !== 'mate' ? 0 : game.turn < 0 === mySide > 0 ? 1 : -1, undo);
+}
 function play(name: string, quick: boolean): void {
   const m = game?.find(name);
   if (!game || !m) return;
@@ -163,6 +171,7 @@ function play(name: string, quick: boolean): void {
   if (!quick) knock(took ? 0.65 : 0.45, took ? 520 : 900, took ? 0.08 : 0.05);
   if (over) {
     if (over === 'mate') wins[game.turn < 0 ? 0 : 1]++;
+    count();
     const g = game;
     window.setTimeout(() => game === g && over && ended(), quick ? 0 : 1300);
     if (!quick) window.setTimeout(good, 300);
@@ -197,6 +206,11 @@ function fresh(who: [string, string], m: typeof mode, side: Side | 0): void {
   names = who;
   mode = m;
   mySide = side;
+  const vs = rival();
+  if (vs) {
+    const [w, l] = scoreWith('chess.html', vs.id);
+    wins = side > 0 ? [w, l] : [l, w];
+  }
   round++;
   game = new Chess();
   over = null;
@@ -246,6 +260,7 @@ $('back').addEventListener('click', () => {
   // Against the computer both moves go, so it is my turn again
   const all = game.history.map(uci);
   if (over === 'mate') wins[game.turn < 0 ? 0 : 1]--;
+  count(true);
   all.pop();
   if (mode === 'computer' && all.length && (all.length % 2 ? -1 : 1) !== mySide) all.pop();
   game = new Chess();

@@ -72,6 +72,12 @@ export class RoomTable<M> {
   get mySeat(): 0 | 1 | -1 {
     return this.table?.mySeat ?? -1;
   }
+  /** Who I am playing in the room; null when I watch or play here. */
+  get rival(): { id: string; name: string } | null {
+    if (!this.table || this.table.mySeat === -1) return null;
+    const id = this.table.seats[1 - this.table.mySeat];
+    return { id, name: this.nameOf(id) };
+  }
   get linked(): { mates: number } | null {
     return this.link && { mates: this.link.mates.length };
   }

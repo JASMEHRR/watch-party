@@ -3,6 +3,7 @@
 import { HandWatch } from './fx';
 import { LEVELS, PinchShot, WORLD_H, WORLD_W, type SlingState } from './sling';
 import { connect, type GameLink } from './gamelink';
+import { record } from './tally';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -464,6 +465,9 @@ function checkAllDone(): void {
   const r = race;
   if (!r.ids.every((id) => (r.racers.get(id)?.state ?? 'playing') !== 'playing')) return;
   r.on = false;
+  // Every tower counts, with each person: who took more points on it.
+  const mine = link && r.ids.includes(link.self.id) ? r.racers.get(link.self.id) : undefined;
+  if (link && mine) for (const id of r.ids) if (id !== link.self.id) record('play.html', id, nameOf(id), Math.sign(mine.pts - (r.racers.get(id)?.pts ?? 0)) as 1 | -1 | 0);
   const ranked = [...r.ids].sort((a, b) => (r.racers.get(b)?.total ?? 0) - (r.racers.get(a)?.total ?? 0));
   const lead = nameOf(ranked[0]);
   const last = r.level >= LEVELS.length - 1;

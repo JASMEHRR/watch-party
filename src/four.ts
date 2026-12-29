@@ -1,5 +1,6 @@
 // Four in a Row: the board on the page, against the computer, on one screen, or with someone in the room.
-import { $, knock, good, soundButton, load, save } from './gamekit';
+import { $, knock, clink, bad, soundButton, load, save } from './gamekit';
+import { COMPUTER, record, scoreWith } from './tally';
 import { RoomTable } from './table';
 import { Four, think, COLS, ROWS, type Level } from './four-engine';
 
@@ -22,6 +23,7 @@ for (let c = 0; c < COLS; c++) {
   b.setAttribute('aria-label', `Column ${c + 1}`);
   b.addEventListener('click', () => mine(c));
   b.addEventListener('pointerenter', () => point(c));
+  b.addEventListener('focus', () => point(c));
   board.append(b);
   cols.push(b);
 }
@@ -37,7 +39,10 @@ const myTurn = (): boolean => {
   if (mode === 'room') return table.mySeat === game.turn;
   return mode === 'friend' || person(game.turn) === 0;
 };
+/** Shows my coin above a column, and where it would land. */
 function point(c: number): void {
+  if (game) board.dataset.next = String(person(game.turn));
+  if (cols[c] && game?.legal(c)) cols[c].style.setProperty('--land', String(ROWS - 1 - [...game.cells.slice(c * ROWS, (c + 1) * ROWS)].filter(Boolean).length));
   cols.forEach((b, i) => b.classList.toggle('aimed', i === c && myTurn() && !!game?.legal(c)));
 }
 function mine(c: number): void {
@@ -54,18 +59,41 @@ function play(c: number, quick: boolean): void {
   coin.style.setProperty('--r', String(ROWS - 1 - row));
   coin.dataset.at = String(c * ROWS + row);
   cols[c].append(coin);
-  if (!quick) window.setTimeout(() => knock(0.5, 520, 0.09), 190 + (ROWS - row) * 34);
+  if (!quick) {
+    // As long as a real fall that far, then one small bounce. The sound follows the same clock (games.css: drop).
+    const ms = 230 * Math.sqrt(ROWS - row);
+    coin.style.setProperty('--t', `${ms}ms`);
+    knock(0.12, 2600, 0.07, 1.2);
+    const size = (who ? 1.12 : 1) * (1 + row * 0.025);
+    window.setTimeout(() => clink(0.55, size), ms * 0.62);
+    window.setTimeout(() => clink(0.16, size * 1.1), ms);
+  }
   point(-1);
   render();
   if (game.over) {
-    if (game.line) for (const i of game.line) board.querySelector(`[data-at="${i}"]`)?.classList.add('won');
     if (game.winner !== null) wins[person(game.winner)]++;
+    const vs = rival();
+    const iWon = game.winner !== null && person(game.winner) === me();
+    if (vs) record('four.html', vs.id, vs.name, game.winner === null ? 0 : iWon ? 1 : -1);
     render();
     const g = game;
-    window.setTimeout(() => game === g && ended(), quick ? 0 : 1100);
-    if (!quick) window.setTimeout(good, 620);
+    const landed = quick ? 0 : 230 * Math.sqrt(ROWS - row);
+    board.classList.toggle('won-by', !!g.line);
+    g.line?.forEach((i, n) => {
+      const c = board.querySelector<HTMLElement>(`[data-at="${i}"]`);
+      window.setTimeout(() => {
+        if (game !== g || !c) return;
+        c.classList.add('won');
+        if (!quick) clink(0.4, 1 + n * 0.09);
+      }, landed + n * 120);
+    });
+    if (!quick && vs && !iWon) window.setTimeout(bad, landed + 620);
+    window.setTimeout(() => game === g && ended(), quick ? 0 : landed + 1250);
   } else computer();
 }
+/** Who this game counts against. Two people on one screen, and games I only watch, are not in my score. */
+const rival = (): { id: string; name: string } | null => (mode === 'computer' ? { id: COMPUTER, name: 'Computer' } : mode === 'room' ? table.rival : null);
+const me = (): 0 | 1 => (mode === 'room' && table.mySeat === 1 ? 1 : 0);
 function computer(): void {
   const g = game;
   if (!g || mode !== 'computer' || g.over || person(g.turn) !== 1) return;
@@ -80,7 +108,13 @@ function fresh(who: [string, string], m: typeof mode, starts: 0 | 1): void {
   names = who;
   mode = m;
   first = starts;
+  const vs = rival();
+  if (vs) {
+    const [w, l] = scoreWith('four.html', vs.id);
+    wins = me() ? [l, w] : [w, l];
+  }
   game = new Four();
+  board.classList.remove('won-by');
   board.querySelectorAll('.coin').forEach((e) => e.remove());
   $('card').hidden = true;
   render();
@@ -143,6 +177,7 @@ $('restart').addEventListener('click', () => {
   table.leave();
   game = null;
   board.querySelectorAll('.coin').forEach((e) => e.remove());
+  board.classList.remove('won-by');
   $('card-title').textContent = 'Four in a Row';
   $('card-text').textContent = HOW;
   $('card').hidden = false;

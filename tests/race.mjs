@@ -143,6 +143,8 @@ async function room() {
   const rows = (x, me) => x.f().evaluate((n) => [...document.querySelectorAll('#results li')].map((l) => l.textContent.replace('You', n)), me);
   const [ra, rb] = [await rows(ann, 'Ann'), await rows(ben, 'Ben')];
   check('both screens agree on the result', ra.length === 3 && ra.join() === rb.join(), `${ra} | ${rb}`);
+  const tallies = await Promise.all([ann, ben].map((x) => x.f().evaluate(() => Object.values(JSON.parse(localStorage.getItem('opi-tally') ?? '{}')).map((r) => r.name + r.games['race.html']).join())));
+  check('the race counts between the two who finished, opposite ways round', tallies.join('|') === (ra[0].startsWith('Ann') ? 'Ben1,0,0|Ann0,1,0' : 'Ben0,1,0|Ann1,0,0'), tallies.join('|'));
   await ben.click('#vs-room');
   await soon(() => ann.sees('#join-room'));
   check('racing again goes the same way', /Join Ben/.test(await ann.text('#join-room')));
