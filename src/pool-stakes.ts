@@ -1,7 +1,7 @@
 // What a game of Eight Ball is played for, and what is remembered after it: the score between the same two people,
 // pretend coins, and the wishes and dares somebody still owes. Everything is kept on this device only.
 
-/** What one person puts up. For a wish or a dare the text is what they want if they win; empty means they say it after. */
+/** What one person puts up. For a dare the text is what they want if they win; empty means they say it after. A wish has no text: it is only counted. */
 export type Stake = { k: 'fun' } | { k: 'coins'; n: number } | { k: 'wish' | 'dare'; t: string };
 /** What both agreed to. The two texts go by seat: t[0] is what seat 0 gets for winning. */
 export type Deal = { k: 'fun' } | { k: 'coins'; n: number } | { k: 'wish' | 'dare'; t: [string, string] };
@@ -22,13 +22,13 @@ export const words = (v: unknown): string => (typeof v === 'string' ? v.replace(
 export function readStake(v: unknown): Stake {
   const s = v as { k?: unknown; n?: unknown; t?: unknown } | null;
   if (s?.k === 'coins' && isCount(s.n, COINS_MAX) && s.n > 0) return { k: 'coins', n: s.n };
-  if (s?.k === 'wish' || s?.k === 'dare') return { k: s.k, t: words(s.t) };
+  if (s?.k === 'wish' || s?.k === 'dare') return { k: s.k, t: s.k === 'dare' ? words(s.t) : '' };
   return FUN;
 }
 export function readDeal(v: unknown): Deal {
   const s = v as { k?: unknown; n?: unknown; t?: unknown } | null;
   if (s?.k === 'coins' && isCount(s.n, COINS_MAX) && s.n > 0) return { k: 'coins', n: s.n };
-  if ((s?.k === 'wish' || s?.k === 'dare') && Array.isArray(s.t)) return { k: s.k, t: [words(s.t[0]), words(s.t[1])] };
+  if ((s?.k === 'wish' || s?.k === 'dare') && Array.isArray(s.t)) return { k: s.k, t: s.k === 'dare' ? [words(s.t[0]), words(s.t[1])] : ['', ''] };
   return FUN;
 }
 export function readTally(v: unknown): Tally {
@@ -108,7 +108,7 @@ export function saveRecord(id: string, me: number, them: number): void {
 export interface Owed {
   id: string;
   k: 'wish' | 'dare';
-  /** What was asked for; empty until the winner says it. */
+  /** What was asked for; empty until the winner says it. Wishes stay empty (some older ones still have words). */
   t: string;
   /** The other person. */
   who: string;
@@ -123,6 +123,8 @@ export function owed(): Owed[] {
   const list = load<Owed[]>('pool-owed', []);
   return Array.isArray(list) ? list.filter(isOwed) : [];
 }
+/** How many wishes are open between me and this person: the ones I owe (mine), or the ones owed to me. */
+export const wishes = (who: string, mine: boolean): number => owed().filter((o) => o.k === 'wish' && !o.t && !o.done && o.who === who && o.mine === mine).length;
 export function owe(o: Owed): void {
   const list = owed().filter((x) => x.id !== o.id);
   list.push(o);

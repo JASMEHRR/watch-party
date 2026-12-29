@@ -50,15 +50,16 @@ try {
         return g;
       });
       const c = await p.evaluate(() => window.opiPool.toScreen(window.opiPool.state().cue.x, window.opiPool.state().cue.y));
-      await p.mouse.click(c.x + 120, c.y + 40);
-      await p.mouse.move(c.x + 120, c.y + 40); // the line in front of the white can be pulled as well
+      const to = c.x > p.viewportSize().width / 2 ? -1 : 1; // towards the middle, so it is always on the table
+      await p.mouse.click(c.x + 120 * to, c.y + 40);
+      await p.mouse.move(c.x + 120 * to, c.y + 40); // the line in front of the white can be pulled as well
       await p.mouse.down();
-      await p.mouse.move(c.x + 20, c.y + 7, { steps: 6 });
+      await p.mouse.move(c.x + 20 * to, c.y + 7, { steps: 6 });
       await p.mouse.up();
     }
     await waitFor(async () => (await st(p)).phase !== 'rolling', 25000);
   }
-  check('the computer takes its turn', computerShot);
+  check('the computer takes its turn', computerShot, JSON.stringify(await st(p)).slice(0, 400));
   await waitFor(async () => (await st(p)).phase !== 'rolling', 25000);
 
   // Sound switch

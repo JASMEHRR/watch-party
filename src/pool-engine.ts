@@ -201,10 +201,20 @@ function bounce(b: Ball, nx: number, ny: number, ev: ShotEvents): void {
   if (ev.firstHit !== null) ev.railAfterHit = true;
 }
 
+/** Where each ball was when this step began, and whether it went straight since then. */
+const fromX = new Float64Array(16);
+const fromY = new Float64Array(16);
+const straight = new Uint8Array(16);
+
 /** Moves the table on by one fixed step and records what happened. */
 export function step(balls: Ball[], ev: ShotEvents, dt = STEP): void {
-  for (const b of balls) {
+  for (let i = 0; i < balls.length; i++) {
+    const b = balls[i];
+    fromX[i] = b.x;
+    fromY[i] = b.y;
+    straight[i] = 1;
     if (b.potted || !isMoving(b)) continue;
+    const rails = ev.rails;
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     cloth(b, dt);
@@ -242,6 +252,7 @@ export function step(balls: Ball[], ev: ShotEvents, dt = STEP): void {
       b.y = jy + (dy / d) * R;
       bounce(b, dx / d, dy / d, ev);
     }
+    if (ev.rails !== rails) straight[i] = 0;
   }
   // Ball on ball.
   for (let i = 0; i < balls.length; i++) {
@@ -254,14 +265,47 @@ export function step(balls: Ball[], ev: ShotEvents, dt = STEP): void {
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const d2 = dx * dx + dy * dy;
-      if (d2 >= 4 * R * R || d2 === 0) continue;
-      touch(a, b, dx, dy, d2, dt, ev);
+      if (d2 === 0) continue;
+      if (d2 >= NEAR * NEAR) continue;
+      if (!(straight[i] && straight[j] && met(a, b, i, j, dx, dy, dt, ev))) {
+        if (d2 >= 4 * R * R) continue;
+        touch(a, b, dx, dy, d2, dt, ev);
+      }
+      straight[i] = straight[j] = 0;
     }
   }
 }
 
+/** Two balls further apart than this cannot have met within one step, however fast they are. */
+const NEAR = 2 * R + 2 * MAX_SPEED * BREAK_BOOST * STEP;
+
 /**
- * Two balls met during this step. Fast balls overlap by then, and the angle they really met at decides where they go,
+ * A fast ball that clips another one thinly is already past it when the step ends, moving away again or with no overlap
+ * left to see. This looks at the whole way both went and finds the point where they touched, so a thin hit counts at any
+ * speed instead of going straight through.
+ */
+function met(a: Ball, b: Ball, i: number, j: number, dx: number, dy: number, dt: number, ev: ShotEvents): boolean {
+  const sx = fromX[j] - fromX[i];
+  const sy = fromY[j] - fromY[i];
+  const mx = dx - sx;
+  const my = dy - sy;
+  const m2 = mx * mx + my * my;
+  const closing = -(sx * mx + sy * my);
+  if (closing <= 0) return false; // moving apart
+  const root = closing * closing - m2 * (sx * sx + sy * sy - 4 * R * R);
+  if (root <= 0) return false; // they pass without touching
+  const at = (closing - Math.sqrt(root)) / m2;
+  if (at < 0 || at > 1) return false;
+  a.x = fromX[i] + (a.x - fromX[i]) * at;
+  a.y = fromY[i] + (a.y - fromY[i]) * at;
+  b.x = fromX[j] + (b.x - fromX[j]) * at;
+  b.y = fromY[j] + (b.y - fromY[j]) * at;
+  collide(a, b, dt * (1 - at), ev);
+  return true;
+}
+
+/**
+ * The same for two that already hit something else in this step, or lay touching. Fast balls overlap by then, and the angle they really met at decides where they go,
  * so both are taken back to the moment they touched. This is what makes the aim line true.
  */
 function touch(a: Ball, b: Ball, dx: number, dy: number, d2: number, dt: number, ev: ShotEvents): void {
@@ -278,6 +322,11 @@ function touch(a: Ball, b: Ball, dx: number, dy: number, d2: number, dt: number,
   a.y -= a.vy * back;
   b.x -= b.vx * back;
   b.y -= b.vy * back;
+  collide(a, b, back, ev);
+}
+
+/** The hit itself, with both balls where they touched; back is the time that was left of the step. */
+function collide(a: Ball, b: Ball, back: number, ev: ShotEvents): void {
   const ex = b.x - a.x;
   const ey = b.y - a.y;
   const d = Math.sqrt(ex * ex + ey * ey) || 1;
@@ -290,7 +339,7 @@ function touch(a: Ball, b: Ball, dx: number, dy: number, d2: number, dt: number,
     b.x += (nx * overlap) / 2;
     b.y += (ny * overlap) / 2;
   }
-  const vn = wx * nx + wy * ny;
+  const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
   if (vn < 0) {
     const jn = (-(1 + BALL_E) * vn) / 2;
     a.vx -= jn * nx;
@@ -370,6 +419,8 @@ export class Game {
   winner: 0 | 1 | null = null;
   message = '';
   events: ShotEvents = newEvents();
+  /** Time already shown on screen but not yet played: less than one step. */
+  lag = 0;
   /** While a break runs: its power (0 to 1), a seed taken from the shot, and the steps since it reached the rack. */
   private burst: { power: number; seed: number; steps: number } | null = null;
 
@@ -424,6 +475,7 @@ export class Game {
     struck(this.cue, vx, vy, spin);
     this.burst = this.breakShot ? { power: Math.min(1, Math.hypot(vx, vy) / (MAX_SPEED * BREAK_BOOST)), seed: Math.round(Math.abs(vy) * 1000 + Math.abs(vx)) + 1, steps: 0 } : null;
     this.events = newEvents();
+    this.lag = 0;
     this.phase = 'rolling';
     return true;
   }
@@ -440,13 +492,17 @@ export class Game {
   /** Moves the table on; call often while rolling. Ends the shot when everything stops. */
   advance(dt: number): void {
     if (this.phase !== 'rolling') return;
-    let t = 0;
-    while (t < dt && moving(this.balls)) {
+    // What is left over waits for the next frame, so the balls run at the same pace on every screen.
+    this.lag += dt;
+    while (this.lag >= STEP && moving(this.balls)) {
       step(this.balls, this.events);
       if (this.burst && this.events.hits && ++this.burst.steps === 6) this.scatter();
-      t += STEP;
+      this.lag -= STEP;
     }
-    if (!moving(this.balls)) this.endShot();
+    if (!moving(this.balls)) {
+      this.lag = 0;
+      this.endShot();
+    }
   }
 
   /**
@@ -464,8 +520,9 @@ export class Game {
       const push = (260 + 560 * random()) * power * power;
       if (b.id === 0 || b.potted || Math.hypot(b.vx, b.vy) > push) continue;
       const angle = Math.atan2(b.y - FOOT_SPOT.y, b.x - cx) + (way - 0.5) * 1.6;
-      b.vx = Math.cos(angle) * push;
-      b.vy = Math.sin(angle) * push;
+      // Rounded, because browsers differ in the last digit and a break would grow that into another table.
+      b.vx = Math.round(Math.cos(angle) * push * 1000) / 1000;
+      b.vy = Math.round(Math.sin(angle) * push * 1000) / 1000;
     }
   }
 
@@ -503,7 +560,9 @@ export class Game {
         const legalWin = !foul && groupBefore !== null && ownLeftBefore === 0;
         this.winner = legalWin ? me : them;
         this.phase = 'over';
-        this.message = legalWin ? `${verb(player.name, 'sinks', 'sink')} the eight and ${player.name === 'You' ? 'win' : 'wins'}!` : `${player.name} sank the eight too early. ${verb(this.players[them].name, 'wins', 'win')}!`;
+        const onEight = groupBefore !== null && ownLeftBefore === 0;
+        const how = !onEight ? 'sank the eight too early' : scratch ? 'scratched on the eight' : 'fouled on the eight';
+        this.message = legalWin ? `${verb(player.name, 'sinks', 'sink')} the eight and ${player.name === 'You' ? 'win' : 'wins'}!` : `${player.name} ${how}. ${verb(this.players[them].name, 'wins', 'win')}!`;
         return;
       }
     }

@@ -1,6 +1,7 @@
 // Eight Ball's looks: the table (drawn once and kept), balls that really turn as they roll, the cue and the aim lines.
 import './roundrect';
 import { W, H, R, HEAD_X, POCKETS, type Ball, type Preview } from './pool-engine';
+import { TABLES, type TableLook } from './pool-tables';
 
 export const RAIL = 46; // cushion and wood around the playing area, in table units
 
@@ -33,17 +34,17 @@ const CUSHIONS: Array<Array<[number, number]>> = (() => {
 })();
 
 /** Draws the whole empty table, in table units, on ctx. */
-function paintTable(ctx: CanvasRenderingContext2D): void {
+function paintTable(ctx: CanvasRenderingContext2D, look: TableLook): void {
   const box = (inset: number, r: number) => {
     ctx.beginPath();
     ctx.roundRect(-RAIL + inset, -RAIL + inset, W + (RAIL - inset) * 2, H + (RAIL - inset) * 2, r);
   };
   // Wood, with a little grain
   const wood = ctx.createLinearGradient(0, -RAIL, 0, H + RAIL);
-  wood.addColorStop(0, '#8a5733');
-  wood.addColorStop(0.08, '#5f3820');
-  wood.addColorStop(0.92, '#4c2b18');
-  wood.addColorStop(1, '#2f1a0e');
+  wood.addColorStop(0, look.wood[0]);
+  wood.addColorStop(0.08, look.wood[1]);
+  wood.addColorStop(0.92, look.wood[2]);
+  wood.addColorStop(1, look.wood[3]);
   box(0, 34);
   ctx.fillStyle = wood;
   ctx.fill();
@@ -69,45 +70,31 @@ function paintTable(ctx: CanvasRenderingContext2D): void {
   ctx.lineWidth = 1.4;
   ctx.stroke();
   box(22, 16);
-  ctx.strokeStyle = 'rgba(232, 190, 110, 0.5)';
+  ctx.strokeStyle = look.inlay;
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
   // The bed under everything
-  ctx.fillStyle = '#062c36';
+  ctx.fillStyle = look.bed;
   ctx.beginPath();
   ctx.roundRect(BACK - 3, BACK - 3, W - 2 * (BACK - 3), H - 2 * (BACK - 3), 8);
   ctx.fill();
   const cloth = ctx.createRadialGradient(W / 2, H * 0.44, 60, W / 2, H / 2, W * 0.62);
-  cloth.addColorStop(0, '#2199a6');
-  cloth.addColorStop(0.55, '#177a8a');
-  cloth.addColorStop(1, '#0d5464');
+  cloth.addColorStop(0, look.cloth[0]);
+  cloth.addColorStop(0.55, look.cloth[1]);
+  cloth.addColorStop(1, look.cloth[2]);
   ctx.fillStyle = cloth;
   ctx.fillRect(-4, -4, W + 8, H + 8);
-  // A compass rose woven into the cloth: our table, not anyone else's
+  // The table's own picture, woven faintly into the cloth
   ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.clip();
   ctx.translate(W / 2, H / 2);
-  ctx.globalAlpha = 0.09;
-  ctx.fillStyle = '#eafcff';
-  ctx.strokeStyle = '#eafcff';
+  ctx.globalAlpha = look.faint;
+  ctx.fillStyle = ctx.strokeStyle = look.ink;
   ctx.lineWidth = 2;
-  for (const r of [92, 84]) {
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  for (let i = 0; i < 8; i++) {
-    ctx.save();
-    ctx.rotate((i * Math.PI) / 4);
-    const tall = i % 2 ? 50 : 80;
-    ctx.beginPath();
-    ctx.moveTo(0, -tall);
-    ctx.lineTo(i % 2 ? 9 : 13, -13);
-    ctx.lineTo(0, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
+  look.motif(ctx);
   ctx.restore();
   // Head line and spots
   ctx.strokeStyle = 'rgba(255,255,255,0.16)';
@@ -132,9 +119,9 @@ function paintTable(ctx: CanvasRenderingContext2D): void {
     };
     const [a, b, c, d] = poly;
     const g = ctx.createLinearGradient((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[1] === b[1] ? (a[0] + b[0]) / 2 : (c[0] + d[0]) / 2, a[1] === b[1] ? c[1] : (a[1] + b[1]) / 2);
-    g.addColorStop(0, '#2aa0ad');
-    g.addColorStop(0.2, '#157685');
-    g.addColorStop(1, '#0a4350');
+    g.addColorStop(0, look.cushion[0]);
+    g.addColorStop(0.2, look.cushion[1]);
+    g.addColorStop(1, look.cushion[2]);
     ctx.save();
     ctx.shadowColor = 'rgba(0, 16, 24, 0.55)';
     ctx.shadowBlur = 10;
@@ -143,7 +130,7 @@ function paintTable(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = g;
     ctx.fill();
     ctx.restore();
-    ctx.strokeStyle = 'rgba(190, 245, 250, 0.35)';
+    ctx.strokeStyle = look.nose;
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(...a);
@@ -154,9 +141,9 @@ function paintTable(ctx: CanvasRenderingContext2D): void {
   // Pockets: a brass lip, a leather ring, and a drop into the dark
   for (const p of POCKETS) {
     const lip = ctx.createLinearGradient(p.x - 30, p.y - 30, p.x + 30, p.y + 30);
-    lip.addColorStop(0, '#f3d28a');
-    lip.addColorStop(0.5, '#a97a34');
-    lip.addColorStop(1, '#5d3f16');
+    lip.addColorStop(0, look.metal[0]);
+    lip.addColorStop(0.5, look.metal[1]);
+    lip.addColorStop(1, look.metal[2]);
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.r + 4.5, 0, Math.PI * 2);
     ctx.fillStyle = lip;
@@ -189,17 +176,31 @@ function paintTable(ctx: CanvasRenderingContext2D): void {
 
 let tableArt: HTMLCanvasElement | null = null;
 let tableScale = 0;
-/** The table, painted once per size. ctx is already in table units. */
-export function drawTable(ctx: CanvasRenderingContext2D, scale: number): void {
-  if (!tableArt || Math.abs(scale - tableScale) > 0.001) {
+let tableLook: TableLook = TABLES[0];
+/** A whole table on a small canvas of its own, for picking one. */
+export function smallTable(look: TableLook, width: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  const k = width / (W + RAIL * 2);
+  c.width = Math.round(width);
+  c.height = Math.round((H + RAIL * 2) * k);
+  const x = c.getContext('2d')!;
+  x.scale(k, k);
+  x.translate(RAIL, RAIL);
+  paintTable(x, look);
+  return c;
+}
+/** The table, painted once per size and look. ctx is already in table units. */
+export function drawTable(ctx: CanvasRenderingContext2D, scale: number, look: TableLook): void {
+  if (!tableArt || look !== tableLook || Math.abs(scale - tableScale) > 0.001) {
     tableArt = document.createElement('canvas');
     tableArt.width = Math.ceil((W + RAIL * 2) * scale);
     tableArt.height = Math.ceil((H + RAIL * 2) * scale);
     const c = tableArt.getContext('2d')!;
     c.scale(scale, scale);
     c.translate(RAIL, RAIL);
-    paintTable(c);
+    paintTable(c, look);
     tableScale = scale;
+    tableLook = look;
   }
   ctx.save();
   ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';

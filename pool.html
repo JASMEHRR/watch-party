@@ -19,10 +19,12 @@
       <p class="deal" id="deal" hidden></p>
       <div class="tools">
         <button type="button" class="icon" id="camera" aria-label="Play with your hand on the camera" title="Play with your hand on the camera" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg></button>
+        <button type="button" class="icon" id="table-btn" aria-label="Change the table" title="Change the table" aria-expanded="false" aria-controls="tables"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 9.5v5M18 9.5v5M12 9v.01M12 15v.01"/></svg></button>
         <button type="button" class="icon" id="restart" aria-label="New game" title="New game (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg></button>
         <button type="button" class="icon" id="sound" aria-label="Sound" title="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button>
       </div>
     </header>
+    <div class="tables" id="tables" role="group" aria-label="Tables" hidden></div>
     <div class="shot-tools" id="shot-tools" hidden>
       <div class="power" id="power" role="slider" aria-label="Power. Pull down and let go to shoot" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" title="Pull down, let go to shoot"><i></i></div>
       <button type="button" class="spin-btn" id="spin-btn" aria-label="Spin on the white" title="Spin on the white"><i></i></button>

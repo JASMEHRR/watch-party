@@ -2,9 +2,10 @@
 // In a room it also plays someone else there: each side runs the same table from the same rack, the shooter sends
 // the exact strike, and when the balls stop the shooter's table is the one everyone keeps.
 import { Game, W, H, R, HEAD_X, POCKETS, BREAK_BOOST, preview, planning, groupOf, rng, still, MAX_SPEED, type Ball, type Player, type Phase, type Group, type Plan, type Preview, type Spin } from './pool-engine';
-import { RAIL, CUE_LENGTH, BallArt, colorOf, drawAimLines, drawCue, drawShadow, drawTable } from './pool-draw';
+import { RAIL, CUE_LENGTH, BallArt, colorOf, drawAimLines, drawCue, drawShadow, drawTable, smallTable } from './pool-draw';
+import { TABLES, tableNamed } from './pool-tables';
 import { connect, type GameLink } from './gamelink';
-import { FUN, COIN_STEPS, WORDS_MAX, words, readStake, readDeal, readTally, same, agree, honest, forWhat, coinWord, coins, addCoins, topUp, record, saveRecord, owed, owe, changeOwed, type Stake, type Deal, type Tally, type Owed } from './pool-stakes';
+import { FUN, COIN_STEPS, WORDS_MAX, words, wishes, readStake, readDeal, readTally, same, agree, honest, forWhat, coinWord, coins, addCoins, topUp, record, saveRecord, owed, owe, changeOwed, type Stake, type Deal, type Tally, type Owed } from './pool-stakes';
 import { Glide, OneEuro } from './handfilter.ts';
 import type { HandWatch } from './fx';
 
@@ -105,6 +106,35 @@ $('sound').addEventListener('click', () => {
   renderSound();
 });
 renderSound();
+
+// ---------- The table you play on: everyone picks their own, it only changes the looks ----------
+let look = tableNamed(localStorage.getItem('pool-table'));
+const tablesEl = $('tables');
+function showTables(on: boolean): void {
+  if (on && !tablesEl.childElementCount)
+    for (const t of TABLES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.table = t.id;
+      b.append(smallTable(t, 220), t.name);
+      b.addEventListener('click', () => {
+        look = t;
+        localStorage.setItem('pool-table', t.id);
+        markTable();
+      });
+      tablesEl.append(b);
+    }
+  markTable();
+  tablesEl.hidden = !on;
+  $('table-btn').setAttribute('aria-expanded', String(on));
+}
+function markTable(): void {
+  for (const b of tablesEl.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.table === look.id));
+}
+$('table-btn').addEventListener('click', () => showTables(tablesEl.hidden === true));
+addEventListener('pointerdown', (e) => {
+  if (!tablesEl.hidden && !(e.target as Element).closest('#tables, #table-btn')) showTables(false);
+});
 
 // ---------- Starting and ending ----------
 function start(m: 'computer' | 'friend'): void {
@@ -258,11 +288,13 @@ const SWING = 170; // closer to the white than this many screen pixels, a drag t
 /** Where the drag began (from), where it was last (at), and how far it has been. */
 type Drag =
   | { kind: 'pull'; from: At; full: number }
-  | { kind: 'grab'; from: At; behind: boolean; tap: boolean }
-  | { kind: 'turn'; from: At; at: At; moved: number }
+  | { kind: 'grab'; from: At; behind: boolean; tap: boolean; since: number }
+  | { kind: 'turn'; from: At; at: At; moved: number; since: number }
   | { kind: 'place' }
   | { kind: 'bar'; y: number };
 let drag: Drag | null = null;
+/** A quick press that slipped a little is still a click: the cue points where it was pressed. */
+const isClick = (d: Drag): d is Extract<Drag, { kind: 'turn' }> => d.kind === 'turn' && (d.moved < 7 || (d.moved < 16 && performance.now() - d.since < 220));
 
 const myTurn = () =>
   !!game &&
@@ -320,8 +352,8 @@ function pressAt(px: number, py: number, reach: number): void {
   aim ??= firstAim();
   aim.power = 0;
   const on = overCue(px, py, reach);
-  if (on) drag = { kind: 'grab', from, behind: on === 'cue', tap: on === 'line' || onBall(px, py) };
-  else drag = { kind: 'turn', from, at: from, moved: 0 };
+  if (on) drag = { kind: 'grab', from, behind: on === 'cue', tap: on === 'line' || onBall(px, py), since: performance.now() };
+  else drag = { kind: 'turn', from, at: from, moved: 0, since: performance.now() };
 }
 /** The mouse or finger moved while down. */
 function dragTo(px: number, py: number): void {
@@ -341,7 +373,7 @@ function dragTo(px: number, py: number): void {
     if (far < 7) return;
     const b = backwards();
     const back = (mx * b.x + my * b.y) / far > (drag.behind ? 0.45 : 0.8);
-    drag = back ? pullFrom(drag.from) : { kind: 'turn', from: drag.from, at: drag.from, moved: far };
+    drag = back ? pullFrom(drag.from) : { kind: 'turn', from: drag.from, at: drag.from, moved: far, since: drag.since };
   }
   if (drag.kind === 'pull') {
     const b = backwards();
@@ -364,7 +396,7 @@ function releaseAt(): void {
   if (d.kind === 'pull' || d.kind === 'bar') {
     if (aim.power > 0.03) return takeShot(aim.angle, aim.power);
     aim.power = 0;
-  } else if ((d.kind === 'turn' && d.moved < 7) || (d.kind === 'grab' && d.tap)) aim.angle = angleTo(d.from.x, d.from.y); // a click points the cue there
+  } else if (isClick(d) || (d.kind === 'grab' && (d.tap || (performance.now() - d.since < 220 && !nearCue(d.from.x, d.from.y, R * 2.2))))) aim.angle = angleTo(d.from.x, d.from.y); // a click points the cue there, also where the stick itself lay in the way
 }
 canvas.addEventListener('pointerdown', (e) => {
   $('spin-pop').hidden = true;
@@ -690,12 +722,12 @@ function frame(now: number): void {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  bg.addColorStop(0, '#12273a');
-  bg.addColorStop(1, '#070d17');
+  bg.addColorStop(0, look.room[0]);
+  bg.addColorStop(1, look.room[1]);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   setWorldTransform();
-  drawTable(ctx, view.s * view.dpr);
+  drawTable(ctx, view.s * view.dpr, look);
   const balls = game?.balls ?? demoBalls;
   followBalls(balls, dt, now);
   if (game?.ballInHand && game.phase === 'aim' && !game.shooter.computer) {
@@ -728,8 +760,10 @@ function frame(now: number): void {
     drawBallAt(d.id, d.x + (d.px - d.x) * Math.min(1, t * 1.6), d.y + (d.py - d.y) * Math.min(1, t * 1.6), 1 - 0.35 * t);
     ctx.globalAlpha = 1;
   }
-  for (const b of balls) if (!b.potted) drawShadow(ctx, b.x, b.y);
-  for (const b of balls) if (!b.potted) drawBallAt(b.id, b.x, b.y);
+  // The table moves in fixed steps; the little time since the last one is drawn as well, so balls glide on any screen.
+  const lag = game?.phase === 'rolling' ? game.lag : 0;
+  for (const b of balls) if (!b.potted) drawShadow(ctx, b.x + b.vx * lag, b.y + b.vy * lag);
+  for (const b of balls) if (!b.potted) drawBallAt(b.id, b.x + b.vx * lag, b.y + b.vy * lag);
   drawAim(now);
   requestAnimationFrame(frame);
 }
@@ -881,22 +915,22 @@ function leaveTable(): void {
 let pick: Stake['k'] = 'fun';
 let pickCoins = 100;
 const wordsIn = $<HTMLInputElement>('stake-words');
-const theirWords = (s: Stake | null | undefined): string => (s && (s.k === 'wish' || s.k === 'dare') ? s.t : '');
+const theirWords = (s: Stake | null | undefined): string => (s?.k === 'dare' ? s.t : '');
 /** What I put up myself. */
 function myStake(): Stake {
   if (pick === 'coins') return { k: 'coins', n: Math.min(pickCoins, coins()) };
-  return pick === 'fun' ? FUN : { k: pick, t: words(wordsIn.value) };
+  return pick === 'fun' ? FUN : { k: pick, t: pick === 'dare' ? words(wordsIn.value) : '' };
 }
 /** Saying yes to what they offered: never more coins than I have, and my own words beside theirs. */
 function yesTo(s: Stake): Stake {
   if (s.k === 'coins') return { k: 'coins', n: Math.min(s.n, coins()) };
-  return s.k === 'fun' ? FUN : { k: s.k, t: words(wordsIn.value) };
+  return s.k === 'fun' ? FUN : { k: s.k, t: s.k === 'dare' ? words(wordsIn.value) : '' };
 }
 for (const b of $('stake-kinds').querySelectorAll<HTMLButtonElement>('button'))
   b.addEventListener('click', () => {
     pick = b.dataset.kind as Stake['k'];
     renderRoomButtons();
-    if (pick === 'wish' || pick === 'dare') wordsIn.focus();
+    if (pick === 'dare') wordsIn.focus();
   });
 for (const b of $('stake-coins').querySelectorAll<HTMLButtonElement>('button'))
   b.addEventListener('click', () => {
@@ -925,7 +959,7 @@ function confirmNow(): { from: string; stake: Stake } | null {
 function sayWords(from: string, s: Stake): string {
   const t = theirWords(s);
   const name = nameOf(from);
-  return t ? `If ${name} wins, ${s.k === 'dare' ? 'your dare' : 'the wish'}: "${t}"` : `If ${name} wins, ${name} names the ${s.k} after.`;
+  return t ? `If ${name} wins, your dare: "${t}"` : `If ${name} wins, ${name} names the dare after.`;
 }
 
 function renderRoomButtons(): void {
@@ -934,7 +968,7 @@ function renderRoomButtons(): void {
   const offer = offerNow();
   const confirm = confirmNow();
   const busy = !!hosting || !!joining || !!again.mine;
-  const words = (k: string) => k === 'wish' || k === 'dare';
+  const words = (k: string) => k === 'dare';
   if (here && topUp()) showTip('You ran out of coins, so here are 500 more.', 6000);
   $('levels').hidden = busy || !!offer || !!opp;
 
@@ -963,11 +997,16 @@ function renderRoomButtons(): void {
     b.disabled = Number(b.dataset.coins) > have;
   }
   wordsIn.hidden = !words(kind);
-  wordsIn.placeholder = kind === 'dare' ? 'Your dare for the loser' : 'Your wish if you win';
+  wordsIn.placeholder = 'Your dare for the loser';
   wordsIn.setAttribute('aria-label', wordsIn.placeholder);
   const note = $('stake-note');
   note.hidden = kind === 'fun' || (kind === 'coins' && !choosing);
-  note.textContent = kind === 'coins' ? `Pretend coins, not real money. You have ${have.toLocaleString('en-IN')}.` : 'Leave it empty to say it after you win. You both see it before you play.';
+  note.textContent =
+    kind === 'coins'
+      ? `Pretend coins, not real money. You have ${have.toLocaleString('en-IN')}.`
+      : kind === 'wish'
+        ? 'The loser owes the winner one wish. They add up here, nothing to write.'
+        : 'Leave it empty to say it after you win. You both see it before you play.';
 
   const vsRoom = $('vs-room');
   vsRoom.hidden = !here || busy || (!!offer && offer.from !== opp);
@@ -1103,6 +1142,10 @@ let counted = false;
 let outcome = '';
 const tallyNow = (): Tally => (mode === 'room' ? (table?.tally ?? [0, 0]) : soloTally[mode]);
 const debt = (o: Owed): string => {
+  if (o.k === 'wish' && !o.t) {
+    const n = wishes(o.who, o.mine);
+    return o.mine ? `You owe ${o.name} ${n === 1 ? 'a wish' : `${n} wishes`}.` : `${o.name} owes you ${n === 1 ? 'a wish' : `${n} wishes`}.`;
+  }
   const what = o.t ? `: "${o.t}"` : '';
   return o.mine ? `You owe ${o.name} a ${o.k}${what || `. ${o.name} says what it is.`}` : `${o.name} owes you a ${o.k}${what || '. Say what it is.'}`;
 };
@@ -1146,7 +1189,13 @@ function renderScore(): void {
   if (d) deal.textContent = forWhat(d).replace(/^f/, 'F');
 }
 function renderOwed(): void {
-  const open = owed().filter((o) => !o.done);
+  // Wishes are only counted: one line for each person, with the oldest wish behind its button.
+  const lines = new Set<string>();
+  const open = owed().filter((o) => {
+    if (o.done) return false;
+    const line = o.k === 'wish' && !o.t ? `${o.who} ${o.mine}` : o.id;
+    return !lines.has(line) && !!lines.add(line);
+  });
   $('owed').hidden = !open.length || !!hosting || !!joining || !!again.mine;
   const typing = document.activeElement instanceof HTMLInputElement && $('owed-list').contains(document.activeElement);
   if ($('owed').hidden || typing) return;
@@ -1163,7 +1212,7 @@ function renderOwed(): void {
         b.addEventListener('click', act);
         li.append(b);
       };
-      if (!o.t && !o.mine) {
+      if (o.k === 'dare' && !o.t && !o.mine) {
         const box = document.createElement('input');
         box.type = 'text';
         box.maxLength = WORDS_MAX;
@@ -1182,7 +1231,7 @@ function renderOwed(): void {
         });
         button('Say it', say);
       } else
-        button(o.mine ? 'I did it' : 'Done', () => {
+        button(o.k === 'wish' && !o.t ? (o.mine ? 'I did one' : 'Used one') : o.mine ? 'I did it' : 'Done', () => {
           if (changeOwed(o.id, o.who, { done: true })) tellOwed(o.who);
           renderOwed();
         });
@@ -1200,10 +1249,10 @@ function onOwed(list: unknown, from: string): void {
   for (const raw of list.slice(0, 40) as { id?: unknown; t?: unknown; done?: unknown }[]) {
     if (typeof raw?.id !== 'string') continue;
     const o = owed().find((x) => x.id === raw.id && x.who === from);
-    const t = words(raw.t);
+    const t = o?.k === 'dare' ? words(raw.t) : ''; // wishes have no words
     // Only the winner says what it is, so words are taken for what I owe, never for what is owed to me.
     if (o?.mine && !o.t && t && changeOwed(o.id, from, { t })) showTip(`${nameOf(from)} says your ${o.k}: "${t}"`, 9000);
-    if (o && raw.done === true && changeOwed(o.id, from, { done: true })) showTip(`${nameOf(from)} marked a ${o.k} as done.`, 6000);
+    if (o && raw.done === true && changeOwed(o.id, from, { done: true })) showTip(`${nameOf(from)} marked a ${o.k} as ${o.k === 'wish' && !o.mine ? 'granted' : 'done'}.`, 6000);
   }
   renderOwed();
 }
@@ -1629,6 +1678,7 @@ renderSound();
       groups: game.players.map((p) => p.group),
       onTable: game.balls.filter((b) => !b.potted).length,
       cue: { x: game.cue.x, y: game.cue.y },
+      table: look.id,
       rot: view.rot,
       mode,
       seat: table?.mySeat ?? null,

@@ -116,22 +116,43 @@ try {
   check('the coins change hands once', (await score(ann)).coins === 1250 && (await score(ben)).coins === 750, `${(await score(ann)).coins} ${(await score(ben)).coins}`);
   check('and the card says it', (await text(ben, '#card-text')).includes('You lost 250 coins. You have 750.'), await text(ben, '#card-text'));
 
-  // ---- A wish, with words on both sides: each has to see the other's first
-  await press(ben, '[data-kind="wish"]');
+  // ---- A dare, with words on both sides: each has to see the other's first
+  await press(ben, '[data-kind="dare"]');
   await ben.f().fill('#stake-words', 'You make the chai all week <b>x</b>');
-  await ben.page.screenshot({ path: `${shots}/stake-wish-phone.png` });
+  await ben.page.screenshot({ path: `${shots}/stake-dare-phone.png` });
   await press(ben, '#vs-room');
   await soon(() => seen(ann, '#offer'));
-  check('the wish is read before saying yes', (await text(ann, '#offer')) === 'Ben wants a rematch for a wish. If Ben wins, the wish: "You make the chai all week <b>x</b>"', await text(ann, '#offer'));
+  check('the dare is read before saying yes', (await text(ann, '#offer')) === 'Ben wants a rematch for a dare. If Ben wins, your dare: "You make the chai all week <b>x</b>"', await text(ann, '#offer'));
   await ann.f().fill('#stake-words', 'Sing in the chat');
   await press(ann, '#vs-room');
   await soon(() => seen(ben, '#deal-yes'));
-  check('it does not start before the other has read mine too', (await table(ann)).phase === 'over' && (await text(ben, '#offer')) === 'If Ann wins, the wish: "Sing in the chat"' && (await text(ann, '#card-text')).includes('reading your wish'), await text(ann, '#card-text'));
+  check('it does not start before the other has read mine too', (await table(ann)).phase === 'over' && (await text(ben, '#offer')) === 'If Ann wins, your dare: "Sing in the chat"' && (await text(ann, '#card-text')).includes('reading your dare'), await text(ann, '#card-text'));
   await ben.page.screenshot({ path: `${shots}/stake-deal-phone.png` });
   await press(ben, '#deal-yes');
   check('then it starts', !!(await playing(ann, ben)) && JSON.stringify((await score(ann)).deal) === JSON.stringify((await score(ben)).deal));
   await end(both, ann);
-  check('the loser owes it and both have it on the list', (await text(ben, '#owed-list')).includes('You owe Ann a wish: "Sing in the chat"') && (await text(ann, '#owed-list')).includes('Ben owes you a wish: "Sing in the chat"'), await text(ben, '#owed-list'));
+  check('the loser owes it and both have it on the list', (await text(ben, '#owed-list')).includes('You owe Ann a dare: "Sing in the chat"') && (await text(ann, '#owed-list')).includes('Ben owes you a dare: "Sing in the chat"'), await text(ben, '#owed-list'));
+
+  // ---- Wishes are only counted: nothing to write, and nothing to read before it starts
+  for (const [n, line] of [[1, 'a wish'], [2, '2 wishes'], [3, '3 wishes']]) {
+    await press(ben, '[data-kind="wish"]');
+    if (n === 1) {
+      check('a wish has nothing to write', !(await seen(ben, '#stake-words')) && (await text(ben, '#stake-note')).includes('one wish'), await text(ben, '#stake-note'));
+      await ben.page.screenshot({ path: `${shots}/stake-wish-phone.png` });
+    }
+    await press(ben, '#vs-room');
+    await soon(() => seen(ann, '#offer'));
+    if (n === 1) check('the offer just says for a wish', (await text(ann, '#offer')) === 'Ben wants a rematch for a wish.' && !(await seen(ann, '#stake-words')), await text(ann, '#offer'));
+    await press(ann, '#vs-room');
+    if (!(await playing(ann, ben))) check(`wish game ${n} starts at once`, false);
+    await end(both, ann);
+    check(`the loser owes ${line}, in one line`, (await text(ben, '#owed-list')).includes(`You owe Ann ${line}.`) && (await text(ann, '#owed-list')).includes(`Ben owes you ${line}.`) && (await ann.f().locator('#owed-list li', { hasText: 'wish' }).count()) === 1, await text(ann, '#owed-list'));
+  }
+  await ann.page.screenshot({ path: `${shots}/stake-wishes-lap.png` });
+  await ann.f().locator('#owed-list li', { hasText: 'wishes' }).locator('button').click();
+  check('using one leaves two, on both sides', !!(await soon(async () => (await text(ann, '#owed-list')).includes('2 wishes') && (await text(ben, '#owed-list')).includes('2 wishes'))), await text(ben, '#owed-list'));
+  await ben.f().locator('#owed-list li', { hasText: 'wishes' }).locator('button').click();
+  check('doing one leaves one, on both sides', !!(await soon(async () => (await text(ann, '#owed-list')).includes('owes you a wish.') && (await text(ben, '#owed-list')).includes('Ann a wish.'))), await text(ann, '#owed-list'));
 
   // ---- A dare with nothing written: the winner says it after
   await press(ann, '[data-kind="dare"]');
@@ -169,10 +190,10 @@ try {
   if (asked) await press(asked[0], '#vs-room');
   check('and it starts with what was asked', !!(await playing(ann, ben)) && (await score(ann)).deal.k === (await score(ben)).deal.k && (await score(ann)).deal.k !== 'fun', JSON.stringify((await score(ann)).deal));
 
-  // Both write a wish without having seen the other's: each has to say yes before it starts
+  // Both write a dare without having seen the other's: each has to say yes before it starts
   await end(both, ann);
   for (const [p, w] of [[ann, 'Cook dinner'], [ben, 'Wash the car']]) {
-    await press(p, '[data-kind="wish"]');
+    await press(p, '[data-kind="dare"]');
     await p.f().fill('#stake-words', w);
   }
   await together([ann, '#vs-room'], [ben, '#vs-room']);
@@ -181,7 +202,7 @@ try {
   await sleep(300);
   const early = (await table(ann)).phase === 'aim';
   await press(ben, '#deal-yes');
-  check('two wishes written at the same moment wait for both to say yes', !early && !!(await playing(ann, ben)) && (await score(ann)).deal.t.slice().sort().join() === 'Cook dinner,Wash the car', JSON.stringify((await score(ann)).deal));
+  check('two dares written at the same moment wait for both to say yes', !early && !!(await playing(ann, ben)) && (await score(ann)).deal.t.slice().sort().join() === 'Cook dinner,Wash the car', JSON.stringify((await score(ann)).deal));
 
   // ---- Leaving halfway, and the list and score after coming back
   const was = await score(ben);
@@ -189,8 +210,12 @@ try {
   people.delete('b2');
   tellMates();
   check('leaving halfway: nobody wins and nothing is owed', !!(await soon(async () => (await text(ann, '#card-title')) === 'Ben left')) && (await text(ann, '#card-text')).includes('nothing is owed'), await text(ann, '#card-text'));
+  const open = async () => (await score(ann)).owed.filter((o) => !o.done);
+  const before2 = await open();
   await ann.f().locator('#owed-list li', { hasText: 'Sing' }).locator('button').click();
-  check('something can be crossed off while the other is away', (await score(ann)).owed.filter((o) => !o.done).length === 0);
+  await ann.f().locator('#owed-list li', { hasText: 'a wish' }).locator('button').click();
+  const after2 = await open();
+  check('something can be crossed off while the other is away', after2.length === before2.length - 2 && after2.every((o) => o.k === 'dare' && !o.t.includes('Sing')), JSON.stringify(after2));
   const kept = await ann.f().evaluate(() => JSON.parse(localStorage.getItem('pool-record')).b2);
   check('the score stays on the device', kept.me + kept.them === was.tally[0] + was.tally[1], JSON.stringify(kept));
 

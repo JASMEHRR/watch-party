@@ -109,6 +109,14 @@ g.shoot(aimAt(g, ghost[0], ghost[1]), 0.6);
 g.finish();
 check('sinking the eight after clearing your group wins', g.winner === 0, g.message);
 
+// The eight and the white both go down: that has its own name
+const both = setup({ 0: [900, 400], 8: [940, 440] });
+both.players[0].group = 'solids';
+both.players[1].group = 'stripes';
+both.shoot(Math.PI / 4, 0.7, { x: 0, y: 1 });
+both.finish();
+check('the white following the eight down is called a scratch on the eight', both.winner === 1 && both.message === 'Ann scratched on the eight. Ben wins!', both.message);
+
 // Placing the white
 g = new Game(players(), rng(2));
 check('on the break the white stays behind the head line', !g.placeCue(400, 250) && g.placeCue(200, 150));
@@ -195,6 +203,44 @@ const soft = setup({ 0: [300, 250], 3: [400, 250], 12: [600, 100] });
 soft.shoot(0, 0.12);
 soft.finish();
 check('a hit where nothing reaches a cushion is a foul', soft.turn === 1 && soft.message.includes('cushion'), soft.message);
+
+// Thin cuts at every power: the white has to hit what the aim line says it hits, and send it the way the line shows
+let through = 0;
+let wide = 0;
+let thin = 0;
+const dice = rng(42);
+for (let i = 0; i < 3000; i++) {
+  const [bx, by] = [100 + dice() * 800, 100 + dice() * 300];
+  const far = 60 + dice() * 300;
+  const way = dice() * Math.PI * 2;
+  const [cx, cy] = [bx - Math.cos(way) * far, by - Math.sin(way) * far];
+  if (cx < R || cx > W - R || cy < R || cy > H - R) continue;
+  const g = setup({ 0: [cx, cy], 3: [bx, by] });
+  const cut = ((40 + dice() * 45) * Math.PI) / 180;
+  const angle = way + Math.asin((Math.sin(cut) * 2 * R) / far);
+  const pv = preview(g.balls, angle, 1);
+  if (!pv.ball || pv.object.length < 2) continue;
+  g.shoot(angle, 1);
+  while (g.phase === 'rolling' && !g.events.hits && !g.events.rails) g.advance(1 / 240);
+  thin++;
+  if (!g.events.hits) through++;
+  else {
+    const b = g.balls.find((x) => x.id === 3);
+    const d = Math.atan2(b.vy, b.vx) - Math.atan2(pv.object[1].y - pv.object[0].y, pv.object[1].x - pv.object[0].x);
+    wide = Math.max(wide, Math.abs(Math.atan2(Math.sin(d), Math.cos(d))));
+  }
+}
+check('a hard thin cut never goes through the ball', thin > 1000 && through === 0, `${through} of ${thin}`);
+check('and the ball leaves exactly along the line', wide < 0.0017, String(wide));
+
+// The same time passes on every screen, whatever its speed
+const paced = [30, 60, 90, 144, 240].map((hz) => {
+  const g = setup({ 0: [100, 250], 3: [900, 60] });
+  g.shoot(0, 0.3);
+  for (let i = 0; i < hz / 2; i++) g.advance(1 / hz);
+  return g.cue.x;
+});
+check('balls run at the same pace on slow and fast screens', Math.max(...paced) - Math.min(...paced) < 4, paced.map((x) => x.toFixed(1)).join(' '));
 
 console.log(`\n${state.passed} passed, ${state.failed} failed`);
 process.exit(state.failed ? 1 : 0);

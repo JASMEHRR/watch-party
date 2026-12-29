@@ -19,6 +19,13 @@ async function mouse() {
   await p.goto(siteUrl + 'pool.html');
   await p.click('[data-level="hard"]');
   check('the computer has three levels and remembers the pick', (await p.getAttribute('[data-level="hard"]', 'aria-pressed')) === 'true' && (await p.evaluate(() => localStorage.getItem('pool-level'))) === 'hard');
+  // The tables: six looks, kept for next time, and the balls stay where they are
+  await p.click('#table-btn');
+  check('there are six tables to pick from', (await p.locator('#tables button').count()) === 6 && (await p.getAttribute('[data-table="lagoon"]', 'aria-pressed')) === 'true');
+  await p.click('[data-table="midnight"]');
+  check('picking one changes the table at once and is remembered', (await p.getAttribute('[data-table="midnight"]', 'aria-pressed')) === 'true' && (await p.evaluate(() => localStorage.getItem('pool-table'))) === 'midnight');
+  await p.mouse.click(300, 700);
+  check('a click elsewhere closes the list', !(await p.isVisible('#tables')));
   await p.click('#vs-friend');
   check('the power bar and the spin ball are there', (await p.isVisible('#power')) && (await p.isVisible('#spin-btn')));
   const rack = await at(p, 750, 250);
@@ -34,6 +41,13 @@ async function mouse() {
   check('a click points the cue there and does not shoot', Math.abs((await aim(p)).angle - want) < 0.002 && (await st(p)).phase === 'aim', JSON.stringify(await aim(p)));
   const lines = await p.evaluate(() => window.opiPool.lines());
   check('lines show where both balls go', lines.ball !== null && lines.object > 1 && lines.white.length > 1, JSON.stringify(lines));
+  // A click on a spot the stick lies over aims there as well
+  const kept = (await aim(p)).angle;
+  const under = await p.evaluate((a) => { const c = window.opiPool.state().cue; return window.opiPool.toScreen(c.x - Math.cos(a) * 150, c.y - Math.sin(a) * 150); }, kept);
+  await p.mouse.click(under.x, under.y);
+  const flipped = (await aim(p)).angle - kept;
+  check('a click under the stick turns the cue there', Math.abs(Math.abs(Math.atan2(Math.sin(flipped), Math.cos(flipped))) - Math.PI) < 0.01, String(flipped));
+  await p.mouse.click(rack.x, rack.y - 6);
   // Taking the cue itself, off its middle and with a shaky hand: the aim must not move at all.
   const held = (await aim(p)).angle;
   await p.mouse.move(white.x - 90, white.y + 9);
