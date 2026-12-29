@@ -102,3 +102,5 @@ Open, by design (tell me if you want any closed):
 57. done "the scorring in the point shoot is very bad" (Pinch Shot) "the eight ball pool sucks the ball in rather than them falling" "add more games" "add better backdrops in games"
 58. done "there is still alot of bugs" (hunt through the games and the room, fix what turns up; ask which ones they hit) Found and fixed: the downloads list showed the old list for a moment, the die moved while waiting to be tapped. The rest of the hunt passed.
 59. done "make the coin purple as rupanzel reffren" (the blue Four in a Row coin: purple with a golden flower)
+60. done "in fullscreen i cant press buttons"
+61. doing "learn scribble it and build it then make paper io" (study skribbl.io and bring Sketch It up to it; then a land-grabbing game like Paper.io, own name and look)

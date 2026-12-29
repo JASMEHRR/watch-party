@@ -8903,3 +8903,57 @@ body.idle .call-stage[data-count='1'] .call-big .call-name {
     width: 190px;
   }
 }
+
+/* ---------- Full screen: the whole room goes full, so every button stays in reach ---------- */
+@media (max-width: 900px) {
+  /* On a phone the picture takes all of it, with the bars and the small cameras over it */
+  body.room-full .app[data-layout='big']:not(.gaming):not(.on-call) .stage {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    width: auto;
+    height: auto;
+    max-height: none;
+    aspect-ratio: auto;
+    border: 0;
+    border-radius: 0;
+  }
+  body.room-full .app[data-layout='big']:not(.gaming):not(.on-call) .topbar,
+  body.room-full .app[data-layout='big']:not(.gaming):not(.on-call) .dock {
+    z-index: 6;
+  }
+  body.room-full .app[data-layout='big']:not(.gaming):not(.on-call):not(.crew-open):not(.chat-open) .side {
+    display: none;
+  }
+  body.room-full .app[data-layout='big']:not(.gaming) .stage:not(:fullscreen) .cam-float:not([hidden]) {
+    display: flex;
+    top: 70px;
+    max-height: 150px;
+  }
+  body.room-full .app[data-layout='big']:not(.gaming) .movie-controls {
+    bottom: 84px;
+  }
+  /* A game gets the room the cameras had */
+  body.room-full .app.gaming .side {
+    display: none;
+  }
+  body.room-full .app.gaming .stage {
+    height: calc(100dvh - 150px);
+  }
+}
+@media (max-width: 480px) {
+  .stage-game-bar {
+    gap: 4px;
+  }
+  .stage-game-bar > b {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .stage-game-bar > .btn.mini {
+    flex: none;
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+}

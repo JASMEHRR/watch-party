@@ -2963,7 +2963,12 @@ function renderScreens(): void {
       big.type = 'button';
       big.className = 'make-host';
       big.textContent = 'Full screen';
-      big.addEventListener('click', () => el.requestFullscreen().catch(() => undefined));
+      big.addEventListener('click', () => {
+        // The first shared screen goes on the big screen, with every button still there. Another one goes full by itself.
+        if (el.ownerDocument !== document || document.fullscreenElement || shownShares()[0]?.[0] !== userId) return void el.requestFullscreen().catch(() => undefined);
+        toggleFullscreen();
+        moveShare(true);
+      });
       const move = document.createElement('button');
       move.type = 'button';
       move.className = 'make-host share-move';
@@ -4097,11 +4102,32 @@ $('sync-btn').addEventListener('click', async () => {
   await refreshClock();
   syncViewer(true);
 });
+/** You asked for full screen here (the magic effects have their own), and the room is full. */
+let fullAsked = false;
+let roomFull = false;
 function toggleFullscreen(): void {
   const doc = stage.ownerDocument; // the pop-out window has its own document
-  if (doc.fullscreenElement) doc.exitFullscreen().catch(() => undefined);
-  else stage.requestFullscreen().catch(() => toast('Full screen is not available here.', 'error'));
+  if (doc.fullscreenElement) return void doc.exitFullscreen().catch(() => undefined);
+  const no = () => toast('Full screen is not available here.', 'error');
+  const whole = doc === document && !tvMode;
+  const el = whole ? document.documentElement : stage;
+  if (!el.requestFullscreen) return no();
+  // The whole room goes full, not only the big screen: buttons outside a full screen element cannot be pressed
+  fullAsked = whole;
+  el.requestFullscreen().catch(() => {
+    fullAsked = false;
+    no();
+  });
 }
+document.addEventListener('fullscreenchange', () => {
+  const on = fullAsked && document.fullscreenElement === document.documentElement;
+  if (!document.fullscreenElement) fullAsked = false;
+  if (on === roomFull) return;
+  roomFull = on;
+  document.body.classList.toggle('room-full', on);
+  for (const id of ['fullscreen-btn', 'mc-full', 'stage-game-full']) $(id).title = on ? 'Leave full screen' : 'Full screen';
+  applyLayout();
+});
 $('fullscreen-btn').addEventListener('click', toggleFullscreen);
 $('tap-btn').addEventListener('click', () => {
   tapOverlay.hidden = true;
@@ -4478,7 +4504,7 @@ const earthrise: EarthriseHost = {
   state: () => {
     const m = party?.movie.get() ?? null;
     const run = mayRunViz();
-    const wide = app.dataset.layout === 'big' && !document.fullscreenElement && window.innerWidth > 900;
+    const wide = app.dataset.layout === 'big' && document.fullscreenElement !== stage && window.innerWidth > 900;
     return {
       song: vizSong(),
       pos: vizPosition(),
@@ -5610,10 +5636,7 @@ $('games-btn').addEventListener('click', () => openGames());
 $('lobby-games-btn').addEventListener('click', () => openGames());
 $('stage-game-list').addEventListener('click', () => openGames());
 $('stage-game-close').addEventListener('click', closeStageGame);
-$('stage-game-full').addEventListener('click', () => {
-  if (document.fullscreenElement) void document.exitFullscreen();
-  else stage.requestFullscreen().catch(() => undefined);
-});
+$('stage-game-full').addEventListener('click', toggleFullscreen);
 
 // ---------- Games with the room: the open game reaches the others through this page ----------
 /** The game page that said hello from the frame, so messages for it can go in. */
@@ -5822,7 +5845,7 @@ const callFills = (picked: Layout): boolean => (picked === 'split' || picked ===
 /** The layout you picked, also while the cameras stand in for it. */
 const layoutPick = (): Layout => {
   const picked = layoutSelect.value as Layout;
-  return callFills(picked) ? picked : ((app.dataset.layout ?? 'big') as Layout);
+  return callFills(picked) || (roomFull && !gameUp()) ? picked : ((app.dataset.layout ?? 'big') as Layout);
 };
 const callOnStage = (): boolean => app.dataset.layout === 'big' && callUp();
 function renderCall(): void {
@@ -5907,9 +5930,9 @@ function applyLayout(): void {
   const lock = lockedLayout();
   const sharing = shareTakesStage();
   const picked = lock ?? (roomProOn || FREE_LAYOUTS.includes(wantedLayout) ? wantedLayout : 'big');
-  const layout = gameUp() ? gameLayout : (sharing && picked === 'meet') || callFills(picked) ? 'big' : picked;
+  const layout = gameUp() ? gameLayout : roomFull || (sharing && picked === 'meet') || callFills(picked) ? 'big' : picked;
   if (app.dataset.layout !== layout) setLayout(layout, false);
-  if (callFills(picked)) layoutSelect.value = picked; // your pick is back as soon as something plays
+  if (callFills(picked) || (roomFull && !gameUp())) layoutSelect.value = picked; // your pick is back as soon as something plays
   renderCall();
   const key = shareKey();
   if (sharing && !gameUp() && shareToldFor !== key) {
