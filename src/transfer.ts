@@ -6,23 +6,28 @@ import type { MovieMeta } from './sources';
 export type Range = [number, number]; // inclusive chunk indexes
 
 class StorageClient {
-  private worker = new Worker(new URL('./storage.worker.ts', import.meta.url), { type: 'module' });
+  private made: Worker | null = null;
   private nextId = 1;
   private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
 
-  constructor() {
-    this.worker.onmessage = (e: MessageEvent<{ id: number; ok: boolean; data?: unknown; error?: string }>) => {
+  /** Started the first time a movie is saved or looked up: most visitors to the front page never need it. */
+  private get worker(): Worker {
+    if (this.made) return this.made;
+    const worker = new Worker(new URL('./storage.worker.ts', import.meta.url), { type: 'module' });
+    this.made = worker;
+    worker.onmessage = (e: MessageEvent<{ id: number; ok: boolean; data?: unknown; error?: string }>) => {
       const p = this.pending.get(e.data.id);
       if (!p) return;
       this.pending.delete(e.data.id);
       if (e.data.ok) p.resolve(e.data.data);
       else p.reject(new Error(e.data.error ?? 'Storage error'));
     };
-    this.worker.onerror = (e) => {
+    worker.onerror = (e) => {
       const err = new Error(`Storage worker crashed: ${e.message}`);
       for (const p of this.pending.values()) p.reject(err);
       this.pending.clear();
     };
+    return worker;
   }
 
   call<T>(msg: Record<string, unknown>, transfer: Transferable[] = []): Promise<T> {
@@ -174,6 +179,8 @@ export async function deleteSavedMovies(): Promise<void> {
  * because movies are recognised by their content). Older ones are deleted.
  */
 export async function cleanupSavedMovies(): Promise<void> {
+  // Nothing was ever saved here: no need to start the storage worker just to look
+  if (!Object.keys(localStorage).some((k) => k === SAVED_KEY || k === LIBRARY_KEY || k.startsWith('wp-bits-'))) return;
   let saved: SavedInfo | null = null;
   try {
     saved = JSON.parse(localStorage.getItem(SAVED_KEY) ?? 'null') as SavedInfo | null;

@@ -10,6 +10,23 @@ import type { MovieMeta } from './sources';
 import type { Range } from './transfer';
 
 const APP_ID = 'p2p-watch-party-v1';
+/**
+ * The public servers two browsers find each other through (they never see the movie, the call or the chat).
+ * The library's own pick for this app included a dead one. Seven of these are the old pick, so an open tab from
+ * before still meets new ones. Checked 2026-12-29: each passes messages on, without a limit a room would hit.
+ */
+export const MEET_AT = [
+  'wss://relay.ditto.pub',
+  'wss://relay.fundstr.me',
+  'wss://nostr.hifish.org',
+  'wss://yabu.me',
+  'wss://nostrelay.circum.space',
+  'wss://fanfares.nostr1.com',
+  'wss://relay.nostr.net',
+  'wss://relay.snort.social',
+  'wss://nostr.overmind.lol',
+  'wss://relay.guggero.org',
+];
 
 export interface Profile {
   name: string;
@@ -108,8 +125,8 @@ export async function fetchTurnServers(): Promise<TurnServerConfig[] | undefined
   if (!url) return turnConfig();
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 5000);
-    const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+    const timer = setTimeout(() => ctrl.abort(), 3500);
+    const res = await fetch(url, { signal: ctrl.signal });
     clearTimeout(timer);
     if (!res.ok) throw new Error(`relay list answered ${res.status}`);
     const list = (await res.json()) as Array<{ urls?: string | string[]; username?: string; credential?: string }>;
@@ -226,9 +243,9 @@ export class Party {
   constructor(readonly roomId: string, turn?: TurnServerConfig[]) {
     this.room = joinRoom(
       // identity 'local': the same browser keeps the same id after a reload, so a host stays host.
-      // 8 discovery relays instead of the default 5: public relays go down or slow at times, and two people only
-      // find each other through a relay both reach. Everyone picks the same 8 (shuffled by the app id).
-      { appId: APP_ID, password: roomId, turnConfig: turn ?? turnConfig(), identity: 'local', use: [scale()], relayConfig: { redundancy: 8 }, rtcPolyfill: steadyConnection() },
+      // Ten meeting servers instead of the default 5: public ones go down or slow at times, and two people only
+      // find each other through one both reach.
+      { appId: APP_ID, password: roomId, turnConfig: turn ?? turnConfig(), identity: 'local', use: [scale()], relayConfig: { urls: MEET_AT }, rtcPolyfill: steadyConnection() },
       roomId,
     );
     this.host = this.room.makeState<string | null>('host', null);

@@ -579,3 +579,16 @@ html.landing-on .toasts {
     width: min(360px, 36vw);
   }
 }
+.ld-foot .install-app {
+  border: 0;
+  padding: 10px 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.ld-foot .install-app[hidden] {
+  display: none;
+}

@@ -5,7 +5,7 @@
 //   (like yourapp.metered.live) and METERED_API_KEY.
 //   Cloudflare Realtime TURN (1,000 GB a month free, needs a card on the account): CF_TURN_KEY_ID and
 //   CF_TURN_API_TOKEN.
-// With neither it answers 503 and the site keeps using direct connections only.
+// With neither it answers an empty list and the site keeps using direct connections only.
 // The same short-lived login is shared for 10 minutes (edge cache), which keeps calls to the provider low.
 
 const ALLOWED = new Set(['https://onepieceit.vercel.app', 'https://jasmehrr.github.io', 'http://localhost:4173', 'http://localhost:5173']);
@@ -26,7 +26,11 @@ export default async function handler(req, res) {
 
   const keyId = process.env.CF_TURN_KEY_ID;
   const token = process.env.CF_TURN_API_TOKEN;
-  if (!keyId || !token) return res.status(503).json({ error: 'Relay servers are not set up on this site yet.' });
+  if (!keyId || !token) {
+    // An empty list, not an error: errors are not kept at the edge, so this would run again for every visitor
+    res.setHeader('Cache-Control', 'public, s-maxage=300, max-age=60');
+    return res.status(200).json([]);
+  }
 
   let upstream;
   try {

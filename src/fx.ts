@@ -313,7 +313,17 @@ function siteFileset(): Promise<{ wasmLoaderPath: string; wasmBinaryPath: string
       ]).then(([loader, binary]) => ({ wasmLoaderPath: loader.default, wasmBinaryPath: binary.default }));
 }
 
-let files: VisionFiles = { fileset: siteFileset, segmenter: MODEL_URL, gesture: '' };
+/** The 15 MB AI runtime comes from a free public CDN on the live site (the same file, same version); ours is the spare. */
+const RUNTIME_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm/vision_wasm_internal.wasm';
+let runtime: Promise<string | null> | null = null;
+async function liveFileset(): Promise<{ wasmLoaderPath: string; wasmBinaryPath: string }> {
+  if (__OPI_EXT__ || location.hostname !== 'onepieceit.vercel.app') return siteFileset();
+  runtime ??= fetch(RUNTIME_CDN, { method: 'HEAD', signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? RUNTIME_CDN : null), () => null);
+  const [own, cdn] = await Promise.all([siteFileset(), runtime]);
+  return cdn ? { ...own, wasmBinaryPath: cdn } : own;
+}
+
+let files: VisionFiles = { fileset: liveFileset, segmenter: MODEL_URL, gesture: '' };
 
 export function useVisionFiles(f: VisionFiles): void {
   files = f;

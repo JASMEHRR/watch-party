@@ -26,6 +26,7 @@
           <li>Straight to the people in your room, browser to browser.</li>
           <li>If two people's networks cannot reach each other directly, the call can pass through a relay server. The relay only passes on the encrypted stream; it cannot see or hear it, and keeps nothing.</li>
           <li>To find each other, browsers use free public message relays (Nostr). They carry the "I'm here" messages that start a connection, sealed with your room name, never the video or sound.</li>
+          <li>A direct connection means the people in your room can technically find out your internet address, as with any browser to browser call. Only join rooms of people you trust.</li>
         </ul>
       </section>
 
@@ -36,7 +37,7 @@
 
       <section>
         <h2>The AI features (privacy guard, sleep timer, effects, games)</h2>
-        <p>They run entirely on your own device. A face or hand model is downloaded once from Google's model library, then it looks at your camera on your computer, a few times a second. Nothing it sees is sent anywhere, saved, or shared with the room.</p>
+        <p>They run entirely on your own device. A face or hand model is downloaded once from Google's model library, and the program that runs it from the public file host jsDelivr, then it looks at your camera on your computer, a few times a second. Nothing it sees is sent anywhere, saved, or shared with the room.</p>
         <p><b>Blur or a picture behind you</b> (off unless you pick one): your room is covered on your own device, before the picture leaves it, so the others never get the plain one. A picture you add yourself is kept in this browser only; the others see it behind you.</p>
         <p><b>Privacy guard</b> (off unless you turn it on): it counts the faces in your camera. If a second person is in view for a moment, it turns your camera and mic off and hides the screen. It does not know who anyone is; it only counts faces. Turn it off any time in Settings.</p>
       </section>
@@ -44,7 +45,8 @@
       <section>
         <h2>The music visualizer and Spotify (both optional)</h2>
         <p>While the visualizer is on, each viewer's browser looks up lyrics by sending the song's name and artist to LRCLIB, a free lyrics site. The bars are drawn from the sound on your own device; no sound is sent anywhere for it.</p>
-        <p>If the captain connects Spotify, the login stays in their browser. The room gets only the name, artist, album and cover of the song and of the next one, and the position. Earthrise's own play and skip buttons work the captain's Spotify, nobody else's. We never see your Spotify password, playlists or account. Disconnect it from the bar over the visualizer.</p>
+        <p>Whoever turns the visualizer on can connect their Spotify. The login stays in their browser; nobody else gets it and we never see it. While "Everyone can control" is on, the others in the room can play, pause and skip on that Spotify, search it, and see that person's liked songs, recently played songs and playlists, except playlists marked private. These answers go browser to browser. That person can switch it off at the top left of the visualizer, or disconnect Spotify there.</p>
+        <p>Free songs come from Audius: the browser asks it for the search and for the song itself, so Audius sees your internet address and what you searched for, like any website.</p>
       </section>
 
       <section>
@@ -69,7 +71,7 @@
         <h2>Questions</h2>
         <p>Write to <span id="mail">the email on the Pro page</span>.</p>
       </section>
-      <p class="links"><a href="/terms.html">Terms, refunds and contact</a><span>Last updated 23 December 2026</span></p>
+      <p class="links"><a href="/terms.html">Terms, refunds and contact</a><span>Last updated 29 December 2026</span></p>
     </main>
     <script>
       document.getElementById('mail').textContent = ['jasmehr2005', 'gmail.com'].join('@');

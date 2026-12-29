@@ -402,10 +402,13 @@ let myMarksFor: string | null = null;
 let handUp: number | null = null;
 const handSeen = new Map<string, number>(); // userId -> when we last announced their hand
 
+/** A name as another browser sent it: anyone can write anything there, so only short plain text gets through. */
+function cleanName(n: unknown): string {
+  return typeof n === 'string' ? n.replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 40) : '';
+}
 function nameOf(userId: string): string {
   if (userId === party.selfId) return myName;
-  const n = party.profiles.get(userId)?.name ?? nameCache.get(userId);
-  return n || 'Someone';
+  return cleanName(party.profiles.get(userId)?.name) || nameCache.get(userId) || 'Someone';
 }
 
 function servedRate(): number {
@@ -1113,7 +1116,8 @@ function wireRoom(): void {
   const heardOf = new Set<string>();
   const onProfile = (value: Profile | null | undefined, ctx: { userId: string; self: boolean; online: boolean }): void => {
     heardOf.add(ctx.userId);
-    if (value?.name) nameCache.set(ctx.userId, value.name);
+    const called = cleanName(value?.name) || 'Someone';
+    if (cleanName(value?.name)) nameCache.set(ctx.userId, called);
     if (lostWheel?.to === ctx.userId) takeBackWheel();
     // A TV joined before its profile said so: take back the camera and screen this browser sent it.
     if (value?.tv && !ctx.self && !tvMode && !tvsUnsent.has(ctx.userId)) {
@@ -1129,8 +1133,8 @@ function wireRoom(): void {
     } else if (!ctx.self && value && !value.screen && saidSharing.delete(ctx.userId)) screenStreams.delete(ctx.userId);
     if (!ctx.self && value?.hand && handSeen.get(ctx.userId) !== value.hand && ctx.online) {
       handSeen.set(ctx.userId, value.hand);
-      systemMessage(`✋ ${value.name} raised their hand`);
-      if (party.isHost()) toast(`✋ ${value.name} raised their hand`);
+      systemMessage(`✋ ${called} raised their hand`);
+      if (party.isHost()) toast(`✋ ${called} raised their hand`);
       handChime();
     } else if (!value?.hand) handSeen.delete(ctx.userId);
     if (value && !ctx.self && ctx.online && !seat.seated && !seatSeen.has(ctx.userId)) {
@@ -1142,13 +1146,13 @@ function wireRoom(): void {
       const why = roomProOn
         ? `the room has ${PRO_SEATS} people, the most it fits`
         : `free rooms fit ${FREE_SEATS} people. With Pro a room fits ${PRO_SEATS}`;
-      systemMessage(`${value.name} couldn't join: ${why}.`);
-      if (party.isHost()) toast(`${value.name} couldn't join because the room is full.`, 'info', 9000);
+      systemMessage(`${called} couldn't join: ${why}.`);
+      if (party.isHost()) toast(`${called} couldn't join because the room is full.`, 'info', 9000);
     } else if (value && !ctx.self && !announced.has(ctx.userId) && ctx.online && value.seated !== false && !value.away && !party.isWaiting(ctx.userId)) {
       announced.add(ctx.userId);
-      systemMessage(`${value.name} joined`);
+      systemMessage(`${called} joined`);
     }
-    if (!ctx.self && ctx.online) noticeRecording(ctx.userId, !!value?.rec, value?.name ?? nameOf(ctx.userId));
+    if (!ctx.self && ctx.online) noticeRecording(ctx.userId, !!value?.rec, nameOf(ctx.userId));
     updateRoomPro();
     renderTiles();
     renderStatus();
@@ -1175,8 +1179,9 @@ function wireRoom(): void {
     else if (typeof msg?.emoji === 'string' && REACTIONS.includes(msg.emoji)) showReaction(userId, msg.emoji);
   });
 
+  const chatTurns = new Turnstile(40); // in half a minute, from one person: nobody types that fast
   party.chat.onMessage((msg, { userId }) => {
-    if (typeof msg?.text !== 'string') return;
+    if (typeof msg?.text !== 'string' || !msg.text.trim() || !chatTurns.pass(userId)) return;
     addMessage(nameOf(userId), msg.text.slice(0, 500), false);
   });
 
@@ -6314,7 +6319,7 @@ for (const b of BACKDROPS) {
   el.setAttribute('role', 'radio');
   const pic = document.createElement('span');
   pic.className = `bd-pic ${b.id}`;
-  if (b.src) pic.style.setProperty('--pic', `url(${new URL(b.src.replace('.jpg', '-s.jpg'), document.baseURI).href})`); // from the page, not from the style sheet
+  if (b.src) pic.dataset.pic = new URL(b.src.replace('.jpg', '-s.jpg'), document.baseURI).href; // fetched when the panel first opens
   const name = document.createElement('span');
   name.textContent = b.name;
   el.append(pic, name);
@@ -6450,6 +6455,10 @@ function placeFxPop(): void {
 addEventListener('resize', () => fxMenu.open && placeFxPop());
 fxMenu.addEventListener('toggle', () => {
   if (!fxMenu.open) return;
+  for (const pic of $('bd-grid').querySelectorAll<HTMLElement>('[data-pic]')) {
+    pic.style.setProperty('--pic', `url(${pic.dataset.pic})`);
+    delete pic.dataset.pic;
+  }
   placeFxPop();
   renderFx();
   // Start the model and the room picture now, so the first vanish is instant.
@@ -7504,22 +7513,52 @@ for (const el of document.querySelectorAll<HTMLAnchorElement>('.pro-plan')) {
   el.href = `mailto:${proEmail()}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   // With Razorpay switched on, a plan opens checkout; otherwise the email link above stays.
   el.addEventListener('click', (e) => {
-    if (!payOn) return;
     e.preventDefault();
-    void payFor(el.dataset.plan as Plan);
+    void paymentsLive().then((on) => (on ? payFor(el.dataset.plan as Plan) : void (location.href = el.href)));
   });
 }
-let payOn = false;
 let paying = false;
+
+// ---------- Install as an app ----------
+interface InstallPrompt extends Event {
+  prompt(): Promise<unknown>;
+}
+let installPrompt: InstallPrompt | null = null;
+const asApp = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+// iPhones and iPads have no install window: the button says where to tap instead
+const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+function showInstall(): void {
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.install-app')) b.hidden = asApp || !(installPrompt || appleTouch);
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e as InstallPrompt;
+  showInstall();
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  showInstall();
+});
+for (const b of document.querySelectorAll<HTMLButtonElement>('.install-app')) {
+  b.addEventListener('click', () => {
+    if (!installPrompt) {
+      toast('Tap Share, then Add to Home Screen.', 'info', 9000);
+      return;
+    }
+    const p = installPrompt;
+    installPrompt = null; // each one works once
+    p.prompt().catch(() => undefined).finally(showInstall);
+  });
+}
+showInstall();
 /** A payment whose tab closed before it was confirmed switches Pro on here, once signed in. */
 async function pickUpPayment(): Promise<void> {
   const until = await recoverPayment();
   if (until) toast(`Your payment went through. You're Pro until ${new Date(until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}.`, 'ok');
 }
 onAccountChange(() => void pickUpPayment());
-void paymentsLive().then((on) => {
-  payOn = on;
-  if (on) void pickUpPayment();
+// Asked when the Pro window opens, not by everyone who only looks at the front page
+const askPayments = (): void => void paymentsLive().then((on) => {
   if (on) $('pro-pay-line').textContent = 'Pay with UPI, card or netbanking through Razorpay. Pro is saved to your Google account, on every device. It does not renew by itself.';
 });
 async function payFor(plan: Plan): Promise<void> {
@@ -7546,6 +7585,7 @@ function openProSheet(why?: string): void {
   whyEl.hidden = !why;
   proError.hidden = true;
   renderProSheet();
+  askPayments();
   if (!proSheet.open) proSheet.showModal();
   if (!proForm.hidden) proInput.focus();
 }
@@ -7968,7 +8008,23 @@ function initPro(): void {
     if (e.key === 'Escape' && !$('profile-pop').hidden) setProfileOpen(false);
   });
   renderProfile();
-  if (accountsOn()) void account().catch(() => toast("Couldn't reach Google sign-in. Pro codes wait until you are back online.", 'error'));
+  if (accountsOn()) {
+    const wake = (): void => void account().catch(() => proState().code && toast("Couldn't reach Google sign-in. Pro codes wait until you are back online.", 'error'));
+    // Someone reading the front page who never signed in here does not need Google's sign-in code yet
+    const page = document.documentElement;
+    const known = async (): Promise<boolean> => (indexedDB.databases ? (await indexedDB.databases()).some((d) => d.name === 'firebaseLocalStorageDb') : true);
+    if (!page.classList.contains('landing-on')) wake();
+    else
+      void known().catch(() => true).then((was) => {
+        if (was || !page.classList.contains('landing-on')) return wake();
+        const left = new MutationObserver(() => {
+          if (page.classList.contains('landing-on')) return;
+          left.disconnect();
+          wake();
+        });
+        left.observe(page, { attributes: true, attributeFilter: ['class'] });
+      });
+  }
   onProChange(() => {
     myProActive = proState().active;
     publishProfileNow();

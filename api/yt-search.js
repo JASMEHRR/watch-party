@@ -18,7 +18,10 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'GET only' });
 
   const key = process.env.YT_API_KEY;
-  if (!key) return res.status(503).json({ error: 'YouTube search is not set up on this site yet.' });
+  if (!key) {
+    res.setHeader('Cache-Control', 'public, s-maxage=300, max-age=300'); // not set up: don't run this for every visitor
+    return res.status(503).json({ error: 'YouTube search is not set up on this site yet.' });
+  }
 
   const q = String(Array.isArray(req.query.q) ? req.query.q[0] : (req.query.q ?? ''))
     .trim()
@@ -34,6 +37,7 @@ export default async function handler(req, res) {
   }
   if (upstream.status === 403) {
     // Usually the free daily quota is used up.
+    res.setHeader('Cache-Control', 'public, s-maxage=900, max-age=300');
     return res.status(429).json({ error: 'YouTube search is busy for today.' });
   }
   if (!upstream.ok) return res.status(502).json({ error: `YouTube answered ${upstream.status}.` });

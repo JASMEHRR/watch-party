@@ -3,7 +3,7 @@
 // passes the party's room id across. The TV answers so the laptop knows it arrived.
 
 import { joinRoom, type Room } from 'trystero';
-import { fetchTurnServers } from './party';
+import { fetchTurnServers, MEET_AT } from './party';
 
 const APP_ID = 'onepieceit-tv-pair-v1';
 
@@ -24,7 +24,7 @@ export function cleanCode(text: string): string | null {
 
 async function pairRoom(code: string): Promise<Room> {
   const turn = await fetchTurnServers().catch(() => undefined);
-  return joinRoom({ appId: APP_ID, password: `tv-${code}`, turnConfig: turn }, `tv-${code}`);
+  return joinRoom({ appId: APP_ID, password: `tv-${code}`, turnConfig: turn, relayConfig: { urls: MEET_AT } }, `tv-${code}`);
 }
 
 /** On the TV: waits for a laptop to send a room. Returns a function that stops waiting. */

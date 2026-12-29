@@ -6,6 +6,18 @@
     <meta name="theme-color" content="#2c5aa8" />
     <meta name="description" content="OnePieceIt: free watch parties. The movie sails to every browser in pieces, so nobody buffers. Chat, cameras and synced play." />
     <title>OnePieceIt</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./app/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="OnePieceIt" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="OnePieceIt" />
+    <meta property="og:title" content="OnePieceIt: movie night, everyone on board" />
+    <meta property="og:description" content="Open a room, send the link and press play. Everyone sees the same second of the film, and each other. Free, in the browser." />
+    <meta property="og:url" content="https://onepieceit.vercel.app/" />
+    <meta property="og:image" content="https://onepieceit.vercel.app/app/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231a7be8'/%3E%3Cpath d='M7 15h8M5 21h5M50 11h8' stroke='%23bfe3ff' stroke-width='2.4' stroke-linecap='round'/%3E%3Cg transform='translate(32 33) scale(1.14) translate(-32 -32)'%3E%3Cellipse cx='32' cy='42' rx='26' ry='8.5' fill='%23f2bf45' stroke='%233b2510' stroke-width='2.4'/%3E%3Cpath d='M13 43.5q19 6 38 0M17 47q15 3.6 30 0' fill='none' stroke='%23cf9a2c' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M17.5 41C17 27 23 17.5 32 17.5S47 27 46.5 41Z' fill='%23f8d867' stroke='%233b2510' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M17.9 33.5h28.2l.4 6.4H17.5Z' fill='%23e2362c' stroke='%233b2510' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M28.6 21.8l8.6 4.9-8.6 4.9Z' fill='%23fff' stroke='%233b2510' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M21.5 26.5q1-4 4-6' fill='none' stroke='%23fff6c8' stroke-width='1.8' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E" />
     <link rel="stylesheet" href="./src/styles.css" />
     <link rel="stylesheet" href="./src/landing.css" />
@@ -71,6 +83,7 @@
           <section class="ld-stop ld-tour" id="ld-tour">
             <h2>The whole evening, in about a minute</h2>
             <video class="ld-shot" id="ld-video" controls playsinline preload="none" width="1920" height="1080" poster="./tour/walkthrough.webp" aria-label="Walkthrough with captions: opening a room, friends joining, blurring your room, a film in step on a laptop and a phone, chat, the TV home, pool, music and the seven views">
+              <source src="https://jasmehrr.github.io/watch-party/tour/walkthrough.mp4" type="video/mp4" />
               <source src="./tour/walkthrough.mp4" type="video/mp4" />
             </video>
           </section>
@@ -155,6 +168,7 @@
         </main>
         <footer class="ld-foot">
           <span>The film, the song and the four friends on this page are our own.</span>
+          <button class="install-app" type="button" hidden>Install the app</button>
           <a href="/privacy.html">Privacy</a>
           <a href="/terms.html">Terms</a>
         </footer>
@@ -281,6 +295,7 @@
                 <option value="split">Side by side</option>
                 <option value="meet">Cameras only (call)</option>
               </select>
+              <button class="btn ghost settings-link install-app" type="button" data-icon="download" hidden>Install the app</button>
               
               <label class="switch-line"><span>Pop out when I switch tabs <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="autopip-check" checked /></label>
               <p class="hint" id="autopip-hint" title="Chrome does it by itself while your mic or camera is on. Otherwise allow Automatic picture-in-picture in the site settings.">Chrome or Edge on a computer.</p>
