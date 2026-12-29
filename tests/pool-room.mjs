@@ -52,6 +52,16 @@ try {
   check('Join opens Eight Ball and both sit down', !!started);
   check('the host is seat 1 and the friend seat 2', started?.a.seat === 0 && started?.b.seat === 1, JSON.stringify([started?.a.seat, started?.b.seat]));
   check('both tables start from the same rack', !!started && sameTable(started.a, started.b));
+  // Either player changes the table, and it changes on every screen
+  const lookOf = async (p) => (await poolState(p))?.table;
+  await card(friend, '#table-btn').click();
+  await card(friend, '[data-table="midnight"]').click();
+  check('the friend picks a table and the host gets it too', !!(await waitFor(async () => (await lookOf(host)) === 'midnight' && (await lookOf(friend)) === 'midnight', 5000)));
+  await card(host, '#table-btn').click();
+  await card(host, '[data-table="lagoon"]').click();
+  check('and the other way round', !!(await waitFor(async () => (await lookOf(host)) === 'lagoon' && (await lookOf(friend)) === 'lagoon', 5000)));
+  await card(host, '[data-table="midnight"]').click();
+  await card(host, '#table-btn').click();
   check('it is not the friend\'s turn to break', (await pool(friend).evaluate(() => window.opiPool.shoot(0, 0.5))) === false);
 
   // Ann breaks.
@@ -101,6 +111,7 @@ try {
     return c?.mode === 'room' && c.seat === -1 && a && sameTable(a, c) ? c : null;
   }, 15000);
   check('someone who arrives later sees the match on the big screen by itself', !!watching);
+  check('and on the same table', (await lookOf(third)) === 'midnight', await lookOf(third));
   check('the watcher cannot shoot', (await pool(third).evaluate(() => window.opiPool.shoot(0, 0.5))) === false);
 
   // Ben hides the game: Ann is told, and her Escape does not take the game away.

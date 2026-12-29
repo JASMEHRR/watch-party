@@ -109,7 +109,7 @@ $('sound').addEventListener('click', () => {
 });
 renderSound();
 
-// ---------- The table you play on: everyone picks their own, it only changes the looks ----------
+// ---------- The table you play on. In a match either player changes it for everyone; it only changes the looks ----------
 let look = tableNamed(localStorage.getItem('pool-table'));
 const tablesEl = $('tables');
 function showTables(on: boolean): void {
@@ -123,12 +123,20 @@ function showTables(on: boolean): void {
         look = t;
         localStorage.setItem('pool-table', t.id);
         markTable();
+        if (mode === 'room' && table && table.mySeat !== -1) link?.send({ t: 'look', id: t.id });
       });
       tablesEl.append(b);
     }
   markTable();
   tablesEl.hidden = !on;
   $('table-btn').setAttribute('aria-expanded', String(on));
+}
+/** The table someone else picked for the match. Your own pick is kept for your next game. */
+function theirLook(id: unknown): void {
+  const t = TABLES.find((x) => x.id === id);
+  if (!t) return;
+  look = t;
+  markTable();
 }
 function markTable(): void {
   for (const b of tablesEl.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.table === look.id));
@@ -1165,7 +1173,7 @@ function begin(from: string, deal: Deal, theirTally: Tally): void {
   // Both keep the score; if one of them lost theirs (cleared the browser), the longer memory wins.
   const r = record(from);
   const tally: Tally = theirTally[0] + theirTally[1] > r.me + r.them ? [theirTally[1], theirTally[0]] : [r.me, r.them];
-  link.send({ t: 'start', seed, seats, deal, tally });
+  link.send({ t: 'start', seed, seats, deal, tally, look: look.id });
   startTable(seed, seats, 0, deal, tally);
 }
 
@@ -1200,7 +1208,7 @@ function tryAgain(): void {
       const seed = newSeed();
       const seats: [string, string] = [link.self.id, opp];
       const tally: Tally = [table.tally[1], table.tally[0]];
-      link.send({ t: 'start', seed, seats, deal, tally });
+      link.send({ t: 'start', seed, seats, deal, tally, look: look.id });
       return startTable(seed, seats, 0, deal, tally);
     }
   }
@@ -1424,7 +1432,7 @@ function onRoom(raw: unknown, from: string): void {
       sayCard(`${nameOf(from)} is in.`);
     } else if (table && table.mySeat === 0 && game) {
       // Too late for a seat: they watch instead.
-      link.send({ t: 'sync', seed: table.seed, seats: table.seats, deal: table.deal, tally: table.tally, n: shotNo, s: snap(game) }, from);
+      link.send({ t: 'sync', seed: table.seed, seats: table.seats, deal: table.deal, tally: table.tally, n: shotNo, s: snap(game), look: look.id }, from);
     }
   } else if (m.t === 'hold') {
     if (joining?.from !== from) return;
@@ -1445,16 +1453,22 @@ function onRoom(raw: unknown, from: string): void {
     const tally = readTally(m.tally);
     if (m.seats[1] === link.self.id) {
       if (playing) return;
+      theirLook(m.look);
       const [mine, theirs] = joining?.from === from ? [joining.mine, joining.theirs] : from === lastOpponent() && again.mine && again.theirs ? [again.mine, again.theirs] : [FUN, FUN];
       return startTable(m.seed, m.seats, 1, honest(deal, 1, mine, theirs), tally);
     }
     // Whoever watched the last game of these two watches the next one as well.
     const seenThem = table?.mySeat === -1 && table.seats.every((id) => (m.seats as string[]).includes(id));
-    if (joining?.from === from || seenThem) return startTable(m.seed, m.seats, -1, deal, tally);
+    if (joining?.from === from || seenThem) {
+      theirLook(m.look);
+      return startTable(m.seed, m.seats, -1, deal, tally);
+    }
     if (invitedBy?.from === from) invitedBy = null;
     if (!table) watchOffer = m.seats;
     renderRoomButtons();
     watchIfIdle();
+  } else if (m.t === 'look') {
+    if (table?.seats.includes(from)) theirLook(m.id);
   } else if (m.t === 'aim') {
     if (!table || !game || game.phase !== 'aim' || from !== table.seats[game.turn] || table.mySeat === game.turn) return;
     if (!num(m.a) || !num(m.p) || !num(m.cx) || !num(m.cy)) return;
@@ -1522,10 +1536,11 @@ function onRoom(raw: unknown, from: string): void {
       watchIfIdle();
     }
   } else if (m.t === 'watch') {
-    if (table && table.mySeat === 0 && game) link.send({ t: 'sync', seed: table.seed, seats: table.seats, deal: table.deal, tally: table.tally, n: shotNo, s: snap(game) }, from);
+    if (table && table.mySeat === 0 && game) link.send({ t: 'sync', seed: table.seed, seats: table.seats, deal: table.deal, tally: table.tally, n: shotNo, s: snap(game), look: look.id }, from);
   } else if (m.t === 'sync') {
     if (!(wantWatch || joining?.from === from) || !num(m.seed) || !num(m.n) || !isSeats(m.seats) || m.seats[0] !== from || !validSnap(m.s)) return;
     wantWatch = false;
+    theirLook(m.look);
     const mine = m.seats[0] === link.self.id ? 0 : m.seats[1] === link.self.id ? 1 : -1;
     startTable(m.seed, m.seats, mine, readDeal(m.deal), readTally(m.tally));
     applySnap(game!, m.s);
