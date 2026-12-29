@@ -110,3 +110,4 @@ Open, by design (tell me if you want any closed):
 65. done "full screen is very difficut" (getting a game into full screen and playing in it has to be one easy press)
 66. done "shift the winner to have the other persons totall domain" (Land Grab: knock someone out and all their land becomes yours)
 67. done "the game ist oo fast also" (Land Grab: slower boats for everyone)
+68. done "i added it to the site" (ExpressTURN relay: used by the site, tests/relay.mjs proves it)

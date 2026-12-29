@@ -1,11 +1,13 @@
 // Relay (TURN) servers for browsers that cannot reach each other directly, such as two people on a Wi-Fi
 // network that keeps its devices apart. Runs on Vercel, so the relay keys stay on the server.
-// Two providers, whichever is set up in Vercel:
+// Three providers, the first one that is set up in Vercel:
+//   ExpressTURN (free, 1,000 GB a month, one fixed login that every visitor's browser can see): EXPRESSTURN_URL
+//   (like relay1.expressturn.com:3478), EXPRESSTURN_USERNAME and EXPRESSTURN_PASSWORD.
 //   Metered Open Relay (free, no card, 20 GB a month, then it simply stops relaying): METERED_DOMAIN
 //   (like yourapp.metered.live) and METERED_API_KEY.
 //   Cloudflare Realtime TURN (1,000 GB a month free, needs a card on the account): CF_TURN_KEY_ID and
 //   CF_TURN_API_TOKEN.
-// With neither it answers an empty list and the site keeps using direct connections only.
+// With none it answers an empty list and the site keeps using direct connections only.
 // The same short-lived login is shared for 10 minutes (edge cache), which keeps calls to the provider low.
 
 const ALLOWED = new Set(['https://onepieceit.vercel.app', 'https://jasmehrr.github.io', 'http://localhost:4173', 'http://localhost:5173']);
@@ -19,6 +21,9 @@ export default async function handler(req, res) {
   }
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'GET only' });
+
+  const { EXPRESSTURN_URL, EXPRESSTURN_USERNAME, EXPRESSTURN_PASSWORD } = process.env;
+  if (EXPRESSTURN_URL && EXPRESSTURN_USERNAME && EXPRESSTURN_PASSWORD) return expressTurn(res, EXPRESSTURN_URL, EXPRESSTURN_USERNAME, EXPRESSTURN_PASSWORD);
 
   const meteredDomain = process.env.METERED_DOMAIN;
   const meteredKey = process.env.METERED_API_KEY;
@@ -63,6 +68,15 @@ export default async function handler(req, res) {
   if (!servers.length) return res.status(502).json({ error: 'The relay service sent no servers.' });
   res.setHeader('Cache-Control', 'public, s-maxage=600, max-age=0');
   return res.status(200).json(servers);
+}
+
+/** The address may be pasted with or without turn: and ?transport=. Both ways in are offered: TCP for networks that block UDP. */
+function expressTurn(res, address, username, credential) {
+  const at = String(address).trim().match(/^(?:turns?:)?(?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.expressturn\.com)(?::(\d{2,5}))?(?:[/?].*)?$/i);
+  if (!at) return res.status(500).json({ error: 'EXPRESSTURN_URL should look like relay1.expressturn.com:3478.' });
+  const host = `${at[1]}:${at[2] ?? 3478}`;
+  res.setHeader('Cache-Control', 'public, s-maxage=600, max-age=0');
+  return res.status(200).json([{ urls: [`turn:${host}?transport=udp`, `turn:${host}?transport=tcp`], username: username.trim(), credential: credential.trim() }]);
 }
 
 /** Metered answers with a plain list of servers: [{ urls, username, credential }]. */
