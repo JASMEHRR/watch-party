@@ -19,6 +19,7 @@ const browser = await launch();
 const shots = 'E:/imp/scratch/watch-party/shots';
 const decks = (p) => p.locator('.game-card.deck').count();
 const frameOf = (p, id) => p.frames().find((x) => x.url().includes(`deck.html#${id}`));
+let cap, ben;
 try {
   const lone = await browser.newPage();
   await lone.goto(new URL('deck.html#us', siteUrl).href);
@@ -26,10 +27,10 @@ try {
   check('the deck page alone shows nothing', /nothing here/i.test(await lone.innerText('#card')) && !(await lone.isVisible('#table')));
   await lone.close();
 
-  const cap = await person(browser, 'cap');
+  cap = await person(browser, 'cap');
   await join(cap, 'Cap', siteUrl, { cam: false, mic: false });
   await waitFor(() => cap.$eval('#status', (e) => e.textContent.includes('you are the captain')), 30000);
-  const ben = await person(browser, 'ben');
+  ben = await person(browser, 'ben');
   await join(ben, 'Ben', cap.url(), { cam: false, mic: false });
   await waitFor(() => cap.$eval('#status', (e) => e.textContent.includes('2 ')), 30000);
   for (const p of [cap, ben]) await p.evaluate(() => document.getElementById('games-btn').click());
@@ -105,16 +106,21 @@ try {
       const f = frameOf(ben, id);
       return f && (await f.isVisible(go).catch(() => false)) !== undefined && (await f.isVisible('#table'));
     }, 20000).catch(() => false);
+    // A frame reloads on a new hash: wait for whoever's turn it is to see the button, then take fresh handles
+    const ready = await waitFor(async () => (await frameOf(cap, id)?.isVisible(go).catch(() => false)) || (await frameOf(ben, id)?.isVisible(go).catch(() => false)), 15000).catch(() => false);
     const a = frameOf(cap, id);
     const b = frameOf(ben, id);
-    if (!up || !a || !b) {
+    if (!up || !ready || !a || !b) {
       check(`${id} opens for both`, false);
       continue;
     }
+    // Whose turn it is can settle a moment after both sit down: press it on whichever screen has it, retrying
     await sleep(800);
-    const mine = (await a.isVisible(go)) ? a : b;
+    const mine = await waitFor(async () => {
+      for (const f of [a, b]) if (await f.click(go, { timeout: 800 }).then(() => true, () => false)) return f;
+      return null;
+    }, 15000);
     const theirs = mine === a ? b : a;
-    await mine.click(go);
     const lands = await waitFor(async () => {
       const x = (await mine.innerText(out)).trim();
       return x.length > 1 && !/^[?…]$/.test(x) && x === (await theirs.innerText(out)).trim();
@@ -161,7 +167,8 @@ try {
   await cap.click('#deck-block');
   check('the captain can allow them again', !!(await waitFor(() => ben.isVisible('#games-code-open'), 8000).catch(() => false)));
 } catch (e) {
-  check('the test ran to the end', false, e.message.split('\n')[0]);
+  for (const p of [cap, ben].filter(Boolean)) for (const f of p.frames()) if (f.url().includes('deck.html')) console.log('frame', f.url(), JSON.stringify((await f.innerText('body').catch(() => '?')).slice(0, 300)));
+  check('the test ran to the end', false, e.message.split('\n').slice(0, 9).join(' '));
 } finally {
   await browser.close();
 }

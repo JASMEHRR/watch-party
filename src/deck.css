@@ -22,8 +22,26 @@ body.deck {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.table > * {
+  flex: none;
+}
+/* Short frames (the game panel inside a room): tighter rows and a smaller wheel so the buttons stay on screen */
+@media (max-height: 720px) {
+  .table {
+    gap: 10px;
+    inset: 56px 12px 10px;
+  }
+  .table .wheel-box {
+    width: min(240px, 30vh, 80vw);
+  }
+  .stakes {
+    gap: 6px;
+  }
 }
 .heat,
 .modes {
