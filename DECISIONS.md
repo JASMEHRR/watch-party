@@ -448,3 +448,5 @@
 - Schedule for later keeps plans only on this device and in the link (`&at=`), with Google Calendar and an .ics file for reminders. No server. Undo: src/schedule.ts.
 - Full screen games fill the whole screen like Meet and Zoom: cameras are a small strip on top you can drag, the game bar floats above the call bar and hides when the mouse rests. Sketch It puts them bottom right, the TV home top left, so the word and clock stay clear. Undo: the full screen block in src/styles.css and `seatFloat()` in src/main.ts.
 - tests/pro.mjs fails on the live site too (it predates needing Google sign-in to unlock Pro). Left for now; not caused by this change.
+- Land Grab now looks like the paper.io kind of game: flat squares with a raised edge on a light checked board, a block for each player, a solid trail. Same rules. Undo: src/land-draw.ts.
+- New game Glow Worms (worms.html), a slither.io kind of game with its own name and look: dark honeycomb pond, glowing dots, 10 worms, hold to go fast, 3 minute rounds, longest worm wins. One screen runs it, like Land Grab. Undo: remove worms.* and its card in index.html.

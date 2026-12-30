@@ -1,4 +1,4 @@
-// Land Grab, the picture: a round sea chart, land as thick coloured paper with soft corners, and folded paper boats.
+// Land Grab, the picture: a light checked board, land as raised coloured squares, and a block for each player.
 import { eachRun, inside, REACH, SIZE, type Dot } from './land-engine';
 
 export const COLORS = ['#ff6b57', '#2f9df4', '#ffb628', '#39b77a', '#9a63e8', '#ff7fb6', '#20b8c4', '#a8703c', '#7ba428', '#5566d8', '#d9487d', '#62727f'];
@@ -134,39 +134,21 @@ export class Chart {
     c.clearRect(0, 0, cv.width, cv.height);
     const shapes = [...here].map((who) => {
       const p = new Path2D();
-      // Between four square middles the edge goes straight through halfway points, so corners come out cut
-      for (let y = oy - 1; y < oy + CHUNK + 1; y++) {
-        let full = 0; // whole squares in a row go in as one piece
-        for (let x = ox - 1; x <= ox + CHUNK + 1; x++) {
-          const v = [at(x, y) === who, at(x + 1, y) === who, at(x + 1, y + 1) === who, at(x, y + 1) === who];
-          const whole = x <= ox + CHUNK && v[0] && v[1] && v[2] && v[3];
-          if (whole) {
-            full++;
+      for (let y = oy; y < oy + CHUNK; y++) {
+        let run = 0;
+        for (let x = ox; x <= ox + CHUNK; x++) {
+          if (x < ox + CHUNK && at(x, y) === who) {
+            run++;
             continue;
           }
-          if (full) p.rect(x + 0.5 - full, y + 0.5, full, 1);
-          full = 0;
-          if (x > ox + CHUNK || (!v[0] && !v[1] && !v[2] && !v[3])) continue;
-          const px = [x + 0.5, x + 1.5, x + 1.5, x + 0.5];
-          const py = [y + 0.5, y + 0.5, y + 1.5, y + 1.5];
-          let first = true;
-          const to = (a: number, b: number) => {
-            if (first) p.moveTo(a, b);
-            else p.lineTo(a, b);
-            first = false;
-          };
-          for (let e = 0; e < 4; e++) {
-            const n = (e + 1) % 4;
-            if (v[e]) to(px[e], py[e]);
-            if (v[e] !== v[n]) to((px[e] + px[n]) / 2, (py[e] + py[n]) / 2);
-          }
-          p.closePath();
+          if (run) p.rect(x - run, y, run, 1);
+          run = 0;
         }
       }
       return { p, color: colors[who - 1] ?? '#888' };
     });
-    c.lineWidth = 0.09;
-    for (const [down, tone] of [[THICK, -0.34], [0, 0]]) {
+    c.lineWidth = 0.06;
+    for (const [down, tone] of [[THICK, -0.3], [0, 0]]) {
       c.setTransform(Q, 0, 0, Q, -ox * Q, (down - oy) * Q);
       for (const s of shapes) {
         c.fillStyle = c.strokeStyle = tone ? shade(s.color, tone) : s.color;
@@ -191,26 +173,25 @@ export class Chart {
     cam.z += (Math.max(6, want) - cam.z) * (1 - Math.exp(-dt * 2));
     const z = cam.z;
     c.setTransform(k, 0, 0, k, 0, 0);
-    c.fillStyle = '#104f5f';
+    c.fillStyle = '#5b6b80';
     c.fillRect(0, 0, w, h);
     const ox = w / 2 - cam.x * z;
     const oy = h / 2 - cam.y * z;
     c.setTransform(k * z, 0, 0, k * z, k * ox, k * oy);
     // The sheet
     const mid = SIZE / 2;
-    c.fillStyle = 'rgba(0,0,0,.25)';
+    c.fillStyle = 'rgba(0,0,0,.22)';
     c.beginPath();
-    c.arc(mid, mid + 1.8, REACH + 1.7, 0, TAU);
+    c.arc(mid, mid + 1.6, REACH + 1.7, 0, TAU);
     c.fill();
-    c.fillStyle = '#cdb98d';
+    c.fillStyle = '#c9d2de';
     c.beginPath();
-    c.arc(mid, mid + 0.7, REACH + 1.5, 0, TAU);
+    c.arc(mid, mid + 0.6, REACH + 1.5, 0, TAU);
     c.fill();
-    c.fillStyle = '#f4ead2';
+    c.fillStyle = this.board();
     c.beginPath();
     c.arc(mid, mid, REACH + 1.5, 0, TAU);
     c.fill();
-    this.marks(mid);
     // Land: the parts in sight, a few new ones each time
     const x0 = Math.max(0, Math.floor(-ox / z / CHUNK));
     const x1 = Math.min(ACROSS - 1, Math.floor((w - ox) / z / CHUNK));
@@ -254,16 +235,13 @@ export class Chart {
       c.moveTo(b.trail[0][0], b.trail[0][1]);
       for (const p of b.trail) c.lineTo(p[0], p[1]);
       c.lineTo(b.x, b.y);
-      c.strokeStyle = b.color;
-      c.globalAlpha = 0.5;
-      c.lineWidth = 1.75;
+      c.lineCap = 'square';
+      c.lineJoin = 'miter';
+      c.strokeStyle = shade(b.color, 0.35);
+      c.globalAlpha = 0.72;
+      c.lineWidth = 1;
       c.stroke();
-      c.globalAlpha = 0.9;
-      c.lineWidth = 0.3;
-      c.setLineDash([0.9, 1.1]);
-      c.strokeStyle = '#fff';
-      c.stroke();
-      c.setLineDash([]);
+      c.lineCap = c.lineJoin = 'round';
     }
     c.globalAlpha = 1;
     for (const b of boats) if (b.alive && b !== eye) this.boat(b);
@@ -291,12 +269,12 @@ export class Chart {
     const write = (text: string, x: number, y: number, px: number, color: string) => {
       c.font = `700 ${px}px "Segoe UI", system-ui, sans-serif`;
       c.lineWidth = 4;
-      c.strokeStyle = 'rgba(20,34,44,.72)';
+      c.strokeStyle = 'rgba(30,40,56,.6)';
       c.strokeText(text, x, y);
       c.fillStyle = color;
       c.fillText(text, x, y);
     };
-    for (const b of boats) if (b.alive && b !== eye && b.name) write(b.name, ox + b.x * z, oy + (b.y - 2.2) * z, 14, '#fff');
+    for (const b of boats) if (b.alive && b !== eye && b.name) write(b.name, ox + b.x * z, oy + (b.y - 1.9) * z, 14, '#fff');
     for (let i = this.words.length - 1; i >= 0; i--) {
       const t = this.words[i];
       t.t += dt;
@@ -309,88 +287,48 @@ export class Chart {
     }
     c.globalAlpha = 1;
   }
-  /** Lines of a sea chart, with a compass in the middle. */
-  private marks(mid: number): void {
-    const { c } = this;
-    if (this.plain) return;
-    c.strokeStyle = 'rgba(120,92,48,.13)';
-    c.lineWidth = 0.14;
-    c.beginPath();
-    for (let i = 10; i < SIZE; i += 10) {
-      const long = Math.sqrt(Math.max(0, (REACH + 1.5) ** 2 - (i - mid) ** 2));
-      c.moveTo(i, mid - long);
-      c.lineTo(i, mid + long);
-      c.moveTo(mid - long, i);
-      c.lineTo(mid + long, i);
-    }
-    for (const r of [14, 34, 62, 84]) {
-      c.moveTo(mid + r, mid);
-      c.arc(mid, mid, r, 0, TAU);
-    }
-    c.stroke();
-    c.fillStyle = 'rgba(120,92,48,.17)';
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU;
-      const long = i % 2 ? 7 : 12;
-      c.beginPath();
-      c.moveTo(mid + Math.cos(a) * long, mid + Math.sin(a) * long);
-      c.lineTo(mid + Math.cos(a + 0.4) * 2.6, mid + Math.sin(a + 0.4) * 2.6);
-      c.lineTo(mid, mid);
-      c.fill();
-    }
+  private pattern: CanvasPattern | string | null = null;
+  /** The board: soft checks two squares wide, flat when graphics are off. */
+  private board(): CanvasPattern | string {
+    if (this.pattern) return this.pattern;
+    if (this.plain) return (this.pattern = '#eef2f7');
+    const cv = Object.assign(document.createElement('canvas'), { width: 4 * Q, height: 4 * Q });
+    const c = cv.getContext('2d')!;
+    c.fillStyle = '#f1f4f8';
+    c.fillRect(0, 0, cv.width, cv.height);
+    c.fillStyle = '#e6ebf2';
+    c.fillRect(0, 0, 2 * Q, 2 * Q);
+    c.fillRect(2 * Q, 2 * Q, 2 * Q, 2 * Q);
+    const p = this.c.createPattern(cv, 'repeat');
+    if (!p) return (this.pattern = '#eef2f7');
+    p.setTransform(new DOMMatrix().scale(1 / Q));
+    return (this.pattern = p);
   }
-  /** A folded paper boat, seen from above and a little from the side. */
+  /** A player: a block that always sits square, its front darker, the way it heads shown by a little notch. */
   private boat(b: Shown): void {
     const { c } = this;
+    const s = 1.15 * (1 + b.glow * 0.3);
     c.save();
     c.translate(b.x, b.y);
-    const s = 1 + b.glow * 0.35;
-    c.scale(s, s);
-    c.save();
-    c.translate(0.15, 0.45);
+    c.fillStyle = 'rgba(20,30,50,.22)';
+    c.fillRect(-s + 0.2, -s + 0.55, s * 2, s * 2);
+    c.fillStyle = shade(b.color, -0.32);
+    c.fillRect(-s, -s + 0.5, s * 2, s * 2);
+    c.fillStyle = b.color;
+    c.fillRect(-s, -s, s * 2, s * 2);
+    c.fillStyle = shade(b.color, 0.32);
+    c.fillRect(-s, -s, s * 2, s * 0.42);
+    c.lineWidth = 0.14;
+    c.strokeStyle = 'rgba(255,255,255,.85)';
+    c.strokeRect(-s, -s, s * 2, s * 2);
     c.rotate(b.a);
-    c.fillStyle = 'rgba(10,30,40,.28)';
-    this.hull();
-    c.restore();
-    c.rotate(b.a);
-    c.fillStyle = shade(b.color, -0.25);
-    this.hull();
-    c.lineWidth = 0.16;
-    c.strokeStyle = '#fff';
-    c.stroke();
-    // The folds: a light half, a darker half, and the tip in the middle
-    c.fillStyle = shade(b.color, 0.45);
+    c.fillStyle = 'rgba(255,255,255,.9)';
     c.beginPath();
-    c.moveTo(1.75, 0);
-    c.lineTo(-0.1, -1.02);
-    c.lineTo(-1.35, -0.62);
-    c.lineTo(-0.9, 0);
-    c.fill();
-    c.fillStyle = '#fff';
-    c.beginPath();
-    c.moveTo(0.75, 0);
-    c.lineTo(-0.2, -0.5);
-    c.lineTo(-0.75, 0);
-    c.fill();
-    c.fillStyle = '#d5dde2';
-    c.beginPath();
-    c.moveTo(0.75, 0);
-    c.lineTo(-0.2, 0.5);
-    c.lineTo(-0.75, 0);
+    c.moveTo(s * 0.62, 0);
+    c.lineTo(s * 0.1, -s * 0.36);
+    c.lineTo(s * 0.1, s * 0.36);
     c.fill();
     c.restore();
-  }
-  private hull(): void {
-    const { c } = this;
-    c.beginPath();
-    c.moveTo(1.9, 0);
-    c.lineTo(-0.1, -1.15);
-    c.lineTo(-1.5, -0.72);
-    c.lineTo(-1.05, 0);
-    c.lineTo(-1.5, 0.72);
-    c.lineTo(-0.1, 1.15);
-    c.closePath();
-    c.fill();
   }
 }
 
@@ -406,7 +344,7 @@ export function miniMap(el: HTMLCanvasElement, grid: Uint8Array, boats: Shown[],
       const gy = ((y + 0.5) * SIZE) / n;
       if (!inside(gx, gy)) continue;
       const who = grid[Math.floor(gy) * SIZE + Math.floor(gx)];
-      const v = who ? rgb[who - 1] : 0xf4ead2;
+      const v = who ? rgb[who - 1] : 0xeef2f7;
       const i = (y * n + x) * 4;
       img.data[i] = v >> 16;
       img.data[i + 1] = (v >> 8) & 255;

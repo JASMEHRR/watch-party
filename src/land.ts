@@ -8,7 +8,7 @@ import { COMPUTER, record } from './tally';
 
 const TITLE = 'Land Grab';
 const coarse = matchMedia('(pointer: coarse)').matches;
-const HOW = `Sail out and back to your land, and everything inside the loop is yours. Cross someone's line to knock them out and get all their land, and mind your own. ${coarse ? 'Drag a finger to steer.' : 'Steer with the mouse, the arrow keys or W A S D.'}`;
+const HOW = `Go out and come back to your land, and everything inside the loop is yours. Cross someone's line to knock them out and get all their land, and mind your own. ${coarse ? 'Drag a finger to steer.' : 'Steer with the mouse, the arrow keys or W A S D.'}`;
 const SECONDS = 180;
 const SEATS = 8;
 const CREW = ['Rosa', 'Tariq', 'Mina', 'Otto', 'Kei', 'Zara', 'Bruno', 'Lulu'];

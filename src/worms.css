@@ -1,0 +1,37 @@
+/* Glow Worms: Land Grab's page parts (land.css) on a dark pond. */
+body.worms {
+  background: #070a12;
+}
+body.worms .card,
+.worms .gauges,
+.worms .leaders,
+.worms .icon,
+.worms .big,
+.worms .map {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(12, 18, 32, 0.8);
+}
+.worms .map {
+  background: transparent;
+  box-shadow: none;
+}
+.worms #stage {
+  cursor: crosshair;
+}
+.rush {
+  position: fixed;
+  right: 18px;
+  bottom: 22px;
+  width: 78px;
+  height: 78px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  background: rgba(12, 18, 32, 0.6);
+  color: #fff;
+  font: 700 15px system-ui, sans-serif;
+  touch-action: none;
+}
+.rush.on {
+  border-color: #ffd23f;
+  background: rgba(255, 210, 63, 0.28);
+}

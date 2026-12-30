@@ -124,3 +124,7 @@ Open, by design (tell me if you want any closed):
 78. done "the host should have an option. If someone has kept special names, the host can just keep their starting from the email, the names saved in the Gmail" (host switch: show account names)
 79. done "scheduling a meeting should also be an option"
 80. done "this is not how full scren was look at others make it that way" (full screen game: the camera column wastes a strip; the game fills the whole screen edge to edge and the cameras float small on top)
+81. done "the game isnt like the old one" (read as: Land Grab should look and feel like the real paper.io kind of game)
+82. done "now do slitther .io" (a slither.io kind of game, own name and look)
+83. todo "in the draw game add custom words categories"
+84. todo (private item, see the private notes)

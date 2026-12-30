@@ -23,8 +23,13 @@ const HOW: Record<string, How> = {
   },
   'land.html': {
     goal: 'Own the most land when the time is up.',
-    steps: ['Sail out of your land and back in. Everything inside your loop becomes yours.', "Cross someone's line while they are out and they are gone. All their land is yours.", 'Your own line is your weak spot, so keep loops small when someone is near.', 'On a phone, drag a finger to steer.'],
+    steps: ['Go out of your land and back in. Everything inside your loop becomes yours.', "Cross someone's line while they are out and they are gone. All their land is yours.", 'Your own line is your weak spot, so keep loops small when someone is near.', 'On a phone, drag a finger to steer.'],
     keys: [['Mouse', 'Steer'], ['Arrows or W A S D', 'Steer']],
+  },
+  'worms.html': {
+    goal: 'Be the longest worm when the time is up.',
+    steps: ['Eat the glowing dots to grow.', 'If your head touches another worm, you are out and turn into dots.', 'Curl round the others, or cut in front of them, so they run into you.', 'Going fast costs a little length. On a phone, drag to steer and hold Fast.'],
+    keys: [['Mouse', 'Steer'], ['Hold the mouse button or Space', 'Go fast'], ['Arrows or W A S D', 'Steer']],
   },
   'snakes.html': {
     goal: 'Be the first to land on 100.',

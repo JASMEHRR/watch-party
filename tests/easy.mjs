@@ -82,7 +82,7 @@ try {
   // Every game explains itself
   const g = await (await b.newContext({ viewport: { width: 1100, height: 620 } })).newPage();
   const bad = [];
-  for (const n of ['play', 'pool', 'sketch', 'land', 'snakes', 'four', 'memory', 'flip', 'boxes', 'race', 'chess', 'stocks']) {
+  for (const n of ['play', 'pool', 'sketch', 'land', 'worms', 'snakes', 'four', 'memory', 'flip', 'boxes', 'race', 'chess', 'stocks']) {
     await g.goto(`${siteUrl}${n}.html`);
     await g.click('#how', { timeout: 5000 }).catch(() => undefined);
     const ok = await waitFor(() => g.evaluate(() => { const d = document.querySelector('.how[open]'); return !!d && d.querySelectorAll('li').length > 1 && d.scrollWidth <= d.clientWidth + 1; }), 4000);

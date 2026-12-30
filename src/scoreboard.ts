@@ -41,6 +41,10 @@ const ALONE: Record<string, () => string> = {
     const best = stored('land-best');
     return typeof best === 'number' && best > 0 ? `Best ${best}% of the sheet` : '';
   },
+  'worms.html': () => {
+    const best = stored('worms-best');
+    return typeof best === 'number' && best > 0 ? `Longest ${best}` : '';
+  },
   'chess.html': () => lessons('chess-course'),
   'stocks.html': () => lessons('stocks-course'),
 };

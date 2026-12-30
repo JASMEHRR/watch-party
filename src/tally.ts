@@ -2,7 +2,7 @@
 // shows it. Kept on this device only.
 import { cheer } from './cheer';
 
-export type GamePage = 'play.html' | 'pool.html' | 'four.html' | 'memory.html' | 'race.html' | 'land.html' | 'chess.html' | 'sketch.html' | 'snakes.html' | 'flip.html' | 'boxes.html';
+export type GamePage = 'play.html' | 'pool.html' | 'four.html' | 'memory.html' | 'race.html' | 'land.html' | 'worms.html' | 'chess.html' | 'sketch.html' | 'snakes.html' | 'flip.html' | 'boxes.html';
 /** Won, lost, drawn. */
 export type Score = [number, number, number];
 export interface Rival {
