@@ -1,6 +1,7 @@
 // A deck card game: whoever has the turn picks a kind of card and a heat, and everyone sees the same card. Some kinds
 // are for everyone to answer, and the answers show on every screen.
 import { $, clink, knock, load, save } from './gamekit';
+import { stakes, type Stakes } from './deck-stakes';
 import { farButtons, fits, heatButtons, onFar, heatName, isSeen, sheetOut, sitDown, unseen, turnLine, type Base, type DeckGame, type Table } from './deck-table';
 
 interface Cards extends Base {
@@ -24,6 +25,7 @@ export function run(game: DeckGame & { far?: Partial<DeckGame> }, link: Paramete
     const at = body.lastIndexOf(' or ');
     return at < 0 ? ['This', 'That'] : [body.slice(0, at), body.slice(at + 4)];
   };
+  let st: Stakes | null = null;
   const show = (g: Table<Cards>, was: Cards | null) => {
     const t = g.table;
     const mine = g.mine();
@@ -65,6 +67,8 @@ export function run(game: DeckGame & { far?: Partial<DeckGame> }, link: Paramete
         $('said').textContent = all.map((id) => `${g.nameOf(id)}: ${labels[said.get(id)!]}`).join(' · ');
       } else $('said').textContent = '';
     }
+    const level = Math.max(0, heats.findIndex((h) => h.id === t.heat)) + 1;
+    st?.show(mode && !mode.ask ? (deck(t, mode.id)[t.i] ?? '') : '', g.whose(), level);
     $('next').hidden = !mine || !mode;
     $('skip').hidden = !mine || !mode;
     const fresh = !!was && (was.mode !== t.mode || was.i !== t.i);
@@ -89,6 +93,8 @@ export function run(game: DeckGame & { far?: Partial<DeckGame> }, link: Paramete
       if (m.t === 'said' && m.mode === g2.table.mode && m.i === g2.table.i && (m.n === 0 || m.n === 1)) said.set(from, m.n);
     },
   });
+  st = stakes(game, link, () => g.table.far, g.nameOf, g.players);
+  show(g, g.table);
   const draw = (mode: string) => {
     if (!g.mine()) return;
     const cards = deck(g.table, mode);

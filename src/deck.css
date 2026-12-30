@@ -818,3 +818,77 @@ body.deck .deal {
     font-size: 1.9rem;
   }
 }
+
+/* Stakes under every card: a countdown, did it or chicken out, and everyone's score */
+.stakes {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: min(620px, 100%);
+}
+.stake-clock,
+.stake-row,
+.stake-board {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+.stake-time {
+  min-width: 3.2em;
+  font: 600 1.8rem/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.stake-time.end {
+  color: #ff8fa0;
+}
+.stake-go,
+.stake-did,
+.stake-out {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.stake-did {
+  border-color: rgba(127, 227, 196, 0.7);
+}
+.stake-out {
+  border-color: rgba(255, 122, 138, 0.7);
+}
+.stake-said {
+  margin: 0;
+  max-width: 560px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  text-align: center;
+}
+.stake-said.out {
+  display: grid;
+  gap: 4px;
+  border: 1px solid rgba(255, 122, 138, 0.45);
+}
+.stake-said.out b {
+  font-size: 1.05rem;
+}
+.stake-score {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 0.85rem;
+}
+.stake-score b {
+  font-size: 1rem;
+}

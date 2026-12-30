@@ -26,17 +26,18 @@ function build(game: DeckGame): void {
   const t = $('table');
   const deal = () => el('article', { class: 'deal', id: 'deal', 'aria-live': 'polite' }, el('small', { id: 'deal-kind' }), el('p', { id: 'deal-text' }), el('div', { class: 'answers', id: 'answers', hidden: '' }), el('p', { class: 'said', id: 'said' }));
   if (game.type === 'cards')
-    t.append(...top(game), deal(), el('div', { class: 'modes', id: 'modes', role: 'group', 'aria-label': 'Pick a card' }, ...(game.modes ?? []).map((m) => button(m.name, { 'data-mode': m.id }))), button('Done, next turn', { class: 'go', id: 'next', hidden: '' }), button('Another card', { class: 'skip', id: 'skip', hidden: '' }));
+    t.append(...top(game), deal(), el('section', { class: 'stakes', id: 'stakes', 'aria-live': 'polite' }), el('div', { class: 'modes', id: 'modes', role: 'group', 'aria-label': 'Pick a card' }, ...(game.modes ?? []).map((m) => button(m.name, { 'data-mode': m.id }))), button('Done, next turn', { class: 'go', id: 'next', hidden: '' }), button('Another card', { class: 'skip', id: 'skip', hidden: '' }));
   else if (game.type === 'dice')
     t.append(
       ...top(game),
       el('div', { class: 'dice', id: 'dice', 'aria-live': 'polite', style: `--n:${game.faces?.length ?? 3}` }, ...(game.faces ?? []).map((f, i) => el('div', { class: 'die', 'data-i': String(i) }, el('small', {}, f), el('b', { id: `d${i}` }, '?')))),
       el('p', { class: 'said', id: 'for' }),
+      el('section', { class: 'stakes', id: 'stakes', 'aria-live': 'polite' }),
       button('Roll', { class: 'go', id: 'roll' }),
       button('Done, next turn', { class: 'skip', id: 'next', hidden: '' }),
     );
   else if (game.type === 'wheel')
-    t.append(...top(game), el('div', { class: 'wheel-box' }, el('canvas', { class: 'wheel', id: 'wheel', width: '640', height: '640', 'aria-hidden': 'true' }), el('span', { class: 'pin', 'aria-hidden': 'true' })), el('article', { class: 'deal', id: 'deal', 'aria-live': 'polite' }, el('small', { id: 'deal-kind' }), el('p', { id: 'deal-text' })), button('Spin', { class: 'go', id: 'spin' }), button('Done, next turn', { class: 'skip', id: 'next', hidden: '' }));
+    t.append(...top(game), el('div', { class: 'wheel-box' }, el('canvas', { class: 'wheel', id: 'wheel', width: '640', height: '640', 'aria-hidden': 'true' }), el('span', { class: 'pin', 'aria-hidden': 'true' })), el('article', { class: 'deal', id: 'deal', 'aria-live': 'polite' }, el('small', { id: 'deal-kind' }), el('p', { id: 'deal-text' })), el('section', { class: 'stakes', id: 'stakes', 'aria-live': 'polite' }), button('Spin', { class: 'go', id: 'spin' }), button('Done, next turn', { class: 'skip', id: 'next', hidden: '' }));
   else if (game.type === 'match') {
     t.classList.add('list');
     t.append(...(game.tags ? [] : top(game)), el('p', { class: 'said', id: 'match-note' }), el('div', { class: 'sets', id: 'sets', role: 'group', 'aria-label': 'Which list' }), el('ol', { class: 'asks', id: 'asks' }), el('section', { class: 'matches', id: 'matches', hidden: '', 'aria-live': 'polite' }), el('div', { class: 'match-foot' }, el('span', { id: 'progress' }), button('Show our matches', { class: 'go', id: 'reveal' })));

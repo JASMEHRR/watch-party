@@ -1,6 +1,7 @@
 // A deck dice game: whoever has the turn rolls the dice, and everyone sees the same roll. Some decks let you roll one
 // die again by tapping it.
 import { $, knock, load, save } from './gamekit';
+import { stakes, type Stakes } from './deck-stakes';
 import { farButtons, fits, heatButtons, isSeen, sheetOut, onFar, pick, unseen, sitDown, turnLine, type Base, type DeckGame, type Table } from './deck-table';
 
 interface Dice extends Base {
@@ -19,6 +20,7 @@ export function run(game: DeckGame & { far?: Partial<DeckGame> }, link: Paramete
   let heat = load<string>(`deck-heat-${game.id}`, game.start ?? heats[0]?.id ?? '');
   if (!isHeat(heat)) heat = heats[0]?.id ?? '';
   let spinning = 0;
+  let st: Stakes | null = null;
   const show = (g: Table<Dice>, was: Dice | null) => {
     const t = g.table;
     turnLine(g);
@@ -48,6 +50,7 @@ export function run(game: DeckGame & { far?: Partial<DeckGame> }, link: Paramete
         }
       }, 70);
     } else land();
+    st?.show(rolled ? t.faces.map((f, i) => d[i]?.[f] ?? '').join(' · ') : '', g.whose(), Math.max(0, (game.heats ?? []).findIndex((h) => h.id === t.heat)) + 1);
     $('roll').hidden = !g.mine();
     $('roll').textContent = rolled ? 'Roll again' : 'Roll';
     $('next').hidden = !g.mine() || !rolled;
@@ -58,6 +61,8 @@ export function run(game: DeckGame & { far?: Partial<DeckGame> }, link: Paramete
     valid: (t) => isSeen(t.seen) && isHeat(t.heat) && typeof t.far === 'boolean' && Array.isArray(t.faces) && (t.faces.length === 0 || (t.faces.length === n && t.faces.every((f, i) => Number.isInteger(f) && f >= 0 && f < (dice(t as unknown as Dice)[i]?.length ?? 0)))) && Number.isInteger(t.rolls),
     show,
   });
+  st = stakes(game, link, () => g.table.far, g.nameOf, g.players);
+  show(g, g.table);
   $('heat').addEventListener('click', (e) => {
     const to = (e.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset.heat;
     if (!isHeat(to) || !g.mine()) return;
