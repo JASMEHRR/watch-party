@@ -14,7 +14,9 @@ if (!existsSync(src)) {
   process.exit(0);
 }
 const deck = JSON.parse(JSON.stringify((await import(pathToFileURL(src).href)).default));
+const deck0 = structuredClone(deck);
 // The sheet and the form come first for people; tests/deck-new.mjs checks those
+const next = deck.sheet;
 delete deck.sheet;
 delete deck.me;
 const { check, state } = makeChecker();
@@ -22,8 +24,9 @@ const browser = await launch();
 const shots = 'E:/imp/scratch/watch-party/shots';
 const text = (f, sel) => f.innerText(sel).then((s) => s.trim());
 try {
-  for (const game of deck.games) {
-    const r = gameRoom(browser, siteUrl, `deck.html#${game.id}`, null, { deck });
+  // OPI_ONLY=us,call plays only those, so parts can run side by side
+  for (const game of deck.games.filter((x) => !process.env.OPI_ONLY || process.env.OPI_ONLY.split(',').includes(x.id))) {
+    const r = gameRoom(browser, siteUrl, `deck.html#${game.id}`, null, { deck: game.type === 'match' ? { ...deck, sheet: next } : deck });
     const a = await r.sit('a', 'Asha');
     const b = await r.sit('b', 'Ben');
     const fa = a.f();
@@ -38,20 +41,28 @@ try {
     const mine = (await text(fa, '#turn')).startsWith('Your') ? fa : fb;
     const theirs = mine === fa ? fb : fa;
     if (game.type === 'cards') {
+      // The raw card, before names are put in
+      const raw = (f) => f.getAttribute('#deal-text', 'data-raw');
+      if (game.roles) {
+        await mine.locator('.ask-lead button', { hasText: 'You' }).click();
+        await waitFor(async () => (await theirs.isVisible('#modes')) && !(await theirs.isVisible('.ask-lead')), 8000).catch(() => undefined);
+      }
       const mode = game.modes.find((m) => m.one) ?? game.modes[0];
       check(`${game.title}: long distance is on at the start`, (await mine.getAttribute('#far [data-far="1"]', 'aria-pressed')) === 'true');
       await mine.click(`#modes button[data-mode="${mode.id}"]`);
       await waitFor(async () => (await text(theirs, '#deal-text')) === (await text(mine, '#deal-text')) && (await text(mine, '#deal-text')).length > 5, 8000).catch(() => undefined);
       const shown = await text(mine, '#deal-text');
       const farList = Object.values(game.far?.cards?.[mode.id] ?? {}).flat();
-      check(`${game.title}: the same long distance card on both screens`, shown === (await text(theirs, '#deal-text')) && (!farList.length || farList.includes(shown)));
+      check(`${game.title}: the same long distance card on both screens`, shown === (await text(theirs, '#deal-text')) && (!farList.length || farList.includes(await raw(mine))));
+      check(`${game.title}: the card says who does what`, (await text(mine, '#who-does')).length > 5 && (await text(theirs, '#who-does')).length > 5);
+      if (game.roles) check(`${game.title}: names, not parts, on the card`, !new RegExp(`(your|the) (${game.roles.up}|${game.roles.down})\\b`, 'i').test(shown));
       if (game.id === 'us') {
         // Six cards each from one pile of twelve, turn about: none may come twice
         const got = [shown];
         let [p, q] = [mine, theirs];
         for (let k = 1; k < 12; k++) {
           if (k === 6) {
-            await p.click('#next');
+            await p.click('.stake-did');
             await waitFor(async () => (await text(q, '#turn')).startsWith('Your'), 8000);
             [p, q] = [q, p];
             await p.click(`#modes button[data-mode="${mode.id}"]`);
@@ -61,7 +72,7 @@ try {
           got.push(await text(p, '#deal-text'));
         }
         check(`${game.title}: no card comes twice, whoever draws`, new Set(got).size === got.length, `${new Set(got).size} of ${got.length}`);
-        await p.click('#next');
+        await p.click('.stake-did');
         await waitFor(async () => (await text(mine, '#turn')).startsWith('Your'), 8000).catch(() => undefined);
       }
       await theirs.click('#far [data-far="0"]');
@@ -69,10 +80,27 @@ try {
       await mine.click(`#modes button[data-mode="${mode.id}"]`);
       await waitFor(async () => (await text(theirs, '#deal-text')) === (await text(mine, '#deal-text')) && (await text(mine, '#deal-text')).length > 5, 8000).catch(() => undefined);
       const near = await text(mine, '#deal-text');
-      check(`${game.title}: Next to me deals from the in-person cards`, near === (await text(theirs, '#deal-text')) && Object.values(game.cards[mode.id]).flat().includes(near));
-      await mine.click('#next');
-      const passed = await waitFor(async () => (await text(theirs, '#turn')).startsWith('Your'), 8000).catch(() => false);
-      check(`${game.title}: Done passes the turn`, !!passed);
+      check(`${game.title}: Next to me deals from the in-person cards`, near === (await text(theirs, '#deal-text')) && Object.values(game.cards[mode.id]).flat().includes(await raw(mine)));
+      if (mode.ask) await mine.click('#next');
+      else if (await mine.isVisible('.stake-did')) await mine.click('.stake-did');
+      const passed = await waitFor(async () => (game.roles ? await mine.isVisible('#modes') : (await text(theirs, '#turn')).startsWith('Your')), 8000).catch(() => false);
+      check(`${game.title}: Did it passes the turn by itself`, !!passed);
+      // A round ends: somebody wins, picks a prize, and a new round starts at nothing
+      for (let k = 0; k < 30 && !(await mine.isVisible('.stake-win')); k++) {
+        const f = game.roles || (await text(mine, '#turn')).startsWith('Your') ? mine : theirs;
+        await f.click(`#modes button[data-mode="${mode.id}"]`);
+        await f.click('.stake-did');
+        await waitFor(async () => (await mine.isVisible('.stake-win')) || (await mine.isVisible('#modes')), 5000).catch(() => undefined);
+        await sleep(120);
+      }
+      const ended = await waitFor(async () => (await mine.isVisible('.stake-win')) && (await theirs.isVisible('.stake-win')), 5000).catch(() => false);
+      check(`${game.title}: a round has a winner`, !!ended);
+      const winner = (await mine.locator('.stake-prizes button:enabled').count()) ? mine : theirs;
+      await winner.locator('.stake-prizes button').first().click();
+      const prize = await waitFor(async () => (await mine.isVisible('.stake-prize')) && (await theirs.isVisible('.stake-prize')), 5000).catch(() => false);
+      check(`${game.title}: the winner's prize shows on both`, !!prize);
+      await winner.click('.stake-win .go');
+      check(`${game.title}: a new round starts`, !!(await waitFor(async () => !(await mine.isVisible('.stake-win')) && !(await theirs.isVisible('.stake-win')), 5000).catch(() => false)));
     } else if (game.type === 'dice' || game.type === 'wheel') {
       const go = game.type === 'dice' ? '#roll' : '#spin';
       const out = game.type === 'dice' ? '#d0' : '#deal-text';
@@ -85,16 +113,23 @@ try {
     } else if (game.type === 'match') {
       // Asha: yes to the first two lines, no to the third. Ben: yes to the first, no to the second, maybe to the third.
       const mark = async (f, picks) => {
-        const rows = f.locator('#asks li');
-        for (let i = 0; i < picks.length; i++) await rows.nth(i).locator('button').nth(picks[i]).click();
+        await f.click('#sheet [data-pick="some"]');
+        const lines = f.locator('#sheet .asks li');
+        for (let i = 0; i < picks.length; i++) await lines.nth(i).locator('button').nth(picks[i]).click();
+        await f.click('#sheet .steps-next');
+        for (let k = 1; k < game.sets.length; k++) {
+          await f.click('#sheet [data-pick="no"]');
+          await sleep(260);
+        }
+        await f.click('#sheet .steps-next');
       };
       await mark(fa, [0, 0, 2]);
       await mark(fb, [0, 2, 1]);
-      await fa.click('#reveal');
-      await fb.click('#reveal');
       const out = await waitFor(async () => (await fa.isVisible('#matches')) && (await fb.isVisible('#matches')), 10000).catch(() => false);
       const items = (game.far?.sets ?? game.sets)[0].items;
+      if (out) await fa.click('#matches summary');
       const seen = out ? await text(fa, '#matches') : '';
+      check(`${game.title}: says what to play next`, !deck0.sheet?.next || (await fa.locator('.play-next button').count()) > 1);
       check(`${game.title}: only what both said yes or maybe to shows`, !!out && seen.includes(items[0]) && !seen.includes(items[1]) && !seen.includes(items[2]));
       if (game.tags) {
         const kept = await fa.evaluate(() => Object.keys(localStorage).filter((k) => /deck-agreed/.test(k)).map((k) => localStorage.getItem(k)).join(''));
@@ -154,7 +189,7 @@ try {
       await waitFor(async () => (await theirs.locator('#answers button').count()) === 2, 8000).catch(() => undefined);
       await fa.locator('#answers button').nth(1).click();
       await fb.locator('#answers button').nth(1).click();
-      const done = await waitFor(async () => /picked|tie/i.test(await text(fa, '#said')) && /picked|tie/i.test(await text(fb, '#said')), 8000).catch(() => false);
+      const done = await waitFor(async () => /both think|do not agree/i.test(await text(fa, '#said')) && /both think|do not agree/i.test(await text(fb, '#said')), 8000).catch(() => false);
       check(`${game.title}: both votes count on both screens`, !!done);
     }
     await sleep(900);

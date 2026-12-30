@@ -3,6 +3,7 @@
 // something goes on the list for next time. Everyone's screen is worked out from the same table.
 import { $, bad, clink, good, knock, load, save } from './gamekit';
 import { fits, sheetOut, sitDown, unseen, isSeen, type Base, type DeckGame, type Table } from './deck-table';
+import { askLead } from './deck-roles';
 import { isPath, isSound, PATHS, play, playVoice, silence, SOUNDS, type Path, type Sound } from './deck-ear';
 import { dropped, myself, onPeople, rateBar, themNow, type Me } from './deck-me';
 import { isVoice, record, voiceBytes } from './deck-voice';
@@ -217,7 +218,7 @@ export function run(raw: DeckGame, link: Parameters<typeof sitDown>[0], _far: bo
     $('turn').textContent = !pair ? w('alone', 'Waiting for the other one') : t.lead ? `${iLead ? w('you-lead', 'You lead') : `${names(t).up} ${w('leads', 'leads')}`} · ${t.purse} ${w('coins', 'points')}` : '';
     if (!pair) kids.push(el('p', 'said', w('two', 'This one needs two people.')));
     else if (!t.lead) {
-      kids.push(el('h2', '', w('who', 'Who leads tonight?')), row('modes', ...g.players().map((id) => btn(g.nameOf(id), () => g.share({ lead: id, purse: Math.max(t.purse, load<number>(PURSE, 0) || 0) })))));
+      kids.push(el('h2', '', w('who', 'Who leads tonight?')), askLead(link, g.players(), (id) => g.share({ lead: id, purse: Math.max(t.purse, load<number>(PURSE, 0) || 0) }), w('fits', '')), el('p', 'said', w('who-why', '')));
       const old = later.filter((x) => Date.now() - x.at > 60 * 60 * 1000);
       if (old.length) kids.push(todo(w('last', 'From last time'), old));
     } else {

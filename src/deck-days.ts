@@ -1,6 +1,7 @@
 // A deck page for the days between calls: daily habits (some only open after another), what they earn, what that buys,
 // and things left for the other one to find when they come in first. Kept as a log on both devices and joined when
 // both are at the table; what each has earned is worked out from the log, the same on both screens. Works alone too.
+import { choices, steps, type Page, type Steps } from './deck-steps';
 import { $, bad, clink, good, load, save } from './gamekit';
 import type { DeckGame } from './deck-table';
 import type { GameLink } from './gamelink';
@@ -33,6 +34,8 @@ export interface DaysGame extends DeckGame {
   kinds: { id: string; name: string }[];
   places: string[];
   ideas: string[];
+  /** The habits lit for someone who has not picked yet. */
+  easy?: string[];
   pay: { early: number; full: number; fullAt: number; week: number; streakAt: number; callMins: number; callCap: number };
   words: Record<string, string>;
 }
@@ -157,11 +160,13 @@ export function run(raw: DeckGame, link: GameLink, _far: boolean): void {
       n += habit(o.h)!.pay + (o.early ? game.pay.early : 0);
       days.set(String(o.day), (days.get(String(o.day)) ?? 0) + 1);
     }
-    for (const k of days.values()) if (k >= game.pay.fullAt) n += game.pay.full;
+    // A full day is all of a short list, though never fewer than three
+    const full = who === me && own.length ? Math.min(game.pay.fullAt, Math.max(3, own.length)) : game.pay.fullAt;
+    for (const k of days.values()) if (k >= full) n += game.pay.full;
     // Days in a row, up to today or yesterday; every seventh pays
     let row = 0;
     let last = '';
-    for (const day of [...days].filter(([, k]) => k >= game.pay.streakAt).map(([d]) => d).sort()) {
+    for (const day of [...days].filter(([, k]) => k >= Math.min(game.pay.streakAt, full)).map(([d]) => d).sort()) {
       row = last && dayOf(new Date(`${last}T12:00`).getTime() + 86_400_000) === day ? row + 1 : 1;
       if (row % 7 === 0) n += game.pay.week;
       last = day;
@@ -207,7 +212,54 @@ export function run(raw: DeckGame, link: GameLink, _far: boolean): void {
     return s;
   };
 
+  // A short list of one's own: twenty habits on the first day is a wall, three is a start
+  let own = (load<string[]>('deck-own', []) ?? []).filter((x) => !!habit(x));
+  let picking: Steps | null = null;
+  function choose(): HTMLElement {
+    const root = el('section', 'steps days-box');
+    root.id = 'days-pick';
+    let on = own.length ? own : (game.easy ?? []);
+    const at = { wake: wake(), bed: bed() };
+    const mineAll = () => game.habits.filter((h) => on.includes(h.id));
+    const pages = (): Page[] => [
+      ...game.slots.map((slot) => ({
+        title: slot.name,
+        why: w(`pick-${slot.id}`),
+        body: () => {
+          const here = game.habits.filter((h) => h.slot === slot.id);
+          return choices(here.map((h) => ({ id: h.id, name: h.t, small: `+${h.pay}` })), on.filter((x) => here.some((h) => h.id === x)), true, (now) => (on = [...on.filter((x) => !here.some((h) => h.id === x)), ...now]));
+        },
+      })),
+      {
+        title: w('times'),
+        why: w('pick-times'),
+        next: w('pick-go'),
+        ok: () => mineAll().length > 0,
+        body: () => {
+          const box = el('div', 'pick-times');
+          for (const k of ['wake', 'bed'] as const) {
+            const l = el('label', '', w(k));
+            const i = Object.assign(document.createElement('input'), { type: 'time', value: at[k] });
+            i.addEventListener('change', () => /^\d\d:\d\d$/.test(i.value) && (at[k] = i.value));
+            l.append(i);
+            box.append(l);
+          }
+          box.append(el('p', 'said', mineAll().length ? w('pick-sum').replace('{n}', String(mineAll().length)).replace('{p}', String(mineAll().reduce((n, h) => n + h.pay, 0))) : w('pick-none')));
+          return box;
+        },
+      },
+    ];
+    picking = steps(root, {}, pages, () => {
+      own = mineAll().map((h) => h.id);
+      save('deck-own', own);
+      for (const k of ['wake', 'bed'] as const) if (at[k] !== (k === 'wake' ? wake() : bed())) act('set', { what: k, v: at[k] });
+      picking = null;
+      render();
+    });
+    return root;
+  }
   function todayTab(): HTMLElement[] {
+    if (!own.length) return [choose()];
     const now = Date.now();
     const day = dayOf(now);
     const mins = new Date().getHours() * 60 + new Date().getMinutes();
@@ -216,12 +268,12 @@ export function run(raw: DeckGame, link: GameLink, _far: boolean): void {
       list(
         slot.name,
         game.habits
-          .filter((h) => h.slot === slot.id)
+          .filter((h) => h.slot === slot.id && own.includes(h.id))
           .map((h) => {
             const o = done.get(h.id);
             const pay = `+${h.pay}`;
             if (o) return Object.assign(line(h.t, counts(o) ? pay : w('waits').replace('{n}', them()), el('b', 'yes', '✓')), { className: 'done' });
-            const after = h.after && !done.has(h.after) ? habit(h.after) : null;
+            const after = h.after && own.includes(h.after) && !done.has(h.after) ? habit(h.after) : null;
             if (after) return Object.assign(line(h.t, `${w('after')} ${after.t}`), { className: 'shut' });
             // Up and in bed: from three hours before the set time until half an hour after
             const set = h.by ? minsOf(h.by === 'wake' ? wake() : bed()) : 0;
@@ -259,7 +311,11 @@ export function run(raw: DeckGame, link: GameLink, _far: boolean): void {
       l.append(i);
       times.append(l);
     }
-    return [...out, times];
+    times.append(btn(w('change'), () => {
+      own = [];
+      render();
+    }));
+    return [...out.filter((x) => x.querySelector('li:not(.said)')), times];
   }
   function seenTab(): HTMLElement[] {
     const wait = ops.filter((o) => (o.k === 'tick' || o.k === 'did') && o.by !== me && !judged(o.id) && (o.k === 'did' || habit(o.h)?.proof !== 'tick')).slice(-40);
@@ -368,6 +424,8 @@ export function run(raw: DeckGame, link: GameLink, _far: boolean): void {
     const busy = document.activeElement;
     const typing = busy instanceof HTMLTextAreaElement ? [busy.selectionStart, busy.selectionEnd] : null;
     if (box.querySelector('audio') && [...box.querySelectorAll('audio')].some((a) => !a.paused)) return; // never over a note that is playing
+    if (picking && tab === 'today' && box.querySelector('#days-pick')) return; // never under someone's fingers
+    picking = null;
     const p = purse(me);
     $('turn').textContent = `${p.n} ${w('coins')} · ${p.row} ${w('row')}`;
     const tabs = el('div', 'heat');

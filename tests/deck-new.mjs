@@ -28,10 +28,11 @@ async function table(game, d = deck, size) {
   const r = gameRoom(browser, siteUrl, `deck.html#${game.id}`, null, { deck: d });
   const seat = async (id, name, side) => {
     const s = await r.sit(id, name, size);
-    await s.f().evaluate(([side0, up, down, have]) => {
+    await s.f().evaluate(([side0, up, down, have, own]) => {
       localStorage.setItem('deck-agreed', JSON.stringify({ no: [], at: 1 }));
       localStorage.setItem('deck-me', JSON.stringify({ who: 'x', side: side0, up, down, have }));
-    }, [side, deck.me.up.items[1], deck.me.down.items[1], deck.me.have.items]);
+      localStorage.setItem('deck-own', JSON.stringify(own));
+    }, [side, deck.me.up.items[1], deck.me.down.items[1], deck.me.have.items, days.habits.map((h) => h.id)]);
     await s.page.reload();
     await waitFor(() => s.f()?.isVisible('#table').catch(() => false), 10000);
     return s;
@@ -49,14 +50,18 @@ try {
   if (doing('first')) {
   const fresh = gameRoom(browser, siteUrl, `deck.html#${lead.id}`, null, { deck });
   const n = await fresh.sit('n', 'Nia');
-  await sleep(700);
-  check('the sheet comes first', (await n.sees('#to-sheet')) && !(await n.sees('#table')));
+  check('the sheet comes first', (await soon(() => n.sees('#to-sheet'))) && !(await n.sees('#table')));
   await n.f().evaluate(() => localStorage.setItem('deck-agreed', JSON.stringify({ no: [], at: 1 })));
   await n.page.reload();
   check('then the form', await soon(() => n.sees('#me')));
   await n.page.screenshot({ path: `${shots}/me.png` });
-  for (const name of ['who', 'side']) await n.f().click(`#me fieldset:has(input[name="${name}"]) label:nth-of-type(1)`);
-  await n.f().click('#me [type=submit]');
+  check('the form asks one thing at a time', (await n.f().locator('#me h2').count()) === 1 && (await n.f().isDisabled('.steps-next')));
+  for (let k = 0; k < 9 && (await n.sees('#me')); k++) {
+    // The first two questions move on by themselves
+    if (await n.f().isDisabled('.steps-next')) await n.f().locator('#me .picks button').first().click();
+    else await n.f().click('.steps-next');
+    await sleep(320);
+  }
   check('and then the game', await soon(() => n.sees('#table')));
   await fresh.close();
   }
@@ -183,45 +188,60 @@ try {
 
   if (doing('rows')) {
   const t = await table(rows);
-  const mine = (await text(t.fa, '#turn')).startsWith('Your') ? t.fa : t.fb;
-  const theirs = mine === t.fa ? t.fb : t.fa;
-  const daily = await mine.evaluate(() => localStorage.getItem('deck-rolled'));
-  await mine.click('#quiet');
-  await mine.click('#roll');
-  await sleep(500);
-  check('rows: a secret roll stays hidden from the other one', /^[• ]+$/.test((await theirs.locator('#rows b').first().innerText()).trim()) && !daily);
-  await mine.evaluate(() => window.scrollTo(0, 0));
-  await sleep(4000);
-  await mine.click('#next');
-  await theirs.click('#roll');
-  await sleep(300);
-  await theirs.click('#next');
-  await sleep(300);
-  await mine.click('#quiet');
-  await mine.click('#roll');
-  await sleep(5000);
+  const { fa, fb } = t;
   const line = (f) => f.locator('#rows b').allInnerTexts();
-  const first = await line(mine);
-  check('rows: one roll fills every row, the same for both', first.length === rows.boards[0].rows.length && first.every((x) => x.length > 1) && first.join() === (await line(theirs)).join());
-  await mine.page().screenshot({ path: `${shots}/rows.png` });
-  await mine.click('#rows li:nth-child(3) .row-tools button');
+  const set = (f) => f.locator('#rows select').evaluateAll((all) => all.map((x) => x.selectedOptions[0].text));
+  check('rows: asks who is in charge, and lights the likely one', (await text(fa, '.ask-lead .go')).startsWith('You') && (await text(fb, '.ask-lead .go')).startsWith('Asha'));
+  await fa.click('.ask-lead .go');
+  check('rows: only the one in charge picks the board', (await soon(() => fb.isVisible('#boards'))) && (await fb.isDisabled('#boards button >> nth=1')) && (await fa.isEnabled('#boards button >> nth=1')));
+  await fb.click('#roll');
+  await sleep(4000);
+  const first = await line(fb);
+  check('rows: one roll fills every row, the same for both', first.length === rows.boards[0].rows.length && first.every((x) => x.length > 1) && first.join() === (await set(fa)).join());
+  await fa.locator('#rows select').nth(1).selectOption({ index: (await fa.locator('#rows select').nth(1).evaluate((x) => (x.selectedIndex ? 0 : 1))) });
+  const want = await set(fa);
+  check('rows: the one in charge sets a row by hand', want[1] !== first[1] && (await soon(async () => (await line(fb))[1] === want[1])));
+  await fa.locator('#rows li').nth(2).getByText('Lock').click();
+  await fa.click('#reroll');
+  await sleep(4500);
+  const second = await line(fb);
+  check('rows: a locked row stays, the rest change', second[2] === first[2] && second.join() !== want.join());
+  await fb.locator('#rows li').nth(3).getByText('Please?').click();
+  check('rows: begging reaches the one in charge', await soon(() => fa.isVisible('#rows li.begged')));
+  await fa.click('.rows-acts .go');
+  check('rows: and a yes rolls only that row', await soon(async () => !(await fa.isVisible('#rows li.begged'))));
+  await sleep(900);
+  const third = await line(fb);
+  check('rows: the other rows did not move', third.filter((x, i) => i !== 3).join() === second.filter((x, i) => i !== 3).join());
+  await fb.locator('#rows li').last().getByText(/Skip/).click();
+  check('rows: points strike out a row', await soon(() => fa.isVisible('#rows li.off')));
+  if (await fa.isVisible('#clock-go')) {
+    await fa.click('#clock-go');
+    check('rows: the clock runs for both', await soon(() => fb.isVisible('.clock')));
+  }
+  await fa.page().screenshot({ path: `${shots}/rows.png` });
+  await fb.click('#gamble');
+  check('rows: double or nothing shows', await soon(async () => (await text(fa, '#rows-more')).length > 5));
+  await fa.click('#next');
+  await soon(() => fb.isVisible('#roll'));
+  await fa.click('#quiet');
   await sleep(200);
-  await mine.click('#roll');
-  await sleep(5000);
-  const second = await line(mine);
-  check('rows: the kept row stays, the rest change', second[2] === first[2] && second.join() !== first.join());
-  await theirs.click('#rows li:nth-child(1) .row-tools button');
+  await fb.click('#roll');
   await sleep(500);
-  const third = await line(mine);
-  check('rows: the other one pushes one row, once', third[0] !== second[0] && third.slice(1).join() === second.slice(1).join() && (await theirs.locator('.row-tools').count()) === 0);
-  await mine.click('#gamble');
-  check('rows: double or nothing shows', await soon(async () => (await text(theirs, '#rows-more')).length > 5));
+  check('rows: a secret roll stays hidden from the one who rolled', (await line(fb)).every((x) => /^[• ]+$/.test(x)));
+  await fa.locator('#rows li').nth(0).getByText('Show', { exact: true }).click();
+  check('rows: and shows one row at a time', await soon(async () => { const x = await line(fb); return !/•/.test(x[0]) && /•/.test(x[1]); }));
+  await fa.click('#next');
+  await sleep(200);
   for (const b of rows.boards) {
-    await mine.click(`#boards [data-board="${b.id}"]`);
-    await mine.click('#roll');
+    await fa.click(`#boards [data-board="${b.id}"]`);
+    await sleep(200);
+    await fb.click('#roll');
+    await sleep(300);
+    check(`rows: ${b.id} rolls`, (await fa.evaluate(() => window.opiGame.state().table.got.length)) === b.rows.length);
+    await fa.click('#next');
     await sleep(200);
   }
-  check('rows: every board rolls', (await mine.evaluate(() => window.opiGame.state().table.got.length)) === rows.boards.at(-1).rows.length);
   check('rows: no errors', !t.r.errors?.length, t.r.errors?.join(' | '));
   await t.r.close();
   }

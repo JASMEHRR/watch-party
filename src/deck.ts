@@ -3,7 +3,7 @@
 import { $, load, soundButton } from './gamekit';
 import { connect } from './gamelink';
 import { lookButton } from './deck-look';
-import type { Deck, DeckGame } from './deck-table';
+import { openGame, type Deck, type DeckGame } from './deck-table';
 import type { LeadGame } from './deck-lead';
 import type { RowsGame } from './deck-rows';
 import { countTime, type DaysGame } from './deck-days';
@@ -36,9 +36,13 @@ function top(game: DeckGame): HTMLElement[] {
 }
 function build(game: DeckGame): void {
   const t = $('table');
-  const deal = () => el('article', { class: 'deal', id: 'deal', 'aria-live': 'polite' }, el('small', { id: 'deal-kind' }), el('p', { id: 'deal-text' }), el('div', { class: 'answers', id: 'answers', hidden: '' }), el('p', { class: 'said', id: 'said' }));
+  const deal = () => el('article', { class: 'deal', id: 'deal', 'aria-live': 'polite' }, el('small', { id: 'deal-kind' }), el('p', { id: 'deal-text' }), el('p', { class: 'who-does', id: 'who-does' }), el('div', { class: 'answers', id: 'answers', hidden: '' }), el('p', { class: 'said', id: 'said' }));
   if (game.type === 'cards')
-    t.append(...top(game), deal(), el('section', { class: 'stakes', id: 'stakes', 'aria-live': 'polite' }), el('div', { class: 'modes', id: 'modes', role: 'group', 'aria-label': 'Pick a card' }, ...(game.modes ?? []).map((m) => button(m.name, { 'data-mode': m.id }))), button('Done, next turn', { class: 'go', id: 'next', hidden: '' }), button('Another card', { class: 'skip', id: 'skip', hidden: '' }));
+    t.append(...top(game), deal(), el('section', { class: 'stakes', id: 'stakes', 'aria-live': 'polite' }), el('div', { class: 'modes', id: 'modes', role: 'group', 'aria-label': 'Pick a card' }, ...(game.modes ?? []).map((m) => {
+        const b = button('', { 'data-mode': m.id });
+        b.append(el('span', {}, m.name), ...(m.hint ? [el('small', {}, m.hint)] : []));
+        return b;
+      })), button('Next turn', { class: 'go', id: 'next', hidden: '' }), button('Not this one', { class: 'skip', id: 'skip', hidden: '' }));
   else if (game.type === 'dice')
     t.append(
       ...top(game),
@@ -46,13 +50,13 @@ function build(game: DeckGame): void {
       el('p', { class: 'said', id: 'for' }),
       el('section', { class: 'stakes', id: 'stakes', 'aria-live': 'polite' }),
       button('Roll', { class: 'go', id: 'roll' }),
-      button('Done, next turn', { class: 'skip', id: 'next', hidden: '' }),
+      button('Next turn', { class: 'skip', id: 'next', hidden: '' }),
     );
   else if (game.type === 'wheel')
-    t.append(...top(game), el('div', { class: 'wheel-box' }, el('canvas', { class: 'wheel', id: 'wheel', width: '640', height: '640', 'aria-hidden': 'true' }), el('span', { class: 'pin', 'aria-hidden': 'true' })), el('article', { class: 'deal', id: 'deal', 'aria-live': 'polite' }, el('small', { id: 'deal-kind' }), el('p', { id: 'deal-text' })), el('section', { class: 'stakes', id: 'stakes', 'aria-live': 'polite' }), button('Spin', { class: 'go', id: 'spin' }), button('Done, next turn', { class: 'skip', id: 'next', hidden: '' }));
+    t.append(...top(game), el('div', { class: 'wheel-box' }, el('canvas', { class: 'wheel', id: 'wheel', width: '640', height: '640', 'aria-hidden': 'true' }), el('span', { class: 'pin', 'aria-hidden': 'true' })), el('article', { class: 'deal', id: 'deal', 'aria-live': 'polite' }, el('small', { id: 'deal-kind' }), el('p', { id: 'deal-text' })), el('section', { class: 'stakes', id: 'stakes', 'aria-live': 'polite' }), button('Spin', { class: 'go', id: 'spin' }), button('Next turn', { class: 'skip', id: 'next', hidden: '' }));
   else if (game.type === 'match') {
     t.classList.add('list');
-    t.append(...(game.tags ? [] : top(game)), el('p', { class: 'said', id: 'match-note' }), el('div', { class: 'sets', id: 'sets', role: 'group', 'aria-label': 'Which list' }), el('ol', { class: 'asks', id: 'asks' }), el('section', { class: 'matches', id: 'matches', hidden: '', 'aria-live': 'polite' }), el('div', { class: 'match-foot' }, el('span', { id: 'progress' }), button('Show our matches', { class: 'go', id: 'reveal' })));
+    t.append(...(game.tags ? [] : top(game)), ...(game.tags ? [el('section', { class: 'steps sheet', id: 'sheet' })] : []), el('p', { class: 'said', id: 'match-note' }), el('div', { class: 'sets', id: 'sets', ...(game.tags ? { hidden: '' } : {}), role: 'group', 'aria-label': 'Which list' }), el('ol', { class: 'asks', id: 'asks' }), el('section', { class: 'matches', id: 'matches', hidden: '', 'aria-live': 'polite' }), el('div', { class: 'match-foot' }, el('span', { id: 'progress' }), button('Show our matches', { class: 'go', id: 'reveal' })));
     if (game.tags) t.append(button(game.words?.forget ?? '', { class: 'skip', id: 'forget' }));
   } else if (game.type === 'likely') t.append(...top(game), deal(), button('Draw a question', { class: 'go', id: 'draw' }));
   else if (game.type === 'pact') {
@@ -65,23 +69,20 @@ function build(game: DeckGame): void {
     t.classList.add('lead-table');
     t.append(el('div', { class: 'lead days', id: 'days' }));
   } else if (game.type === 'rows') {
-    const say = (game as RowsGame).say ?? {};
     t.classList.add('lead-table');
     t.append(
       top(game)[0],
-      el('div', { class: 'heat', id: 'boards', role: 'group', 'aria-label': say.boards ?? 'Board' }, ...(game as RowsGame).boards.map((b) => button(b.name, { 'data-board': b.id }))),
-      el('ol', { class: 'rows', id: 'rows', 'aria-live': 'polite' }),
-      el('p', { class: 'said', id: 'rows-more', 'aria-live': 'polite' }),
-      el('div', { class: 'modes' }, button('Roll', { class: 'go', id: 'roll' }), button(say.quiet ?? 'Secret roll', { id: 'quiet' }), button(say.gamble ?? 'Double or nothing', { id: 'gamble' }), button(say.next ?? 'Done, next turn', { id: 'next' })),
-      el('p', { class: 'said', id: 'points' }),
+      el('div', { class: 'lead rows-game', id: 'rows' }),
     );
   }
   // A like, a dislike, and a skip under every plain card
   const d = document.getElementById('deal');
   const said = document.getElementById('deal-text');
+  /** The card as the deck has it, before names were put in. */
+  const raw = () => said?.dataset.raw || (said?.textContent ?? '');
   if (d && said && ['cards', 'wheel', 'likely'].includes(game.type)) {
-    d.append(rateBar(() => said.textContent ?? ''));
-    document.getElementById('skip')?.addEventListener('click', () => rate(said.textContent ?? '', -1), { capture: true });
+    d.append(rateBar(raw));
+    document.getElementById('skip')?.addEventListener('click', () => rate(raw(), -1), { capture: true });
   }
 }
 /** A button on the bar. */
@@ -110,8 +111,10 @@ void connect(`deck.html#${id}`).then(async (link) => {
   if (deck!.sheet && game.id !== deck!.sheet.id && !load<unknown>('deck-agreed', null)) {
     // The sheet comes first: without it a game could bring up something one of you does not want
     $('card-text').textContent = deck!.sheet.text;
+    if (deck!.sheet.steps) $('card').append(el('ol', { class: 'way' }, ...deck!.sheet.steps.map((x) => el('li', {}, x))));
+    sessionStorage.setItem('deck-want', game.id);
     const go = button(deck!.sheet.go, { class: 'go', id: 'to-sheet' });
-    go.addEventListener('click', () => window.parent.postMessage({ opi: 'game-open', game: `deck.html#${deck!.sheet!.id}` }, location.origin));
+    go.addEventListener('click', () => openGame(deck!.sheet!.id));
     $('card').append(go);
     return;
   }
@@ -125,6 +128,7 @@ void connect(`deck.html#${id}`).then(async (link) => {
       if (!document.getElementById('me')) void askMe(f).then(() => location.reload());
     });
   }
+  if (deck!.sheet?.next) (game as { next?: unknown }).next = deck!.sheet.next.filter((x) => x.id !== game.id).slice(0, 2).map((x) => ({ id: x.id, title: deck!.games.find((y) => y.id === x.id)?.title ?? x.id }));
   build(game);
   careButtons(link, deck!.care);
   $('card').hidden = true;

@@ -2,8 +2,8 @@
 // a race card names its winner, and a card that says how long gets a countdown on every screen.
 // Its own small table rides beside the game's: the highest number wins, the same as the game's own.
 import { $, clink, knock } from './gamekit';
-import { fits, pick, sheetOut, type DeckGame } from './deck-table';
-import { whenStopped } from './deck-safe';
+import { fits, openGame, pick, sheetOut, type DeckGame } from './deck-table';
+import { isStopped, whenStopped } from './deck-safe';
 import type { GameLink } from './gamelink';
 
 interface Stake {
@@ -20,6 +20,10 @@ interface Stake {
   fo: number;
   /** A countdown: its id and length; each screen starts it when it hears of it. */
   clock: { id: string; secs: number } | null;
+  /** Who won the round, the three prizes to pick from, and the one picked. */
+  win?: string;
+  prizes?: number[];
+  prize?: number;
 }
 const NUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, 'forty-five': 45, sixty: 60, ninety: 90 };
 /** How many seconds a card asks for, if it says (30 seconds, two minutes, a minute, 90s), else 0. */
@@ -33,18 +37,26 @@ export function secondsIn(text: string): number {
 const isRace = (text: string): boolean => /^(race|first to|who can|whoever)\b/i.test(text.trim());
 const valid = (s: unknown): s is Stake => {
   const x = s as Stake;
-  return !!x && Number.isInteger(x.seq) && typeof x.by === 'string' && !!x.score && typeof x.score === 'object' && Object.values(x.score).every((v) => Number.isInteger(v) && Math.abs(v) < 1e5) && typeof x.card === 'string' && x.card.length < 400 && [null, 'did', 'out', 'won'].includes(x.res) && typeof x.who === 'string' && Number.isInteger(x.fo) && (x.clock === null || (typeof x.clock?.id === 'string' && Number.isInteger(x.clock?.secs) && x.clock.secs > 0 && x.clock.secs <= 3600));
+  return !!x && Number.isInteger(x.seq) && typeof x.by === 'string' && !!x.score && typeof x.score === 'object' && Object.values(x.score).every((v) => Number.isInteger(v) && Math.abs(v) < 1e5) && typeof x.card === 'string' && x.card.length < 400 && [null, 'did', 'out', 'won'].includes(x.res) && typeof x.who === 'string' && Number.isInteger(x.fo) && (x.clock === null || (typeof x.clock?.id === 'string' && Number.isInteger(x.clock?.secs) && x.clock.secs > 0 && x.clock.secs <= 3600)) && (x.win === undefined || typeof x.win === 'string') && (x.prizes === undefined || (Array.isArray(x.prizes) && x.prizes.length <= 3 && x.prizes.every(Number.isInteger))) && (x.prize === undefined || Number.isInteger(x.prize));
 };
 
 export interface Stakes {
   /** The card now on the table, for whom (a player id), and how many points it is worth. */
-  show(card: string, who: string, pts: number): void;
+  show(card: string, who: string, pts: number, treat?: boolean): void;
 }
-export function stakes(game: DeckGame & { forfeits?: string[]; far?: Partial<DeckGame> & { forfeits?: string[] } }, link: GameLink, far: () => boolean, names: (id: string) => string, players: () => string[]): Stakes {
+interface More {
+  /** Passes the turn: called on the screen that said how a card went, a moment later. */
+  pass?: () => void;
+  /** Starts a new round, after a win. */
+  again?: () => void;
+  /** Whose points show, when not everyone plays for them. */
+  board?: () => string[];
+}
+export function stakes(game: DeckGame & { forfeits?: string[]; far?: Partial<DeckGame> & { forfeits?: string[] }; next?: { id: string; title: string }[] }, link: GameLink, far: () => boolean, names: (id: string) => string, players: () => string[], more: More = {}): Stakes {
   const w = (k: string, or: string): string => game.words?.[k] ?? or;
   const me = link.self.id;
   let s: Stake = { seq: 0, by: '', score: {}, card: '', res: null, who: '', fo: -1, clock: null };
-  let now = { card: '', who: '', pts: 1 };
+  let now = { card: '', who: '', pts: 1, treat: false, n: 0 };
   let started: { id: string; at: number } | null = null;
   const box = $('stakes');
   const forfeits = (): string[] => (far() ? game.far?.forfeits : undefined) ?? game.forfeits ?? [];
@@ -79,7 +91,53 @@ export function stakes(game: DeckGame & { forfeits?: string[]; far?: Partial<Dec
     return b;
   };
   const add = (who: string, n: number): Record<string, number> => ({ ...s.score, [who]: (s.score[who] ?? 0) + n });
+  const goal = game.goal ?? 0;
+  const prizes = (): string[] => (far() ? game.far?.prizes : undefined) ?? game.prizes ?? [];
+  /** How a card went: points, maybe the round, and then the turn passes by itself. */
+  function settle(res: 'did' | 'won', who: string, n: number): void {
+    const score = add(who, n);
+    const card = now.card;
+    if (goal && score[who] >= goal) {
+      const out = sheetOut();
+      const pool = prizes().flatMap((p, i) => (fits(p, out) ? [i] : []));
+      const three: number[] = [];
+      while (three.length < 3 && pool.length) three.push(pool.splice(pick(pool.length), 1)[0]);
+      return share({ card, res, who, fo: -1, clock: null, score, win: who, prizes: three, prize: -1 });
+    }
+    share({ card, res, who, fo: -1, clock: null, score });
+    window.setTimeout(() => {
+      if (s.card === card && s.res === res && now.card === card && !isStopped()) more.pass?.();
+    }, 1300);
+  }
+  function won(): HTMLElement {
+    const box2 = el('div', '', 'stake-win');
+    const mine = s.win === me;
+    box2.append(el('h2', `${names(s.win!)} ${w('wins', 'won the round')}`));
+    const got = prizes()[s.prize ?? -1];
+    if (got) box2.append(el('p', `${w('prize', 'The prize:')} ${got}`, 'stake-prize'));
+    else if (s.prizes?.length) {
+      box2.append(el('p', mine ? w('pick', 'Pick your prize. It is yours tonight, or next time.') : w('picking', 'They are picking a prize.')));
+      const r = el('div', '', 'stake-prizes');
+      for (const i of s.prizes) {
+        const b = btn(prizes()[i] ?? '', () => share({ prize: i }));
+        b.disabled = !mine;
+        r.append(b);
+      }
+      box2.append(r);
+    }
+    const foot = el('div', '', 'stake-row');
+    foot.append(btn(w('round', 'Another round'), () => {
+      share({ score: {}, win: '', prizes: [], prize: -1, res: null, card: '', clock: null });
+      (more.again ?? more.pass)?.();
+    }, 'go'));
+    if (!got && s.prizes?.length) return box2;
+    for (const x of game.next ?? []) foot.append(btn(x.title, () => openGame(x.id)));
+    box2.append(foot);
+    return box2;
+  }
   function draw(): void {
+    document.body.dataset.stake = s.win ? 'win' : now.card ? (s.card === now.card && s.res ? s.res : 'open') : '';
+    if (s.win) return void box.replaceChildren(won());
     const here = players();
     const card = now.card;
     const res = s.card === card ? s.res : null;
@@ -96,13 +154,13 @@ export function stakes(game: DeckGame & { forfeits?: string[]; far?: Partial<Dec
       }
       const row = el('div', '', 'stake-row');
       if (!res) {
-        if (isRace(card) && here.length > 1) for (const id of here) row.append(btn(`${names(id)} ${w('won', 'won')}`, () => share({ card, res: 'won', who: id, fo: -1, score: add(id, now.pts + 1) }), 'stake-did'));
+        if (isRace(card) && here.length > 1) for (const id of here) row.append(btn(`${names(id)} ${w('won', 'won')}`, () => settle('won', id, now.pts + 1), 'stake-did'));
         else {
-          row.append(btn(`${w('did', 'Did it')} +${now.pts}`, () => share({ card, res: 'did', who: now.who, fo: -1, score: add(now.who, now.pts) }), 'stake-did'));
+          row.append(btn(`${now.treat ? w('took', 'Enjoyed it') : w('did', 'Did it')} +${now.pts}`, () => settle('did', now.who, now.pts), 'stake-did'));
           // Only forfeits the sheet allows, on this device's word; with none left the button is not there
           const out = sheetOut();
           const list = forfeits().flatMap((f, i) => (fits(f, out) ? [i] : []));
-          if (list.length) row.append(btn(w('out', 'Chicken out'), () => share({ card, res: 'out', who: now.who, fo: list[pick(list.length)] }), 'stake-out'));
+          if (list.length && !now.treat) row.append(btn(w('out', 'Chicken out'), () => share({ card, res: 'out', who: now.who, fo: list[pick(list.length)] }), 'stake-out'));
         }
         kids.push(row);
       } else {
@@ -114,7 +172,8 @@ export function stakes(game: DeckGame & { forfeits?: string[]; far?: Partial<Dec
       }
     }
     const board = el('div', '', 'stake-board');
-    for (const id of here) {
+    if (goal) board.append(el('span', `${w('first', 'First to')} ${goal}`, 'stake-goal'));
+    for (const id of more.board?.() ?? here) {
       const c = el('span', '', 'stake-score');
       c.append(el('b', String(s.score[id] ?? 0)), el('span', names(id)));
       board.append(c);
@@ -142,9 +201,10 @@ export function stakes(game: DeckGame & { forfeits?: string[]; far?: Partial<Dec
   whenStopped(() => share({ clock: null, res: null, fo: -1, card: '' }));
   draw();
   return {
-    show(card, who, pts) {
-      if (card === now.card && who === now.who && pts === now.pts) return;
-      now = { card, who, pts };
+    show(card, who, pts, treat = false) {
+      const n = players().length;
+      if (card === now.card && who === now.who && pts === now.pts && n === now.n) return;
+      now = { card, who, pts, treat, n };
       draw();
     },
   };

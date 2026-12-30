@@ -2,6 +2,7 @@
 // Everything that happens is one entry in a log, kept on each device. When both are in a room the two logs are joined
 // (nothing is ever lost, and two people changing things at once both count), and every screen works the pact out from
 // the log the same way: tasks, misses, what is owed, points, streaks, the journal. Every word comes from the deck.
+import { likesToLead } from './deck-roles';
 import { $, clink, knock, load, save } from './gamekit';
 import type { DeckGame } from './deck-table';
 import type { GameLink } from './gamelink';
@@ -453,7 +454,10 @@ export function run(game: PactGame, link: GameLink, far0: boolean): void {
   function whoLeads(root: HTMLElement): void {
     const names = [myName(), ...link.mates.map((m) => m.name)];
     const row = el('div', '', 'modes');
-    for (const n of names) row.append(btn(n === myName() ? `${n} (${w('you')})` : n, () => act('setup', { lead: n, sub: names.find((y) => y !== n) ?? '' })));
+    // The likely one is lit, from what each said about themselves
+    const best = likesToLead(link, [link.self.id, ...link.mates.map((m) => m.id)]);
+    const lit = best === link.self.id ? myName() : link.mates.find((m) => m.id === best)?.name;
+    for (const n of names) row.append(btn(n === myName() ? `${n} (${w('you')})` : n, () => act('setup', { lead: n, sub: names.find((y) => y !== n) ?? '' }), n === lit ? 'go' : ''));
     root.append(el('h2', w('who-leads'), 'pact-title'), el('p', w('who-leads-note'), 'said'), row);
     if (names.length < 2) root.append(el('p', w('alone-note'), 'said'));
   }

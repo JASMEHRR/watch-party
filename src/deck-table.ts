@@ -4,6 +4,7 @@ import { $, load, save } from './gamekit';
 import type { GameLink } from './gamelink';
 import { dropped, type MeForm } from './deck-me';
 import type { CareWords } from './deck-safe';
+import type { Roles } from './deck-roles';
 
 export interface Heat {
   id: string;
@@ -19,7 +20,7 @@ export interface DeckGame {
   how: { goal: string; steps: string[] };
   heats?: Heat[];
   start?: string;
-  modes?: { id: string; name: string; one?: boolean; ask?: string[] | 'either' }[];
+  modes?: { id: string; name: string; one?: boolean; ask?: string[] | 'either'; hint?: string; do?: { you: string; them: string } }[];
   cards?: Record<string, Record<string, string[]>>;
   faces?: string[];
   dice?: Record<string, string[][]>;
@@ -33,6 +34,16 @@ export interface DeckGame {
   /** A sheet: answers are kept on this device, and what not everyone wanted is left out of the other games. Item to pattern. */
   tags?: Record<string, string>;
   words?: Record<string, string>;
+  /** Cards that name two parts: the table asks who is who first. */
+  roles?: Roles;
+  /** A round is won at this many points; the winner picks one of three prizes. */
+  goal?: number;
+  prizes?: string[];
+  /** Dice: which places go with which action (patterns), and lines that never go together. */
+  pairs?: Record<string, string>;
+  clash?: string[];
+  /** Kinds of card, or slices of a wheel, that are a treat: nothing to chicken out of. */
+  treats?: string[];
 }
 export interface Deck {
   v: number;
@@ -46,7 +57,7 @@ export interface Deck {
   /** Words for Slow and Stop, the form about you, and the sheet game to fill in before the others open. */
   care?: CareWords;
   me?: MeForm;
-  sheet?: { id: string; text: string; go: string };
+  sheet?: { id: string; text: string; go: string; steps?: string[]; next?: { id: string; why: string }[]; nextTitle?: string };
   games: DeckGame[];
 }
 export interface Base {
@@ -170,7 +181,14 @@ export function heatButtons<T extends Base>(g: Table<T>, heat: string): void {
     b.setAttribute('aria-pressed', String(b.dataset.heat === heat));
     b.disabled = !g.mine();
   }
+  // A few cards at one level: the next one glows, so a night does not stay where it started
+  const t = g.table as Base & { seen?: string[]; far?: boolean };
+  const n = (t.seen ?? []).filter((s) => s.includes(`${heat}:${t.far}`)).length;
+  const on = $('heat').querySelector<HTMLElement>('[aria-pressed="true"]');
+  for (const b of $('heat').querySelectorAll('button')) b.classList.toggle('nudge', n >= 6 && b === on?.nextElementSibling);
 }
+/** Opens another deck game in this frame. */
+export const openGame = (id: string): void => window.parent.postMessage({ opi: 'game-open', game: `deck.html#${id}` }, location.origin);
 /** The Long distance / Next to me switch: anyone at the table can flip it, and it starts the card or round over. */
 export function farButtons(far: boolean): void {
   for (const b of document.getElementById('far')?.querySelectorAll<HTMLButtonElement>('button') ?? []) b.setAttribute('aria-pressed', String((b.dataset.far === '1') === far));

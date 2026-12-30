@@ -65,6 +65,8 @@ export function run(game: DeckGame & { far?: Partial<DeckGame> }, link: Paramete
     ctx.restore();
   };
   const stopAt = (i: number, n: number): number => -Math.PI / 2 - ((i + 0.5) / n) * Math.PI * 2;
+  /** A slice that says me or I means the other one: say who that is. */
+  const meIs = (g: Table<Wheel>, text: string): string => (g.players().length === 2 && /\b(I|me|my|mine)\b/.test(text) ? ` · "me" is ${g.nameOf(g.next()).replace(/^You$/, 'you')}` : '');
   let st: Stakes | null = null;
   const show = (g: Table<Wheel>, was: Wheel | null) => {
     const t = g.table;
@@ -75,9 +77,10 @@ export function run(game: DeckGame & { far?: Partial<DeckGame> }, link: Paramete
     const list = slices(t);
     const n = Math.max(1, list.length);
     const say = () => {
-      $('deal-kind').textContent = t.at >= 0 ? `${heatName(game, t.heat)} · for ${g.whose() === g.me ? 'you' : g.nameOf(g.whose())}` : 'Spin';
+      $('deal-kind').textContent = t.at >= 0 ? `${heatName(game, t.heat)} · for ${g.whose() === g.me ? 'you' : g.nameOf(g.whose())}${meIs(g, list[t.at] ?? '')}` : 'Spin';
       $('deal-text').textContent = t.at >= 0 ? (list[t.at] ?? '') : g.mine() ? 'Spin the wheel.' : `${g.nameOf(g.whose())} spins next.`;
-      st?.show(t.at >= 0 ? (list[t.at] ?? '') : '', g.whose(), Math.max(0, (game.heats ?? []).findIndex((h) => h.id === t.heat)) + 1);
+      const treat = !!game.treats?.includes(list[t.at] ?? '');
+      st?.show(t.at >= 0 ? (list[t.at] ?? '') : '', g.whose(), treat ? 1 : Math.max(0, (game.heats ?? []).findIndex((h) => h.id === t.heat)) + 1, treat);
     };
     const fresh = !!was && was.spins !== t.spins && t.at >= 0;
     if (fresh && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.body.classList.contains('calm')) {
@@ -116,7 +119,7 @@ export function run(game: DeckGame & { far?: Partial<DeckGame> }, link: Paramete
     valid: (t) => isSeen(t.seen) && isHeat(t.heat) && typeof t.far === 'boolean' && Number.isInteger(t.at) && (t.at as number) >= -1 && (t.at as number) < slices(t as unknown as Wheel).length && Number.isInteger(t.spins),
     show,
   });
-  st = stakes(game, link, () => g.table.far, g.nameOf, g.players);
+  st = stakes(game, link, () => g.table.far, g.nameOf, g.players, { pass: () => g.share({ turn: g.next(), at: -1 }) });
   show(g, g.table);
   $('heat').addEventListener('click', (e) => {
     const to = (e.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset.heat;

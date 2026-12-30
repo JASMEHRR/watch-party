@@ -110,46 +110,6 @@ body:has(.me) .care {
   margin: 0;
   text-align: center;
 }
-.me fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.me legend {
-  margin-bottom: 8px;
-  font-weight: 700;
-}
-.me label {
-  position: relative;
-  cursor: pointer;
-}
-.me input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.me label span {
-  display: grid;
-  place-items: center;
-  min-height: 42px;
-  padding: 0 16px;
-  border: 1px solid rgba(255, 220, 205, 0.22);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-}
-.me input:checked + span {
-  border-color: #ffb08a;
-  background: rgba(200, 40, 60, 0.42);
-}
-.me input:focus-visible + span {
-  outline: 2px solid #ffd2b8;
-  outline-offset: 2px;
-}
 .me .go,
 .lead .go {
   border-color: rgba(255, 190, 150, 0.6);
@@ -373,14 +333,6 @@ body:has(.me) .care {
 .rows b {
   font-size: 17px;
 }
-.rows .rate-row {
-  display: flex;
-  justify-content: center;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-}
 .row-tools {
   display: flex;
   gap: 6px;
@@ -511,5 +463,433 @@ body:has(.me) .care {
 @media (max-width: 560px) {
   .times {
     grid-template-columns: 1fr;
+  }
+}
+
+/* One question at a time */
+.steps {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 14px;
+  width: min(680px, 100%);
+}
+.me.steps {
+  inset: 60px 0 12px;
+  padding: 8px 20px 0;
+}
+.steps h2 {
+  margin: 0;
+  font-size: 26px;
+  text-align: center;
+  text-wrap: balance;
+  outline: none;
+}
+.steps .said {
+  max-width: 52ch;
+  margin: 0;
+  text-align: center;
+}
+.steps-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: min(340px, 100%);
+}
+.steps-bar i {
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 220, 205, 0.18);
+}
+.steps-bar i.on {
+  background: #ff8f7a;
+}
+.steps-bar small {
+  margin-left: 8px;
+  font-size: 13px;
+  opacity: 0.75;
+}
+.picks {
+  display: grid;
+  gap: 10px;
+  width: min(460px, 100%);
+}
+.picks.many {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+  gap: 8px;
+}
+.picks button,
+.steps-sum button,
+.play-next button,
+.stake-win button {
+  display: grid;
+  gap: 2px;
+  place-content: center;
+  min-height: 52px;
+  padding: 8px 18px;
+  border: 1px solid rgba(255, 220, 205, 0.24);
+  border-radius: 18px;
+  background: rgba(30, 8, 14, 0.5);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+.picks.many button {
+  min-height: 44px;
+  font-size: 15px;
+}
+.picks button small,
+.play-next small,
+.modes button small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.75;
+}
+.picks button[aria-pressed='true'] {
+  border-color: #ffb08a;
+  background: rgba(200, 40, 60, 0.46);
+}
+.steps-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 0;
+}
+.steps-foot button {
+  min-height: 48px;
+  min-width: 110px;
+  padding: 0 24px;
+  border: 1px solid rgba(255, 220, 205, 0.3);
+  border-radius: 999px;
+  background: rgba(30, 8, 14, 0.72);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.steps-foot .go {
+  min-width: 180px;
+  border-color: rgba(255, 190, 150, 0.6);
+  background: rgba(186, 24, 52, 0.8);
+}
+.steps-foot .go:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.steps-sum {
+  display: grid;
+  gap: 8px;
+  width: min(460px, 100%);
+}
+.steps-sum button {
+  place-content: center start;
+  text-align: left;
+}
+.steps-sum button small {
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.7;
+}
+.steps-sum .wipe {
+  place-content: center;
+  min-height: 40px;
+  border-color: transparent;
+  background: none;
+  font-size: 14px;
+  font-weight: 400;
+  opacity: 0.7;
+}
+.sheet-page {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: 100%;
+}
+.sheet-what {
+  max-width: 56ch;
+  margin: 0;
+  text-align: center;
+  line-height: 1.6;
+}
+.sheet .picks {
+  grid-template-columns: repeat(3, 1fr);
+}
+.sheet .picks button {
+  padding: 8px;
+}
+.way {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 16px;
+  padding-left: 1.4em;
+  text-align: left;
+}
+.play-next {
+  display: grid;
+  gap: 8px;
+  width: min(460px, 100%);
+  margin: 0 auto 14px;
+}
+.play-next h3 {
+  margin: 0;
+}
+.play-next .go,
+.stake-win .go,
+.ask-lead .go {
+  border-color: rgba(255, 190, 150, 0.6);
+  background: rgba(186, 24, 52, 0.7);
+}
+.matches details {
+  margin: 0 0 12px;
+}
+.matches summary {
+  padding: 10px;
+  cursor: pointer;
+}
+
+/* Who does what, right under the card */
+.who-does {
+  margin: 0;
+  color: #ffc9b0;
+  font: 500 15px/1.4 system-ui, sans-serif !important;
+}
+.who-does:empty {
+  display: none;
+}
+.modes button:has(small) {
+  min-height: 50px;
+  padding: 6px 16px;
+}
+.nudge {
+  border-color: #ffb08a !important;
+  box-shadow: 0 0 14px rgba(255, 130, 90, 0.5);
+}
+
+/* One clear button at a time: what shows depends on how the card went */
+body[data-stake='open'] #next,
+body[data-stake='did'] #next,
+body[data-stake='won'] #next,
+body[data-stake='did'] #skip,
+body[data-stake='won'] #skip,
+body[data-stake='out'] #skip,
+body:is([data-stake='did'], [data-stake='won'], [data-stake='out']) :is(#roll, #spin),
+body:not([data-stake='']):is([data-stake]) #modes,
+body.asking :is(#modes, #stakes, #heat, .rate),
+body[data-stake='win'] .table > :not(#stakes) {
+  display: none !important;
+}
+body[data-stake='open'] :is(#spin, #roll) {
+  min-height: 42px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+}
+.stake-row button {
+  min-height: 48px;
+  padding: 0 24px;
+  font-weight: 700;
+}
+.stake-goal {
+  font-size: 13px;
+  opacity: 0.75;
+}
+.stake-win {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+}
+.stake-win h2 {
+  margin: 0;
+  font-size: 32px;
+}
+.stake-win p {
+  margin: 0;
+}
+.stake-win .stake-prize {
+  font-size: 20px;
+  font-weight: 600;
+}
+.stake-prizes {
+  display: grid;
+  gap: 10px;
+  width: min(480px, 100%);
+}
+@media (max-height: 640px) {
+  .table .wheel-box {
+    width: min(200px, 30vh, 80vw);
+  }
+  body[data-stake='open'] .wheel-box,
+  body[data-stake='out'] .wheel-box {
+    width: 120px;
+  }
+}
+
+/* Roulette Night, with someone in charge */
+.rows-game {
+  gap: 10px;
+}
+.rows-game h2 {
+  text-align: center;
+}
+.rows li:has(select) {
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+}
+.rows select {
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 220, 205, 0.24);
+  border-radius: 12px;
+  background: rgba(20, 5, 9, 0.6);
+  color: #fff;
+  color-scheme: dark;
+  font: inherit;
+  font-weight: 600;
+}
+.rows li.off b {
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+.rows li.begged {
+  border-color: #ffcd78;
+  box-shadow: 0 0 14px rgba(255, 190, 90, 0.35);
+}
+.rows li.blind {
+  border-style: dashed;
+}
+.rows-acts {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: 22px;
+  background: rgba(20, 5, 9, 0.6);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.rows-acts:empty {
+  display: none;
+}
+.rows-acts .clock {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.rows-acts .clock.end {
+  color: #ff8fa0;
+}
+.pick-times {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.pick-times label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 240px;
+}
+@media (max-width: 560px) {
+  .rows li:has(select) {
+    grid-template-columns: 74px minmax(0, 1fr);
+    row-gap: 4px;
+  }
+  .rows li:has(select) .row-tools {
+    grid-column: 2;
+  }
+  .modes button:has(small) {
+    flex: 1 1 40%;
+  }
+  .sheet {
+    padding-bottom: 60px;
+  }
+}
+
+/* A sheet or a form is not a game yet: Slow and Stop would only cover the lines */
+body:has(#sheet) .care {
+  display: none;
+}
+body:has(#sheet) .match-foot {
+  position: static;
+}
+.sheet {
+  padding-bottom: 0;
+}
+.steps-foot {
+  width: auto;
+  padding: 8px;
+  border-radius: 999px;
+  background: rgba(20, 5, 9, 0.55);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.deal .ask-lead small {
+  color: inherit;
+  font: 400 13px/1.3 system-ui, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ask-lead + .said {
+  margin: 0;
+  text-align: center;
+}
+.days-box .picks.many {
+  display: grid;
+}
+/* Once a roulette board is rolled the boards step aside; Good or Roll again brings them back */
+body.rolled :is(#far, #boards) {
+  display: none;
+}
+@media (max-height: 640px) {
+  body[data-stake='out'] :is(.far, .heat) {
+    display: none;
+  }
+}
+body.deck .card {
+  border: 1px solid rgba(255, 220, 205, 0.22);
+  background: rgba(30, 8, 14, 0.62);
+}
+body.deck .card .go {
+  min-height: 50px;
+  padding: 0 40px;
+  border: 1px solid rgba(255, 190, 150, 0.6);
+  border-radius: 999px;
+  background: rgba(186, 24, 52, 0.8);
+  color: #fff;
+}
+.deal .ask-lead small {
+  color: #fff !important;
+}
+@media (max-height: 640px) and (min-width: 561px) {
+  body.rolled .rows li {
+    min-height: 36px;
+    padding-block: 1px;
+  }
+  body.rolled .rows {
+    gap: 3px;
+  }
+  body.rolled .rows-game {
+    gap: 6px;
+  }
+  body.rolled .rows-game .rate {
+    display: none;
   }
 }

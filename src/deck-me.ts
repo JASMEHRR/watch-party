@@ -1,6 +1,7 @@
 // Who you are at the deck's tables: asked once, kept on this device, changed any time from the bar. The words all come
 // from the deck. Also what each of you ticked on the "have" list, and which cards you liked.
 import { load, save } from './gamekit';
+import { choices, steps, type Page, type Steps, type StepWords } from './deck-steps';
 import type { GameLink } from './gamelink';
 
 export interface Me {
@@ -16,11 +17,17 @@ export interface MeForm {
   save: string;
   edit: string;
   forget: string;
-  who: { label: string; items: string[] };
-  side: { label: string; items: { id: string; name: string }[] };
-  up: { label: string; items: string[] };
-  down: { label: string; items: string[] };
-  have: { label: string; items: string[] };
+  /** Asked before everything is wiped. */
+  sure?: string;
+  nothing?: string;
+  steps?: StepWords;
+  /** Which names to offer first, by the first answer. */
+  names?: Record<string, string[]>;
+  who: { label: string; why?: string; items: string[] };
+  side: { label: string; why?: string; items: { id: string; name: string; small?: string }[] };
+  up: { label: string; why?: string; items: string[] };
+  down: { label: string; why?: string; items: string[] };
+  have: { label: string; why?: string; items: string[] };
 }
 const KEY = 'deck-me';
 const word = (v: unknown): string => (typeof v === 'string' ? v.trim().slice(0, 40) : '');
@@ -53,51 +60,68 @@ export function swapMe(link: GameLink): void {
   tell();
 }
 
-/** The first choice means the name they use in the call, kept as nothing. */
-const plainName = (v: unknown, items: string[]): string => (v === items[0] ? '' : String(v ?? ''));
-
-/** Shows the form; resolves once it is saved. */
+/** The form, one question at a time; resolves once it is saved. Opened again, it starts at the overview. */
 export function askMe(f: MeForm): Promise<Me> {
   return new Promise((done) => {
     const was = myself();
-    const form = document.createElement('form');
-    form.className = 'me';
-    form.id = 'me';
-    form.append(Object.assign(document.createElement('h2'), { textContent: f.title }), Object.assign(document.createElement('p'), { className: 'said', textContent: f.text }));
-    const group = (label: string, name: string, type: 'radio' | 'checkbox', items: { id: string; name: string }[], on: string[]) => {
-      const set = document.createElement('fieldset');
-      set.append(Object.assign(document.createElement('legend'), { textContent: label }));
-      for (const it of items) {
-        const l = document.createElement('label');
-        const i = Object.assign(document.createElement('input'), { type, name, value: it.id, checked: on.includes(it.id), required: type === 'radio' });
-        l.append(i, Object.assign(document.createElement('span'), { textContent: it.name }));
-        set.append(l);
-      }
-      form.append(set);
-    };
+    const me: Me = was ? { ...was, have: [...was.have] } : { who: '', side: '', up: '', down: '', have: [] };
+    const root = document.createElement('section');
+    root.className = 'me steps';
+    root.id = 'me';
+    document.body.append(root);
     const plain = (xs: string[]) => xs.map((x) => ({ id: x, name: x }));
-    group(f.who.label, 'who', 'radio', plain(f.who.items), [was?.who ?? '']);
-    group(f.side.label, 'side', 'radio', f.side.items, [was?.side ?? '']);
-    group(f.up.label, 'up', 'radio', plain(f.up.items), [was?.up || f.up.items[0]]);
-    group(f.down.label, 'down', 'radio', plain(f.down.items), [was?.down || f.down.items[0]]);
-    group(f.have.label, 'have', 'checkbox', plain(f.have.items), was?.have ?? []);
-    form.append(Object.assign(document.createElement('button'), { type: 'submit', className: 'go', textContent: f.save }));
-    const wipe = Object.assign(document.createElement('button'), { type: 'button', className: 'skip', textContent: f.forget });
-    wipe.addEventListener('click', () => {
-      // Everything the deck keeps on this device: answers, points, promises, likes and this form
-      for (const k of Object.keys(localStorage)) if (k.startsWith('deck-')) localStorage.removeItem(k);
-      location.reload();
-    });
-    form.append(wipe);
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const d = new FormData(form);
-      const me: Me = { who: String(d.get('who') ?? ''), side: String(d.get('side') ?? ''), up: plainName(d.get('up'), f.up.items), down: plainName(d.get('down'), f.down.items), have: d.getAll('have').map(String) };
+    /** Names that go with their first answer come first; every name stays on the list. */
+    const order = (xs: string[]) => {
+      const first = f.names?.[me.who] ?? [];
+      return plain([xs[0], ...xs.slice(1).filter((x) => first.includes(x)), ...xs.slice(1).filter((x) => !first.includes(x))]);
+    };
+    const name = (key: 'up' | 'down') => {
+      const g = f[key];
+      return { title: g.label, why: g.why, body: () => choices(order(g.items), [me[key] || g.items[0]], false, ([x]) => (me[key] = x === g.items[0] ? '' : x)) };
+    };
+    let back = !!was;
+    /** One tap answers a question with one answer, and moves on. */
+    const tap = (set: (x: string) => void) => ([x]: string[]) => {
+      set(x);
+      window.setTimeout(() => (back ? s.to(pages().length - 1) : s.go(1)), 180);
+    };
+    const pages = (): Page[] => [
+      { title: f.who.label, why: f.who.why, ok: () => !!me.who, body: () => choices(plain(f.who.items), [me.who], false, tap((x) => (me.who = x))) },
+      { title: f.side.label, why: f.side.why, ok: () => !!me.side, body: () => choices(f.side.items, [me.side], false, tap((x) => (me.side = x))) },
+      ...(me.side !== 'down' ? [name('up')] : []),
+      ...(me.side !== 'up' ? [name('down')] : []),
+      { title: f.have.label, why: f.have.why, body: () => choices(plain(f.have.items), me.have, true, (on) => (me.have = on)) },
+      { title: f.title, why: f.text, next: f.save, body: overview },
+    ];
+    function overview(): HTMLElement {
+      back = true;
+      const box = document.createElement('div');
+      box.className = 'steps-sum';
+      const side = f.side.items.find((x) => x.id === me.side)?.name ?? '';
+      const all = pages();
+      const said = [me.who, side, ...(me.side !== 'down' ? [me.up || f.up.items[0]] : []), ...(me.side !== 'up' ? [me.down || f.down.items[0]] : []), me.have.join(', ') || (f.nothing ?? '')];
+      said.forEach((text, i) => {
+        const b = Object.assign(document.createElement('button'), { type: 'button' });
+        b.append(Object.assign(document.createElement('small'), { textContent: all[i].title }), Object.assign(document.createElement('span'), { textContent: text }));
+        b.addEventListener('click', () => s.to(i));
+        box.append(b);
+      });
+      const wipe = Object.assign(document.createElement('button'), { type: 'button', className: 'wipe', textContent: f.forget });
+      wipe.addEventListener('click', () => {
+        if (f.sure && !confirm(f.sure)) return;
+        // Everything the deck keeps on this device: answers, points, promises, likes and this form
+        for (const k of Object.keys(localStorage)) if (k.startsWith('deck-')) localStorage.removeItem(k);
+        location.reload();
+      });
+      if (was) box.append(wipe);
+      return box;
+    }
+    const s: Steps = steps(root, f.steps ?? {}, pages, () => {
+      if (!me.who || !me.side) return s.to(me.who ? 1 : 0);
       save(KEY, me);
-      form.remove();
+      root.remove();
       done(me);
-    });
-    document.body.append(form);
+    }, was ? 99 : 0);
   });
 }
 

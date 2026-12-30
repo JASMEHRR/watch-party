@@ -22,6 +22,8 @@ export function run(game: DeckGame, link: Parameters<typeof sitDown>[0]): void {
   if (!isHeat(heat)) heat = heats[0]?.id ?? '';
   let votes = new Map<string, string>();
   let votesFor = -1;
+  /** Between two: which questions they answered the same. */
+  const told = new Map<number, boolean>();
   const fresh = (asks: number) => {
     if (votesFor === asks) return;
     votes = new Map();
@@ -64,7 +66,13 @@ export function run(game: DeckGame, link: Parameters<typeof sitDown>[0]): void {
       for (const v of votes.values()) count.set(v, (count.get(v) ?? 0) + 1);
       const top = Math.max(...count.values());
       const won = [...count].filter(([, n]) => n === top).map(([id]) => g.nameOf(id));
-      $('said').textContent = won.length > 1 ? `A tie: ${won.join(' and ')}` : `${won[0]} got picked.`;
+      if (people.length === 2) {
+        // Two people cannot out-vote each other: what counts is thinking the same
+        const same = won.length === 1;
+        if (!told.has(t.asks)) told.set(t.asks, same);
+        const n = [...told.values()].filter(Boolean).length;
+        $('said').textContent = `${same ? `You both think it is ${won[0] === 'You' ? 'you' : won[0]}.` : 'You do not agree. Each of you gets ten seconds to argue.'} Same answer ${n} of ${told.size}.`;
+      } else $('said').textContent = won.length > 1 ? `A tie: ${won.join(' and ')}` : `${won[0]} got picked.`;
     } else $('said').textContent = t.q >= 0 ? `${votes.size} of ${people.length} voted` : '';
     if (was && was.asks !== t.asks && t.q >= 0) knock(0.3, 900, 0.05);
     $('draw').hidden = !g.mine();
