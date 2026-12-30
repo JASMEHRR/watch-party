@@ -13,6 +13,8 @@ export interface CareWords {
 }
 const onStop: (() => void)[] = [];
 export const whenStopped = (fn: () => void): void => void onStop.push(fn);
+const onSlow: (() => void)[] = [];
+export const whenSlowed = (fn: () => void): void => void onSlow.push(fn);
 let stopNow: () => void = () => undefined;
 export const stopAll = (): void => stopNow();
 let stopped = false;
@@ -65,6 +67,7 @@ export function careButtons(link: GameLink, w: CareWords = {}): void {
   };
   let hush = 0;
   const slow = () => {
+    for (const fn of onSlow) fn();
     note.textContent = w.slowed ?? 'Slow down';
     note.hidden = false;
     window.clearTimeout(hush);

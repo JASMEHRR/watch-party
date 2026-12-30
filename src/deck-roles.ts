@@ -42,8 +42,8 @@ export function askLead(link: GameLink, ids: string[], pick: (id: string) => voi
 /** A card with both names put in. */
 export function named(text: string, r: Roles, up: string, down: string): string {
   const s = text
-    .replace(new RegExp(`\\b(?:your|the|their) (?:${r.up})\\b`, 'gi'), up)
-    .replace(new RegExp(`\\b(?:your|the|their) (?:${r.down})\\b`, 'gi'), down)
+    .replace(new RegExp(`\\b(?:your|the|their) (?:${r.up})\\b(?! names?\\b)`, 'gi'), up)
+    .replace(new RegExp(`\\b(?:your|the|their) (?:${r.down})\\b(?! names?\\b)`, 'gi'), down)
     .replace(new RegExp(`(^|[.!?] )(?:${r.up}),`, 'g'), `$1${up},`)
     .replace(new RegExp(`(^|[.!?] )(?:${r.down})(?=,${r.verbs ? `| (?:${r.verbs})\\b` : ''})`, 'g'), `$1${down}`);
   return s.charAt(0).toUpperCase() + s.slice(1);

@@ -12,7 +12,7 @@ export interface Heat {
 }
 export interface DeckGame {
   id: string;
-  type: 'cards' | 'dice' | 'wheel' | 'match' | 'likely' | 'pact' | 'lead' | 'rows' | 'days';
+  type: 'cards' | 'dice' | 'wheel' | 'match' | 'likely' | 'pact' | 'lead' | 'rows' | 'days' | 'flow';
   title: string;
   tag: string;
   text: string;
@@ -58,6 +58,8 @@ export interface Deck {
   care?: CareWords;
   me?: MeForm;
   sheet?: { id: string; text: string; go: string; steps?: string[]; next?: { id: string; why: string }[]; nextTitle?: string };
+  /** Words for the switch that lets a game play itself. */
+  auto?: { on: string; hint: string; stay: string; read: string; pace?: number };
   games: DeckGame[];
 }
 export interface Base {

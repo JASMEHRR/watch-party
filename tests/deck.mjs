@@ -98,7 +98,7 @@ try {
   await ben.screenshot({ path: `${shots}/deck-cards.png` });
 
   // Dice, then a wheel: rolls and spins land the same on both screens
-  for (const [id, go, out] of [['dice', '#roll', '#d0'], ['wheel', '#spin', '#deal-text']]) {
+  for (const [id, go, out] of [['dice', '#roll', '#d0'], ['punish', '#spin', '#deal-text']]) {
     await cap.evaluate(() => document.getElementById('games-btn').click());
     await sleep(300);
     await cap.click(`.game-card[data-game="deck.html#${id}"]`);

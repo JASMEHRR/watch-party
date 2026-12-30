@@ -6,6 +6,8 @@ import { lookButton } from './deck-look';
 import { openGame, type Deck, type DeckGame } from './deck-table';
 import type { LeadGame } from './deck-lead';
 import type { RowsGame } from './deck-rows';
+import type { FlowGame } from './deck-flow';
+import { autoPlay } from './deck-auto';
 import { countTime, type DaysGame } from './deck-days';
 import { askMe, myself, rate, rateBar, swapMe } from './deck-me';
 import { careButtons } from './deck-safe';
@@ -65,6 +67,9 @@ function build(game: DeckGame): void {
   } else if (game.type === 'lead') {
     t.classList.add('lead-table');
     t.append(el('div', { class: 'lead', id: 'lead' }));
+  } else if (game.type === 'flow') {
+    t.classList.add('lead-table');
+    t.append(top(game)[0], el('div', { class: 'lead flow', id: 'flow' }));
   } else if (game.type === 'days') {
     t.classList.add('lead-table');
     t.append(el('div', { class: 'lead days', id: 'days' }));
@@ -105,7 +110,7 @@ void connect(`deck.html#${id}`).then(async (link) => {
   }
   document.title = game.title;
   $('card-title').textContent = game.title;
-  const how = { ...game.how, steps: game.type === 'lead' || game.type === 'days' ? game.how.steps : [...game.how.steps, 'Long distance (on at the start) gives cards you can do over the call, on camera or by voice. Pick Next to me when you are in one room.'] };
+  const how = { ...game.how, steps: ['lead', 'days', 'flow'].includes(game.type) ? game.how.steps : [...game.how.steps, 'Long distance (on at the start) gives cards you can do over the call, on camera or by voice. Pick Next to me when you are in one room.'] };
   void import('./howto').then((m) => m.teach(`deck.html#${id}`, how));
   lookButton(deck!.looks);
   if (deck!.sheet && game.id !== deck!.sheet.id && !load<unknown>('deck-agreed', null)) {
@@ -134,8 +139,9 @@ void connect(`deck.html#${id}`).then(async (link) => {
   $('card').hidden = true;
   $('table').hidden = false;
   const far = load<boolean>('deck-far', true) !== false;
-  const m = await (game.type === 'cards' ? import('./deck-cards') : game.type === 'dice' ? import('./deck-dice') : game.type === 'wheel' ? import('./deck-wheel') : game.type === 'match' ? import('./deck-match') : game.type === 'pact' ? import('./deck-pact') : game.type === 'lead' ? import('./deck-lead') : game.type === 'rows' ? import('./deck-rows') : game.type === 'days' ? import('./deck-days') : import('./deck-likely'));
-  m.run(game as LeadGame & RowsGame & DaysGame, link, far);
+  const m = await (game.type === 'cards' ? import('./deck-cards') : game.type === 'dice' ? import('./deck-dice') : game.type === 'wheel' ? import('./deck-wheel') : game.type === 'match' ? import('./deck-match') : game.type === 'pact' ? import('./deck-pact') : game.type === 'lead' ? import('./deck-lead') : game.type === 'rows' ? import('./deck-rows') : game.type === 'days' ? import('./deck-days') : game.type === 'flow' ? import('./deck-flow') : import('./deck-likely'));
+  m.run(game as LeadGame & RowsGame & DaysGame & FlowGame, link, far);
+  if (deck!.auto && ['cards', 'dice', 'wheel'].includes(game.type)) autoPlay(link, deck!.auto);
   swapMe(link);
   countTime(link);
   link.onDeck((d) => {

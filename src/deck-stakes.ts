@@ -205,6 +205,8 @@ export function stakes(game: DeckGame & { forfeits?: string[]; far?: Partial<Dec
       const n = players().length;
       if (card === now.card && who === now.who && pts === now.pts && n === now.n) return;
       now = { card, who, pts, treat, n };
+      // The card has gone: when a small pile brings it round again, it starts fresh
+      if (!card && !s.win) s = { ...s, card: '', res: null, clock: null };
       draw();
     },
   };

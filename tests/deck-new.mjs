@@ -39,7 +39,7 @@ async function table(game, d = deck, size) {
   };
   const a = await seat('a', 'Asha', 'up');
   const b = await seat('b', 'Ben', 'down');
-  for (const s of [a, b]) await waitFor(() => s.f().evaluate(() => !!document.querySelector('#days *, #lead *, #rows *')), 10000);
+  for (const s of [a, b]) await waitFor(() => s.f().evaluate(() => !!document.querySelector('#days *, #lead *, #rows *, #flow *, #deal-text, #for')), 10000);
   await sleep(500);
   return { r, a, b, fa: a.f(), fb: b.f() };
 }
@@ -47,6 +47,22 @@ async function table(game, d = deck, size) {
 const only = (fx) => ({ ...deck, games: deck.games.map((g) => (g === lead ? { ...g, leads: g.leads.filter((c) => (c.fx ?? null) === fx && c.h === 1).map((c) => ({ ...c, w: 'any', need: null })) } : g)) });
 try {
   // First time: the sheet, then the form
+  // A pile of one: the same card comes round and must be playable again
+  if (doing('again')) {
+  const base = deck.games.find((g) => g.id === 'us');
+  const one = base.modes.find((m) => !m.ask);
+  const small = { ...base, modes: [one], cards: { [one.id]: Object.fromEntries(Object.keys(base.cards[one.id]).map((h) => [h, ['Smile at each other.']])) }, far: undefined };
+  const t = await table(small, { ...deck, games: deck.games.map((g) => (g === base ? small : g)) });
+  for (const f of [t.fa, t.fb]) {
+    await soon(() => f.isEnabled(`#modes [data-mode="${one.id}"]`));
+    await f.click(`#modes [data-mode="${one.id}"]`);
+    check('again: a card that comes round again can be played again', (await soon(() => f.isVisible('.stake-did'), 4000)) && (await text(f, '#deal-text')) === 'Smile at each other.');
+    await f.click('.stake-did', { timeout: 1000 }).catch(() => undefined);
+    await sleep(1800);
+  }
+  check('again: both scored', (await t.fa.locator('.stake-score b').allInnerTexts()).every((x) => Number(x) > 0));
+  await t.r.close();
+  }
   if (doing('first')) {
   const fresh = gameRoom(browser, siteUrl, `deck.html#${lead.id}`, null, { deck });
   const n = await fresh.sit('n', 'Nia');
@@ -244,6 +260,84 @@ try {
   }
   check('rows: no errors', !t.r.errors?.length, t.r.errors?.join(' | '));
   await t.r.close();
+  }
+
+  // The night that plays itself: one press each, then no one touches anything
+  if (doing('flow')) {
+  const flow = deck.games.find((g) => g.type === 'flow');
+  // The real cards, two seconds each, so a whole night fits in a test
+  const quick = { ...deck, games: deck.games.map((g) => (g === flow ? { ...g, scenes: g.scenes.map((s) => ({ ...s, s: 2 })) } : g)) };
+  const t = await table(flow, quick);
+  const { fa, fb } = t;
+  const st = (f) => f.evaluate(() => window.opiGame.state().table);
+  check('flow: lights the one who likes to lead', (await fa.locator('.flow-row').nth(2).locator('[aria-pressed="true"]').innerText()) === 'You');
+  await fa.click('#flow-go');
+  check('flow: waits until both are ready', (await st(fa)).plan.length === 0 && (await soon(() => fa.isDisabled('#flow-go'))));
+  await fb.click('#flow-go');
+  check('flow: starts on both', (await soon(() => fa.isVisible('#scene'))) && (await soon(() => fb.isVisible('#scene'))));
+  await soon(async () => (await text(fa, '#deal-text')).length > 5);
+  check('flow: the same line on both screens', (await text(fa, '#deal-text')) === (await text(fb, '#deal-text')));
+  const plan = (await st(fa)).plan;
+  const order = ['settle', 'warm', 'build', 'peak', 'after'];
+  check('flow: rises in order and ends softly', plan.every((s, i) => !i || order.indexOf(s[0]) >= order.indexOf(plan[i - 1][0])) && plan.at(-1)[0] === 'after' && order.every((p) => plan.some((s) => s[0] === p)));
+  await fb.click('#scene');
+  check('flow: a tap stays on the card, for both', await soon(async () => (await st(fa)).held && (await fa.isVisible('.scene-hint'))));
+  const at = (await st(fa)).at;
+  await sleep(1500);
+  check('flow: and nothing moves meanwhile', (await st(fa)).at === at);
+  await fb.click('#scene');
+  for (let k = 0; k < 3; k++) {
+    const x = (await st(fa)).at;
+    await fa.click('#flow-skip');
+    await soon(async () => (await st(fb)).at > x);
+  }
+  const from = (await st(fa)).at;
+  await sleep(7000);
+  const got = (await st(fb)).at;
+  check('flow: goes on by itself with nobody touching it', got >= from + 2, `${from} to ${got}`);
+  await sleep(900);
+  check('flow: no empty name on a card', !/[{}]/.test(await text(fa, '#deal-text')) && (await text(fa, '#deal-text')).length > 5);
+  await fa.click('.care-slow');
+  check('flow: Slow holds it', await soon(async () => (await st(fb)).held));
+  await fb.click('#care-stop');
+  check('flow: Stop covers both and leaves the middle', (await soon(() => fa.isVisible('#care-cover'))) && (await soon(async () => { const x = await st(fa); return x.plan[x.at][0] === 'after' && x.held; })));
+  await fa.click('#care-cover .go');
+  await fb.click('#care-cover .go');
+  check('flow: going on starts with looking after each other', await soon(async () => (await fa.isVisible('#scene')) && !(await fa.isVisible('#care-cover'))));
+  for (let k = 0; k < 9 && !(await fa.isVisible('#flow-again')); k++) {
+    await fa.click('#flow-skip');
+    await sleep(250);
+  }
+  check('flow: ends, and offers another night', (await soon(() => fb.isVisible('#flow-again'))) && (await fa.isVisible('#flow-again')));
+  check('flow: no errors', !t.r.errors?.length, t.r.errors?.join(' | '));
+  await t.r.close();
+  }
+  // A card, dice and wheel game going on by itself, ten times as fast
+  if (doing('auto')) {
+  const ONLY = process.env.OPI_ONLY?.split(',') ?? ['us', 'dice', 'punish', 'exposure', 'pet', 'obey'];
+  await Promise.all(ONLY.map(async (id) => {
+    const game = deck.games.find((g) => g.id === id);
+    const t = await table(game, { ...deck, auto: { ...deck.auto, pace: 12 } });
+    const cards = new Set();
+    const turns = new Set();
+    // Role games ask who leads first
+    if (await t.fb.isVisible('.ask-lead')) await t.fb.locator('.ask-lead button').first().click();
+    await t.fb.click('#auto');
+    check(`auto ${id}: on for both`, await soon(() => t.fa.evaluate(() => document.body.classList.contains('auto'))));
+    for (let k = 0; k < 45 && !(await t.fa.isVisible('.stake-win')); k++) {
+      const x = (await text(t.fa, id === 'dice' ? '#for' : '#deal-text')) || '';
+      if (x.length > 5) cards.add(x);
+      turns.add(await text(t.fa, '#turn'));
+      await sleep(700);
+    }
+    check(`auto ${id}: cards come and turns pass with nobody pressing`, cards.size >= (game.roles ? 3 : 4) && turns.size === (game.roles ? 1 : 2), `${cards.size} cards, ${turns.size} turns`);
+    if (!(await t.fa.isVisible('.stake-win'))) {
+      await t.fa.click('#care-stop');
+      check(`auto ${id}: Stop ends it for both`, await soon(async () => !(await t.fb.evaluate(() => document.body.classList.contains('auto')))));
+    }
+    check(`auto ${id}: no errors`, !t.r.errors?.length, t.r.errors?.join(' | '));
+    await t.r.close();
+  }));
   }
 
   if (doing('first')) {
