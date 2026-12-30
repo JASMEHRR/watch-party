@@ -21,10 +21,22 @@ try {
   await a.click('#home-stay');
   check('Stay here keeps the room', !(await a.$('#home-sheet[open]')) && (await a.isVisible('#dock')));
 
-  // Games and Share in the bar, with words
+  // Alone, you fill the screen and nothing asks for a movie
+  const big = await waitFor(() => a.$eval('.call-big .call-face.self', (e) => { const r = e.getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight; }), 8000);
+  check('alone, your camera fills the whole screen', !!big && !(await a.isVisible('#add-card')), await a.evaluate(() => { const f = document.querySelector('.call-face'); const v = f?.querySelector('video'); const r = f?.getBoundingClientRect(); return JSON.stringify([f?.className, r?.width, r?.height, innerWidth, innerHeight, v?.videoWidth, v?.hidden, v?.paused, visualViewport.scale]); }));
+  await a.screenshot({ path: 'E:/imp/scratch/watch-party/shots/alone.png' });
+  await a.mouse.move(683, 740);
+  await a.click('#call-add');
+  check('the film button opens Add a movie', await a.isVisible('#add-card'));
+  await a.keyboard.press('Escape');
+  check('Escape goes back to your camera', !(await a.isVisible('#add-card')));
+
+  // Games and Share in the bar
   check('Games and Share screen stand in the bar', (await a.isVisible('#games-btn')) && (await a.isVisible('#share-btn')));
   const words = await a.$$eval('#dock .dock-group > .btn.icon, #dock .dock-group > details > summary', (e) => e.filter((x) => x.offsetWidth).map((x) => x.dataset.word || `none:${x.id}`));
-  check('every button in the bar has a word', words.length > 5 && !words.some((w) => w.startsWith('none')), words.join(', '));
+  check('every button in the bar has a name', words.length > 5 && !words.some((w) => w.startsWith('none')), words.join(', '));
+  const slim = await a.$eval('#mic-btn', (e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; });
+  check('and the bar is slim, round icons', slim === '46x46', slim);
   await a.click('#games-btn');
   await a.click('#games-kinds [data-kind="learn"]');
   const learn = await a.$$eval('.game-card', (e) => e.filter((x) => x.offsetWidth).map((x) => x.dataset.game));

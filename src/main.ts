@@ -3,6 +3,7 @@ import '@fontsource-variable/jetbrains-mono';
 import { type Trouble, Party, fetchTurnServers, type Playback, type Profile, type NowPlaying, type StageGame, type ReadyCheck, type UpNextItem, type VizDj, type Vote } from './party';
 import type { JsonValue } from 'trystero';
 import { ICONS, installIconStyles } from './icons';
+import { downloadIcs, googleCalendar, nextHourLocal, plannedStart, startSchedule, whenText, type Plan as PartyPlan } from './schedule';
 import { buy, paymentsLive, recoverPayment, type Plan } from './pay';
 import { initPreview, stopPreview } from './preview';
 import { coverInFile, Ear, songFromFile, type EarthriseHost, type QueuedSong, type Song } from './visualizer';
@@ -314,6 +315,9 @@ let markReady: () => void = () => undefined;
 /** Resolves once the room is joined; anything that needs the room waits for this. */
 const roomReady = new Promise<void>((resolve) => (markReady = resolve));
 let myName = '';
+/** The name you picked yourself. myName is what the room sees: this one, or your account's while the captain asks for those. */
+let typedName = '';
+let namesRestored = false;
 let localStream: MediaStream | null = null;
 /** The AI-cleaned mic and the raw one feeding it, while noise removal is on. */
 let denoised: { raw: MediaStreamTrack; clean: Denoised; kind: string } | null = null;
@@ -455,7 +459,9 @@ function initLobby(): void {
   if (room) {
     $('lobby-title').textContent = roomTitle(room) ? `You're invited to ${roomTitle(room)}` : "You're invited aboard";
     $('room-name-field').hidden = true;
-    $('lobby-lead').textContent = 'Enter your name to join. Headphones stop echo.';
+    const starts = plannedStart();
+    $('lobby-lead').textContent = starts ? `Starts ${whenText(starts)}. You can go in early.` : 'Enter your name to join. Headphones stop echo.';
+    $('plan-btn').hidden = true;
     lobbyBtn.textContent = 'Join the crew';
     void showPeek(room);
   }
@@ -583,8 +589,10 @@ function listenToServiceWorker(): void {
 
 // ---------- Room ----------
 async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic: boolean): Promise<void> {
+  typedName = name;
   myName = name;
   waitingRestored = false;
+  namesRestored = false;
   peekStop?.();
   // Let go of the camera check so the call can open the camera and mic.
   stopPreview();
@@ -1097,6 +1105,7 @@ function wireRoom(): void {
     rememberRoom(true);
   });
   party.waitEach.onChange(() => renderAll());
+  hear(party.accountNames, () => onAccountNames());
   party.waitingRoom.onChange(() => {
     renderAll();
     renderPeople();
@@ -1275,6 +1284,7 @@ function myProfile(): Profile {
     ranges: !full && storeForMovie ? store!.ranges() : [],
     cam: camOn,
     mic: micOn,
+    acct: party.accountNames.get() === true && !!accountName() ? true : undefined,
     screen: !!screenStream,
     hand: handUp,
     // A free trial is Pro for you only: it does not switch Pro on for the room.
@@ -1998,6 +2008,7 @@ interface Peek {
   movie: string | null;
   name: string;
   recording: string[];
+  accountNames: boolean;
 }
 /** Looks who is inside. `seen` hears every change, so the first person shows at once and slower ones follow. */
 async function peekRoom(id: string, seen: (p: Peek) => void): Promise<Peek | null> {
@@ -2019,6 +2030,7 @@ async function peekRoom(id: string, seen: (p: Peek) => void): Promise<Peek | nul
         movie: look.movie.get()?.name ?? null,
         name: nameOfRoom(id, look.roomName.get()),
         recording: inside.filter((p) => p.rec).map((p) => p.name),
+        accountNames: look.accountNames.get() === true,
       };
     };
     let last = '';
@@ -2046,6 +2058,7 @@ async function showPeek(id: string): Promise<void> {
     $('peek-line').textContent = seen.names.length
       ? [`${seen.names.length} inside`, seen.movie ? `watching ${seen.movie}` : ''].filter(Boolean).join(', ')
       : 'Nobody is inside yet. You could be the first.';
+    $('peek-names').hidden = !seen.accountNames;
     const rec = $('peek-rec');
     rec.hidden = !seen.recording.length;
     rec.textContent = seen.recording.length ? `Being recorded by ${listNames(seen.recording)}. You'll be in the recording if you join.` : '';
@@ -2422,7 +2435,11 @@ function renderWaiting(): void {
 
   // The captain's side: the switch, the list in the People panel and the card that asks
   const host = party.isHost();
-  if (host) rememberWaitingRoom();
+  if (host) {
+    rememberWaitingRoom();
+    rememberAccountNames();
+  }
+  namesCheck.checked = party.accountNames.get() === true;
   waitingCheck.checked = party.waitingRoom.get() === true;
   eachCheck.checked = party.waitEach.get() === true;
   eachCheck.closest('label')!.hidden = !waitingCheck.checked;
@@ -2512,6 +2529,82 @@ eachCheck.addEventListener('change', () => {
     .then(() => toast(on ? 'Everyone waits every time they join, also people you let in before.' : 'People you let in come straight back in next time.', 'ok'))
     .catch((e) => toast(errorText(e), 'error'));
 });
+
+// ---------- Names: from the Google account, your own, or the captain's rule ----------
+const namesCheck = $<HTMLInputElement>('account-names-check');
+const NAMES_KEY = 'opi-account-names';
+/** The name on the signed-in Google account; without one, the part of the email before the @, tidied up. */
+function accountName(): string {
+  const me = accountNow();
+  if (!me) return '';
+  const given = cleanName(me.name);
+  if (given) return given.slice(0, 24).trim();
+  const part = (me.email ?? '').split('@')[0].split('+')[0];
+  const words = part.replace(/\d+$/, '').split(/[._-]+/).filter(Boolean).join(' ');
+  return capitalize(words || part).slice(0, 24).trim();
+}
+/** Puts the right name on you, and tells the room when it changed. */
+function applyName(): boolean {
+  if (!party?.selfId || tvMode) return false;
+  const next = (party.accountNames.get() === true && accountName()) || typedName;
+  const changed = !!next && next !== myName;
+  if (changed) myName = next;
+  publishProfileNow();
+  renderAll();
+  renderPeople();
+  renderProfile();
+  return changed;
+}
+function onAccountNames(): void {
+  const on = party.accountNames.get() === true;
+  const changed = applyName();
+  if (on && changed && !party.isHost()) toast(`The captain shows account names here, so you are ${myName}. Your email is not shown.`, undefined, 8000);
+}
+/** The captain's switch stays as they left it, for every room they captain. */
+function rememberAccountNames(): void {
+  if (namesRestored) return;
+  namesRestored = true;
+  if (localStorage.getItem(NAMES_KEY) === 'on' && party.accountNames.get() !== true) party.accountNames.set(true).catch(() => undefined);
+}
+namesCheck.addEventListener('change', () => {
+  if (!party?.isHost()) {
+    namesCheck.checked = party?.accountNames.get() === true;
+    return;
+  }
+  const on = namesCheck.checked;
+  if (on) localStorage.setItem(NAMES_KEY, 'on');
+  else localStorage.removeItem(NAMES_KEY);
+  party.accountNames
+    .set(on)
+    .then(() => toast(on ? 'Everyone signed in now shows their Google account name.' : 'Everyone shows the name they picked.', 'ok'))
+    .catch((e) => toast(errorText(e), 'error'));
+});
+function pickName(wanted: string): void {
+  const name = cleanName(wanted).slice(0, 24);
+  if (!name || name === typedName) return renderProfile();
+  typedName = name;
+  localStorage.setItem('wp-name', name);
+  nameInput.value = name;
+  applyName();
+  if (myName === name) toast(`You are ${name} now.`, 'ok');
+}
+const profileNameInput = $<HTMLInputElement>('profile-name-input');
+profileNameInput.addEventListener('change', () => pickName(profileNameInput.value));
+profileNameInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') profileNameInput.blur(); // which saves it
+});
+$('profile-use-account').addEventListener('click', () => pickName(accountName()));
+
+/** Set when you press Sign in, so your name is filled in once Google comes back, also after a full page trip there. */
+const FRESH_KEY = 'opi-fresh-signin';
+/** On the start page: a fresh sign-in fills in your name, and so does an empty box. You can still change it. */
+function nameFromAccount(): void {
+  const name = accountName();
+  if (!name) return;
+  const fresh = sessionStorage.getItem(FRESH_KEY) === '1';
+  sessionStorage.removeItem(FRESH_KEY);
+  if (!lobby.hidden && (fresh || !nameInput.value.trim())) nameInput.value = name;
+}
 
 function removeUser(userId: string): void {
   if (!confirm(`Remove ${nameOf(userId)} from the room? They can't come back with this link.`)) return;
@@ -2716,6 +2809,7 @@ function renderPeople(): void {
       const tags: string[] = [];
       if (userId === hostId) tags.push('Captain');
       if (profile?.pro) tags.push('Pro');
+      if (party.accountNames.get() === true && profile && !profile.acct && !profile.tv) tags.push('Typed name');
       if (profile?.hand) tags.push('Hand up');
       if (profile && !profile.mic) tags.push('Mic off');
       if (mutedForMe.has(userId)) tags.push('Muted for you');
@@ -3226,7 +3320,7 @@ function setFloat(on: boolean): void {
 function renderFloat(): void {
   // The camera box shows over whatever is on the big screen, so the cameras stay in view.
   const call = callOnStage();
-  const show = call ? asideScreens().length > 0 : floatWanted() && ((app.dataset.layout === 'big' && !tvMode) || !!party.movie.get() || vizShown() || sharers().length > 0 || stage.classList.contains('share-on-stage') || stage.classList.contains('game-on-stage'));
+  const show = gameFull() ? !document.body.classList.contains('game-alone') : call ? asideScreens().length > 0 : floatWanted() && ((app.dataset.layout === 'big' && !tvMode) || !!party.movie.get() || vizShown() || sharers().length > 0 || stage.classList.contains('share-on-stage') || stage.classList.contains('game-on-stage'));
   camFloat.hidden = !show;
   if (!show) return;
   const online = party.online();
@@ -3328,6 +3422,36 @@ function renderFloatScreens(): void {
   }
 }
 
+/** A game fills the whole screen (on a computer): the cameras are a small strip over it, with a place of its own. */
+const gameFull = (): boolean => roomFull && !!gameUp() && wideBar.matches;
+const GAME_FLOAT = 'opi-game-cams-pos';
+let seatedFor: boolean | null = null;
+/** Puts the camera box where it belongs: the movie's box, with its size, or the strip over a full screen game. */
+function seatFloat(again = false): void {
+  const full = gameFull();
+  if (seatedFor === full && !again) return;
+  seatedFor = full;
+  camFloat.classList.remove('moved');
+  camFloat.style.cssText = '';
+  try {
+    const read = (k: string): { x: number; y: number } | null => JSON.parse(localStorage.getItem(k) ?? 'null');
+    if (full) {
+      const pos = read(GAME_FLOAT);
+      if (pos) placeFloat(pos.x, pos.y);
+      return;
+    }
+    const size = JSON.parse(localStorage.getItem('wp-cams-size') ?? 'null') as { w: number; h: number } | null;
+    if (size) {
+      camFloat.style.width = `${size.w}px`;
+      camFloat.style.height = `${size.h}px`;
+    }
+    const pos = read('wp-cams-pos');
+    if (pos) placeFloat(pos.x, pos.y);
+  } catch {
+    // default position
+  }
+}
+
 function initFloat(): void {
   try {
     const size = JSON.parse(localStorage.getItem('wp-cams-size') ?? 'null') as { w: number; h: number } | null;
@@ -3380,7 +3504,7 @@ function initFloat(): void {
     if (!moved) return;
     const s = stage.getBoundingClientRect();
     const r = camFloat.getBoundingClientRect();
-    localStorage.setItem('wp-cams-pos', JSON.stringify({ x: (r.left - s.left) / s.width, y: (r.top - s.top) / s.height }));
+    localStorage.setItem(gameFull() ? GAME_FLOAT : 'wp-cams-pos', JSON.stringify({ x: (r.left - s.left) / s.width, y: (r.top - s.top) / s.height }));
     repaintMovie();
   };
   for (const t of ['pointerup', 'pointercancel'] as const) {
@@ -3390,9 +3514,10 @@ function initFloat(): void {
 
   let sizeTimer: number | null = null;
   new ResizeObserver(() => {
-    if (camFloat.hidden) return;
+    if (camFloat.hidden || gameFull()) return;
     if (sizeTimer !== null) clearTimeout(sizeTimer);
     sizeTimer = window.setTimeout(() => {
+      if (camFloat.hidden || gameFull()) return;
       localStorage.setItem('wp-cams-size', JSON.stringify({ w: camFloat.offsetWidth, h: camFloat.offsetHeight }));
       repaintMovie();
     }, 300);
@@ -3424,6 +3549,7 @@ function placeFloat(x: number, y: number): void {
   camFloat.style.left = `${Math.min(Math.max(0, x), maxX) * 100}%`;
   camFloat.style.top = `${Math.min(Math.max(0, y), maxY) * 100}%`;
   camFloat.style.right = 'auto';
+  camFloat.classList.toggle('moved', gameFull());
 }
 
 // ---------- Pop out (picture-in-picture) ----------
@@ -4136,8 +4262,9 @@ function setRoomFull(on: boolean): void {
   for (const id of ['fullscreen-btn', 'mc-full', 'stage-game-full']) $(id).title = on ? 'Leave full screen' : 'Full screen';
   $('stage-game-full').querySelector('.full-word')!.textContent = on ? 'Leave full screen' : 'Full screen';
   applyLayout();
+  wakeControls(); // so you see where the buttons are, then they slide away
 }
-/** Cameras beside a game in full screen, or the game alone. */
+/** Cameras over a game in full screen, or the game alone. */
 function gameCams(on: boolean): void {
   document.body.classList.toggle('game-alone', !on);
   $('stage-game-cams').setAttribute('aria-pressed', String(on));
@@ -4161,6 +4288,7 @@ $('stage-game-cams').addEventListener('click', () => {
   const on = document.body.classList.contains('game-alone');
   localStorage.setItem('opi-game-cams', on ? 'on' : 'off');
   gameCams(on);
+  renderFloat();
 });
 $('fullscreen-btn').addEventListener('click', toggleFullscreen);
 $('tap-btn').addEventListener('click', () => {
@@ -4171,7 +4299,7 @@ $('tap-btn').addEventListener('click', () => {
 });
 changeMovieBtn.addEventListener('click', () => {
   if (!confirm('Change the movie for everyone?')) return;
-  addWanted = othersHere().length > 0;
+  addWanted = true;
   party.movie.set(null).catch((e) => toast(errorText(e), 'error'));
   queueMovie(null);
 });
@@ -5472,6 +5600,7 @@ function renderStageGame(): void {
   stageGameEl.hidden = !g;
   stage.classList.toggle('game-on-stage', !!g);
   app.classList.toggle('gaming', !!g);
+  app.dataset.game = g === HOME ? 'home' : (g ?? '').replace('.html', ''); // where the small cameras go in full screen
   if (inRoomNow() || !g) loadGame(stageGameFrame, g === HOME ? null : g);
   stageGameFrame.hidden = g === HOME;
   $('stage-game-list').hidden = g === HOME;
@@ -5910,8 +6039,8 @@ const callStage = new CallStage(callStageEl, (id) => {
 });
 /** Everyone else in the room whose picture you have not hidden. */
 const othersHere = (): string[] => [...aboard()].filter((id) => id !== party.selfId && !hiddenCams.has(id) && !isTvUser(id));
-/** Nothing on the main screen, and somebody to look at. */
-const callUp = (): boolean => !!party?.selfId && !tvMode && !party.movie.get() && !gameUp() && !shareTakesStage() && !vizShown() && othersHere().length > 0;
+/** Nothing on the main screen: the cameras fill it. Alone, that is you. */
+const callUp = (): boolean => !!party?.selfId && !tvMode && !party.movie.get() && !gameUp() && !shareTakesStage() && !vizShown();
 /** With nothing to put beside the cameras, those layouts would only show an empty screen next to small pictures. */
 const callFills = (picked: Layout): boolean => (picked === 'split' || picked === 'classic') && callUp() && !shownShares().length;
 /** The layout you picked, also while the cameras stand in for it. */
@@ -5925,7 +6054,7 @@ function renderCall(): void {
   const up = callUp();
   if (up !== callWas) {
     callWas = up;
-    // Someone walked in while you were busy with the card: it stays until you are done
+    // The film ended while you were busy with the card: it stays until you are done
     if (up) addOpen = addWanted || empty.contains(document.activeElement) || !!$<HTMLInputElement>('link-input').value;
     else bigFace = null;
     if (up) addWanted = false;
@@ -5938,12 +6067,13 @@ function renderCall(): void {
   empty.hidden = !!party.movie.get() || (on && !addOpen);
   $('add-close').hidden = !on;
   callStageEl.classList.toggle('under-card', on && addOpen);
-  $('call-add').hidden = !on || addOpen || !party.mayAddMovie();
+  $('call-add').hidden = !up || !party.mayAddMovie();
+  $('call-add').classList.toggle('on', on && addOpen);
   if (!on) return callStage.clear();
   const others = othersHere();
   if (bigFace && bigFace !== party.selfId && !others.includes(bigFace)) bigFace = null;
   const lead = bigFace ?? (pinnedId && others.includes(pinnedId) ? pinnedId : null);
-  const big = lead ? [lead] : others;
+  const big = lead ? [lead] : others.length ? others : [party.selfId];
   const small = [party.selfId, ...others].filter((id) => !big.includes(id));
   callStage.render(big.map(faceOf), small.map(faceOf), asideScreens().length > 0);
 }
@@ -5958,7 +6088,13 @@ function openAdd(open: boolean): void {
   renderCall();
   if (open) $('add-close').focus({ preventScroll: true });
 }
-$('call-add').addEventListener('click', () => openAdd(true));
+$('call-add').addEventListener('click', () => {
+  if (callOnStage()) return openAdd(!addOpen);
+  // Cameras only has no middle for the card
+  wantedLayout = 'big';
+  applyLayout();
+  openAdd(true);
+});
 $('add-close').addEventListener('click', () => openAdd(false));
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && addOpen && callOnStage() && !document.querySelector('dialog[open]')) openAdd(false);
@@ -6017,6 +6153,7 @@ function applyLayout(): void {
   }
   placeScreens();
   if (party?.selfId) renderFloat();
+  seatFloat();
   layoutSelect.disabled = !!lock && !gameUp();
   layoutSelect.title = lock ? 'The captain picked the layout for everyone' : 'Layout';
 }
@@ -6032,7 +6169,7 @@ function showAround(): void {
   const el = (id: string) => (): HTMLElement | null => document.getElementById(id);
   const stops: TourStop[] = [
     { title: 'Bring your crew', text: 'Invite copies the link to this room. Whoever opens it walks in from their browser: nothing to install, no account.', at: el('invite-btn') },
-    { title: 'Pick something to watch', text: 'A film from this device, a YouTube link, or a site. It plays for everyone at the same moment, and anyone can pause.', at: () => document.querySelector<HTMLElement>('#empty:not([hidden]) .empty-card, #call-add:not([hidden])') },
+    { title: 'Pick something to watch', text: `${wideBar.matches ? 'The film button' : 'Add a movie, under More,'} takes a film from this device, a YouTube link, or a site. It plays for everyone at the same moment, and anyone can pause.`, at: () => document.querySelector<HTMLElement>(wideBar.matches ? '#call-add:not([hidden])' : '#more-menu > summary') },
     { title: 'You, on camera', text: 'Mic and camera. Press again to turn them off; the camera light goes off too.', at: el('cam-btn') },
     ...(phone
       ? [{ title: 'Chat and people', text: 'Chat opens over the film. People shows who is aboard and how loud each one is for you. The captain lets people in or mutes them from there.', at: el('chat-fab') }]
@@ -6086,9 +6223,9 @@ function placeRoundButtons(): void {
 /** Share and Games are what people look for most: on a computer they stand in the bar, on a phone under More. */
 const wideBar = window.matchMedia('(min-width: 901px)');
 function placeMainButtons(): void {
-  if (wideBar.matches) $('more-menu').before($('share-btn'), $('games-btn'));
+  if (wideBar.matches) $('more-menu').before($('call-add'), $('share-btn'), $('games-btn'));
   else {
-    $('popout-btn').before($('share-btn'));
+    $('popout-btn').before($('call-add'), $('share-btn'));
     $('tv-btn').before($('games-btn'));
   }
 }
@@ -8106,6 +8243,13 @@ function renderProfile(): void {
   $('profile-name').textContent = label;
   $('profile-email').textContent = me?.email && me.name ? me.email : '';
   $('profile-pro').textContent = proLine;
+  const byAccount = !!party?.selfId && party.accountNames.get() === true && !!accountName();
+  if (document.activeElement !== profileNameInput) profileNameInput.value = byAccount ? myName : typedName;
+  profileNameInput.disabled = byAccount;
+  $('profile-name-hint').hidden = !byAccount;
+  const use = $('profile-use-account');
+  use.hidden = byAccount || !accountName() || accountName() === typedName;
+  use.textContent = `Use ${accountName()}`;
   $('profile-signin-btn').hidden = !!me;
   $('profile-signout-btn').hidden = !me;
 }
@@ -8203,6 +8347,7 @@ function initPro(): void {
   });
   $('retry-btn').addEventListener('click', () => location.reload());
   $('pro-signin-btn').addEventListener('click', () => {
+    sessionStorage.setItem(FRESH_KEY, '1');
     void signIn().then(
       (me) => {
         if (me) toast(`Signed in as ${me.email ?? me.name ?? 'you'}.`, 'ok');
@@ -8220,11 +8365,14 @@ function initPro(): void {
     });
     const waiting = sessionStorage.getItem(PENDING_GIFT_KEY);
     if (waiting && accountNow()) void tryCode(formatGift(waiting));
+    nameFromAccount();
+    applyName();
     renderOwner();
     if (proSheet.open) renderAccount();
     renderProfile();
   });
   const doSignIn = (): void => {
+    sessionStorage.setItem(FRESH_KEY, '1');
     void signIn().then(
       (me) => {
         if (me) toast(`Signed in as ${me.email ?? me.name ?? 'you'}.`, 'ok');
@@ -8779,20 +8927,10 @@ function openInvite(): void {
 const INVITE_TEXT = 'Join my watch party on OnePieceIt';
 const inviteWhen = $<HTMLInputElement>('invite-when');
 
-/** The next whole hour, as a datetime-local value in this device's time. */
-function nextHourLocal(): string {
-  const d = new Date(Date.now() + 3_600_000);
-  d.setMinutes(0, 0, 0);
-  const p = (n: number): string => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:00`;
-}
-
-/** Start and end of the planned watch party in calendar form (UTC, 20261215T153000Z). Two hours long. */
-function plannedTimes(): [string, string] {
-  const start = new Date(inviteWhen.value || nextHourLocal());
-  const safe = Number.isNaN(start.getTime()) ? new Date(nextHourLocal()) : start;
-  const stamp = (d: Date): string => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-  return [stamp(safe), stamp(new Date(safe.getTime() + 2 * 3_600_000))];
+/** The watch party as planned in the invite sheet: two hours long. */
+function invitePlan(): PartyPlan {
+  const start = new Date(inviteWhen.value || nextHourLocal()).getTime();
+  return { id: roomFromHash() ?? '', title: inviteTitle(), at: Number.isNaN(start) ? new Date(nextHourLocal()).getTime() : start, mins: 120 };
 }
 
 function inviteTitle(): string {
@@ -8805,45 +8943,11 @@ function refreshInviteLinks(): void {
   $<HTMLAnchorElement>('invite-whatsapp').href = `https://wa.me/?text=${encodeURIComponent(`${INVITE_TEXT}: ${link}`)}`;
   $<HTMLAnchorElement>('invite-email').href =
     `mailto:?subject=${encodeURIComponent(inviteTitle())}&body=${encodeURIComponent(`${INVITE_TEXT}.\n\n${link}`)}`;
-  const [start, end] = plannedTimes();
-  const gcal = new URL('https://calendar.google.com/calendar/render');
-  gcal.searchParams.set('action', 'TEMPLATE');
-  gcal.searchParams.set('text', inviteTitle());
-  gcal.searchParams.set('dates', `${start}/${end}`);
-  gcal.searchParams.set('details', `${INVITE_TEXT}: ${link}`);
-  gcal.searchParams.set('location', link);
-  $<HTMLAnchorElement>('invite-gcal').href = gcal.href;
-}
-
-/** A calendar file Outlook, Apple Calendar and most others open. Text is escaped as the format asks. */
-function downloadIcs(): void {
-  const [start, end] = plannedTimes();
-  const esc = (t: string): string => t.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
-  const link = inviteLink.value;
-  const ics = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//OnePieceIt//Watch party//EN',
-    'BEGIN:VEVENT',
-    `UID:${Date.now()}-${Math.random().toString(36).slice(2)}@onepieceit`,
-    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`,
-    `DTSTART:${start}`,
-    `DTEND:${end}`,
-    `SUMMARY:${esc(inviteTitle())}`,
-    `DESCRIPTION:${esc(`${INVITE_TEXT}: ${link}`)}`,
-    `URL:${link}`,
-    'END:VEVENT',
-    'END:VCALENDAR',
-  ].join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
-  a.download = 'watch-party.ics';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  $<HTMLAnchorElement>('invite-gcal').href = googleCalendar(invitePlan(), link, INVITE_TEXT);
 }
 
 inviteWhen.addEventListener('input', refreshInviteLinks);
-$('invite-ics').addEventListener('click', downloadIcs);
+$('invite-ics').addEventListener('click', () => downloadIcs(invitePlan(), inviteLink.value, INVITE_TEXT));
 
 $('invite-btn').addEventListener('click', openInvite);
 $('people-invite-btn').addEventListener('click', openInvite);
@@ -8852,6 +8956,16 @@ $('invite-share').addEventListener('click', () => {
   navigator.share({ title: 'OnePieceIt', text: 'Join my watch party on OnePieceIt', url: inviteLink.value }).catch(() => undefined);
 });
 inviteLink.addEventListener('focus', () => inviteLink.select());
+
+const plans = startSchedule({
+  isRoomId,
+  inviteText: INVITE_TEXT,
+  newRoom: (name) => {
+    const id = (name && namedRoomId(name)) || newRoomId();
+    localStorage.setItem(`wp-made-${id}`, '1'); // whoever plans it is captain when they open it
+    return id;
+  },
+});
 
 // ---------- Recent rooms on the start page ----------
 interface RecentRoom {
@@ -8937,6 +9051,7 @@ function listNames(names: string[]): string {
 }
 
 function renderRecent(): void {
+  plans.renderPlans(!roomFromHash());
   const all = roomFromHash() ? [] : loadRecent();
   const pinnedRooms = all.filter((r) => r.pinned);
   const recentRooms = all.filter((r) => !r.pinned).slice(0, 4);
@@ -10151,7 +10266,7 @@ type Edge = 'bottom' | 'top';
 const EDGES: readonly Edge[] = ['bottom', 'top'];
 const REST_CLASS: Record<Edge, string> = { bottom: 'dock-rest', top: 'top-rest' };
 const EDGE_EL: Record<Edge, string> = {
-  bottom: ".dock, .chat-fab, .chat-overlay .mini-chat-form, .app.chat-open .chat-panel, .app[data-layout='big'].crew-open .side",
+  bottom: ".dock, .room-full .gaming .stage-game-bar, .chat-fab, .chat-overlay .mini-chat-form, .app.chat-open .chat-panel, .app[data-layout='big'].crew-open .side",
   top: '.topbar',
 };
 const lastIn: Record<Edge, number> = { bottom: Date.now(), top: Date.now() };
@@ -10172,7 +10287,7 @@ function cinemaPlaying(): boolean {
 }
 
 function canRest(edge: Edge): boolean {
-  if (!autohideCheck.checked || app.hidden || tourOpen()) return false;
+  if ((!autohideCheck.checked && !gameFull()) || app.hidden || tourOpen()) return false;
   // Only a menu or sheet that is actually on screen holds the bars: an expanded section on the hidden
   // start page, or inside a closed sheet, must not keep them up for the whole call.
   const openMenu = [...document.querySelectorAll<HTMLElement>('dialog[open], details[open], #moviebar.open')].some(

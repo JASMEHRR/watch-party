@@ -21,7 +21,8 @@ const layout = (p) => p.$eval('#app', (a) => a.dataset.layout);
 try {
   const [mei, kai] = await Promise.all([person(browsers[0], 'mei', { viewport: { width: 1366, height: 700 } }), person(browsers[1], 'kai', { viewport: { width: 390, height: 844 }, pro: false })]);
   await join(mei, 'Mei', siteUrl);
-  check('alone, the card to add a movie is there', !!(await waitFor(() => mei.isVisible('#add-card'), 8000, 100).catch(() => false)) && (await names(mei)) === 'off');
+  check('alone, you fill the main screen', ...(await becomes(mei, 'You | ')));
+  check('and nothing asks for a movie', !(await mei.isVisible('#add-card')));
 
   await join(kai, 'Kai', mei.url());
   check('Kai comes in: big on the main screen, and you small on top', ...(await becomes(mei, 'Kai | You')));

@@ -8227,7 +8227,7 @@ body.calm .tour-card {
   --call-side: 18px;
 }
 .call-stage[hidden],
-.call-stage .call-add[hidden],
+.dock .call-add[hidden],
 .add-close[hidden] {
   display: none;
 }
@@ -8268,7 +8268,7 @@ body.calm .tour-card {
   background: transparent;
   box-shadow: none;
 }
-/* With several people the names go to the top, clear of the Add a movie button */
+/* With several people the names go to the top, clear of the bar */
 .call-stage:not([data-count='1']) .call-big .call-name {
   top: 10px;
   bottom: auto;
@@ -8400,15 +8400,7 @@ body.self-mirrored .call-face.self video {
 .call-stage[data-count='1'] .call-big .call-face.speaking::after {
   display: none;
 }
-.btn.call-add {
-  position: absolute;
-  left: 50%;
-  bottom: var(--call-bottom);
-  z-index: 2;
-  translate: -50% 0;
-}
 /* The bars slide away, and so do these */
-body.idle .call-add,
 body.idle .call-stage[data-count='1'] .call-big .call-name {
   opacity: 0;
   pointer-events: none;
@@ -8952,7 +8944,7 @@ body.idle .call-stage[data-count='1'] .call-big .call-name {
     font-size: 12px;
   }
 }
-/* A game in full screen: the game takes all of it. One slim bar on top, the cameras in a narrow column you can hide. */
+/* A game in full screen fills it to every edge. The cameras float small on top; the bar slides in with the call bar. */
 #stage-game-cams,
 .stage-game-bar .game-call {
   display: none;
@@ -8982,17 +8974,89 @@ body.room-full .app.gaming .stage-game {
   body.room-full .app.gaming #stage-game-cams {
     display: inline-flex;
   }
-  body.room-full:not(.game-alone) .app.gaming:not([data-layout='big']) .stage {
-    right: 176px;
-  }
-  body.room-full:not(.game-alone) .app.gaming:not([data-layout='big']) .side {
-    position: fixed;
-    inset: 0 0 0 auto;
-    width: 176px;
-    border-radius: 0;
-  }
-  body.room-full.game-alone .app.gaming:not(.crew-open):not(.chat-open) .side {
+  body.room-full .app.gaming:not(.crew-open):not(.chat-open) .side {
     display: none;
+  }
+  body.room-full .app.gaming:is(.crew-open, .chat-open) .side {
+    position: fixed;
+    inset: 14px 14px 90px auto;
+    z-index: 6;
+    width: 320px;
+    height: auto;
+  }
+  body.room-full .app.gaming .stage .stage-game {
+    grid-template-rows: minmax(0, 1fr);
+    padding: 0;
+  }
+  body.room-full .app.gaming .stage-game-bar {
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--dock-h, 64px) + 22px);
+    z-index: 5;
+    max-width: calc(100% - 40px);
+    padding: 7px 8px 7px 18px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
+    box-shadow: var(--glass-edge), 0 16px 40px -16px rgba(0, 0, 0, 0.7);
+    translate: -50% 0;
+    transition: opacity 0.3s ease, translate 0.3s ease;
+  }
+  body.room-full.dock-rest .app.gaming .stage-game-bar {
+    opacity: 0;
+    pointer-events: none;
+    translate: -50% 16px;
+  }
+  /* The mouse over a game is the game's: the handle is how you reach the bars */
+  body.room-full.dock-rest:has(.app.gaming) .edge-bottom {
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  body.room-full.dock-rest:has(.app.gaming) .edge-bottom::before {
+    content: '';
+    position: absolute;
+    inset: -12px -70px -10px;
+  }
+  /* Small cameras in the empty middle of the game's top row. Drag them anywhere. */
+  body.room-full .app.gaming .stage > .cam-float:not([hidden]) {
+    top: 8px;
+    right: auto;
+    left: 50%;
+    display: block;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+    max-width: 46%;
+    border: 0;
+    border-radius: 14px;
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    resize: none;
+    translate: -50% 0;
+  }
+  body.room-full .app.gaming .stage > .cam-float.moved {
+    translate: none;
+  }
+  body.room-full .app.gaming .cam-float-bar {
+    display: none;
+  }
+  body.room-full .app.gaming .cam-float-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    padding: 0;
+  }
+  body.room-full .app.gaming .cam-float-tiles .mini {
+    flex: none;
+    width: 96px;
+    height: 56px;
+    box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.7);
   }
 }
 @media (max-width: 900px) {
@@ -9022,41 +9086,6 @@ body.dock-rest .cam-float:not(:hover) .cam-float-bar {
   }
 }
 
-/* ---------- Words under the buttons on a computer ---------- */
-@media (min-width: 901px) {
-  .dock .dock-group > .btn.icon,
-  .dock .dock-group > details > summary.btn.icon {
-    display: grid;
-    grid-template-rows: 22px auto;
-    place-items: center;
-    align-content: center;
-    gap: 3px;
-    width: auto;
-    min-width: 58px;
-    height: 54px;
-    min-height: 54px;
-    padding: 0 8px;
-    border-radius: 18px;
-  }
-  .dock .dock-group > .btn.icon[hidden] {
-    display: none;
-  }
-  .dock .dock-group > .btn.icon::after,
-  .dock .dock-group > details > summary.btn.icon::after {
-    content: attr(data-word);
-    position: static;
-    inset: auto;
-    width: auto;
-    height: auto;
-    background: none;
-    font: 600 11.5px/1.1 var(--font);
-    color: rgba(255, 255, 255, 0.92);
-    white-space: nowrap;
-  }
-  .dock {
-    border-radius: 26px;
-  }
-}
 .add-ways {
   display: flex;
   flex-wrap: wrap;
@@ -9128,4 +9157,89 @@ body.dock-rest .cam-float:not(:hover) .cam-float-bar {
   margin-left: 6px;
   color: #a9f0c4;
   font-size: 11px;
+}
+
+/* ---------- Your name, and planning a watch party ---------- */
+.profile-name-row {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+}
+.profile-name-row .hint {
+  margin: 0;
+}
+.profile-name-row input {
+  width: 100%;
+  min-width: 0;
+}
+.profile-name-row [hidden],
+#plan-sheet [hidden],
+.planned[hidden] {
+  display: none;
+}
+@media (min-width: 761px) {
+  .plan-sheet {
+    width: 460px;
+  }
+}
+.plan-form,
+.plan-made {
+  display: grid;
+  gap: 14px;
+}
+.plan-row {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 10px;
+}
+.plan-row .field,
+.plan-row input,
+.plan-row select {
+  width: 100%;
+  min-width: 0;
+}
+.plan-row input {
+  color-scheme: dark;
+}
+@media (max-width: 420px) {
+  .plan-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.plan-note:empty,
+#plan-status:empty {
+  display: none;
+}
+.plan-note,
+.plan-made .invite-status {
+  margin: 0;
+}
+/* Alone, you fill the screen whatever shape your camera is */
+.call-big:has(+ .call-small:empty) .call-face.self.whole:only-child video {
+  object-fit: cover;
+}
+
+/* The card scrolls between the bars at every size, also where a small screen used to stretch the stage around it */
+.app.on-call .stage.stage:has(#empty:not([hidden])) > #empty {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: 84px 14px 96px;
+}
+/* Sketch It has its word in the middle of the top row, and the TV home its greeting */
+@media (min-width: 901px) {
+  body.room-full .app.gaming[data-game='sketch'] .stage > .cam-float:not([hidden], .moved) {
+    top: auto;
+    right: 12px;
+    bottom: 10px;
+    left: auto;
+    max-width: 24%;
+    translate: none;
+  }
+  body.room-full .app.gaming[data-game='home'] .stage > .cam-float:not([hidden], .moved) {
+    top: 16px;
+    left: 16px;
+    max-width: 30%;
+    translate: none;
+  }
 }

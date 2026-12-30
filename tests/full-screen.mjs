@@ -31,7 +31,8 @@ const wake = async (p) => {
   await p.mouse.move(500, 300);
   // The bars slide in when the mouse comes near the edge they are on
   const { width, height } = p.viewportSize();
-  await p.mouse.move(width * 0.5, height - 40, { steps: 5 });
+  // Over a game it is the small handle at the bottom
+  await p.mouse.move(width * 0.5, height - (await p.evaluate(() => document.body.matches('.room-full:has(.gaming)')) ? 12 : 40), { steps: 5 });
   await sleep(700);
 };
 const isFull = (p) => p.evaluate(() => !!document.fullscreenElement);
@@ -96,12 +97,15 @@ async function games() {
     for (const s of g === 'play.html' ? ['#card-mouse', '#restart'] : ['#vs-computer', '#restart'])
       check(`${g}: ${s} inside the game works`, await inside.locator(s).click({ timeout: 4000 }).then(() => true, () => false));
     await a.screenshot({ path: `${shots}/fs-${g}.png` });
-    const wide = () => a.evaluate(() => document.getElementById('stage-game-frame').getBoundingClientRect().width / innerWidth);
-    check(`${g}: the game fills the height`, await a.evaluate(() => { const r = document.getElementById('stage-game-frame').getBoundingClientRect(); return r.bottom >= innerHeight - 1 && r.height > innerHeight - 70; }));
+    const cams = () => a.isVisible('#cam-float');
+    check(`${g}: the game fills the whole screen`, await a.evaluate(() => { const r = document.getElementById('stage-game-frame').getBoundingClientRect(); return r.width >= innerWidth - 1 && r.height >= innerHeight - 1; }));
+    check(`${g}: the cameras are small and on top`, await a.evaluate(() => { const r = document.getElementById('cam-float').getBoundingClientRect(); return r.width > 150 && r.width < 260 && r.height < 70 && !!document.elementFromPoint(r.x + r.width / 4, r.y + 20)?.closest('#cam-float'); }));
+    check(`${g}: the bars slide away`, !!(await waitFor(() => a.evaluate(() => document.body.classList.contains('dock-rest') && getComputedStyle(document.querySelector('.stage-game-bar')).opacity === '0'), 7000)));
+    await a.screenshot({ path: `${shots}/fs-rest-${g}.png` });
     const was = await a.getAttribute('#mic-btn', 'aria-label');
     await press(a, `${g}: the mic is on the bar`, '#stage-game-mic', async () => (await a.getAttribute('#mic-btn', 'aria-label')) !== was && (await a.getAttribute('#stage-game-mic', 'aria-label')) === (await a.getAttribute('#mic-btn', 'aria-label')));
-    await press(a, `${g}: hiding the cameras gives it all the width`, '#stage-game-cams', async () => (await wide()) > 0.99);
-    await press(a, `${g}: and they come back`, '#stage-game-cams', async () => (await wide()) < 0.9);
+    await press(a, `${g}: the cameras hide`, '#stage-game-cams', async () => !(await cams()));
+    await press(a, `${g}: and they come back`, '#stage-game-cams', cams);
     await inside.locator('body').press('f');
     check(`${g}: F leaves full screen from inside the game`, !!(await waitFor(async () => !(await isFull(a)), 3000)));
     await inside.locator('body').press('f');

@@ -190,6 +190,7 @@
             <p class="peek-line" id="peek-line">Looking in...</p>
             <ul class="peek-people" id="peek-people"></ul>
             <p class="peek-rec" id="peek-rec" role="status" hidden></p>
+            <p class="hint" id="peek-names" hidden>The captain shows Google account names: if you are signed in, yours is shown.</p>
           </div>
         </section>
 
@@ -219,6 +220,7 @@
               <label class="field-row" hidden><span>Mic</span><select class="btn select" id="mic-device" aria-label="Which mic"></select></label>
             </div>
             <button class="btn primary big" id="lobby-btn" type="submit">Set sail: create a room</button>
+            <button class="btn" id="plan-btn" type="button" data-icon="calendar">Schedule for later</button>
           </form>
           <form class="join-form" id="join-form" autocomplete="off">
             <label class="field-label" for="join-input">Join a room</label>
@@ -239,6 +241,10 @@
               <span class="account-text"><strong id="lobby-account-name"></strong><span id="lobby-account-sub"></span></span>
               <button class="btn ghost mini" id="lobby-signout-btn" type="button">Sign out</button>
             </div>
+          </div>
+          <div class="recent planned" id="planned" hidden>
+            <p class="eyebrow">Coming up</p>
+            <ul class="recent-list" id="planned-list"></ul>
           </div>
           <div class="recent" id="recent" hidden>
             <p class="eyebrow" id="pinned-head" hidden>Pinned rooms</p>
@@ -390,6 +396,11 @@
                 <span class="account-avatar" id="profile-avatar" aria-hidden="true"></span>
                 <span class="account-text"><strong id="profile-name"></strong><span id="profile-email"></span></span>
               </div>
+              <div class="profile-name-row">
+                <label class="field"><span class="field-label">Your name here</span><input id="profile-name-input" maxlength="24" autocomplete="nickname" /></label>
+                <button class="btn ghost mini" id="profile-use-account" type="button" hidden></button>
+                <p class="hint" id="profile-name-hint" hidden>The captain shows account names in this room.</p>
+              </div>
               <p class="profile-pro" id="profile-pro"></p>
               <div class="profile-actions">
                 <button class="btn primary" id="profile-signin-btn" type="button">Sign in with Google</button>
@@ -445,7 +456,6 @@
           <div class="call-stage" id="call-stage" hidden>
             <div class="call-big"></div>
             <div class="call-small"></div>
-            <button class="btn call-add" id="call-add" type="button" data-icon="film">Add a movie</button>
           </div>
 
           <div class="stage-overlay" id="empty" hidden>
@@ -651,6 +661,7 @@
             <label class="field room-name-edit"><span class="field-label">Room name</span><input id="captain-room-name" maxlength="40" placeholder="Friday One Piece night" autocomplete="off" /></label>
             <label class="switch-line" title="New people wait on a holding screen until you let them in. Anyone already here, or let in before, comes straight in. It stays on for your rooms until you turn it off."><span>Waiting room</span><input type="checkbox" role="switch" id="waiting-check" /></label>
             <label class="switch-line sub" title="Being let in counts for one visit. When someone leaves and comes back, they wait again. A short network drop does not count." hidden><span>Wait every time they join</span><input type="checkbox" role="switch" id="waiting-each-check" /></label>
+            <label class="switch-line" title="Everyone who is signed in shows the name on their Google account instead of the one they typed. Their email address is never shown. People who are not signed in keep their name, marked Typed name."><span>Show Google account names</span><input type="checkbox" role="switch" id="account-names-check" /></label>
             <label class="switch-line" title="Their layout menu locks and follows yours until you turn this off."><span>Everyone sees my layout <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="lock-check" /></label>
             <label class="switch-line" title="Anyone can pick a file, paste a link or choose a film, and they can play and pause what they added. Turn off so only you choose."><span>Everyone can add movies</span><input type="checkbox" role="switch" id="everyone-adds-check" checked /></label>
             <label class="switch-line" title="When the movie stops playing for someone (it won't load, has no picture, or is stuck getting data), pause for everyone and play again once it works for them."><span>Pause when it isn't playing for someone</span><input type="checkbox" role="switch" id="pause-trouble-check" checked /></label>
@@ -731,6 +742,7 @@
               <button class="btn icon phone-only" type="button" data-press="fx-menu" data-word="Effects" data-icon="sparkles" aria-label="Camera effects"></button>
               <button class="btn icon phone-only for-movie" type="button" data-press="movie-menu-btn" data-word="Movie" data-icon="film" aria-label="Movie options"></button>
               <button class="btn icon phone-only for-movie" type="button" data-press="fullscreen-btn" data-word="Full screen" data-icon="maximize" aria-label="Full screen"></button>
+              <button class="btn icon call-add" id="call-add" type="button" data-word="Add a movie" data-icon="film" aria-label="Add a movie" title="Add a movie" hidden></button>
               <button class="btn icon" id="share-btn" type="button" data-word="Share screen" data-pro aria-label="Share your screen" title="Share your screen"></button>
               <button class="btn icon" id="popout-btn" type="button" data-word="Pop out" data-pro data-icon="popout" aria-label="Pop out" title="Pop out: keep the movie or the call in a small window on top"></button>
               <button class="btn icon" id="hand-btn" type="button" data-word="Raise hand" data-icon="hand" aria-label="Raise your hand" title="Raise your hand"></button>
@@ -877,6 +889,35 @@
             
           </details>
           <p class="fine">Scan to join from a phone.</p>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- A watch party for later (src/schedule.ts) -->
+    <dialog class="sheet plan-sheet" id="plan-sheet" aria-labelledby="plan-title">
+      <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close"></button></form>
+      <div class="sheet-head">
+        <h2 id="plan-title">Schedule a watch party</h2>
+        <p class="sheet-lead" id="plan-lead"></p>
+      </div>
+      <form class="plan-form" id="plan-form">
+        <label class="field"><span class="field-label">What is it called <span class="field-optional">optional</span></span><input id="plan-name" maxlength="30" autocomplete="off" placeholder="e.g. movie night" /></label>
+        <div class="plan-row">
+          <label class="field"><span class="field-label">When</span><input type="datetime-local" id="plan-when" required /></label>
+          <label class="field"><span class="field-label">How long</span><select class="btn select" id="plan-long"><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120" selected>2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option></select></label>
+        </div>
+        <p class="hint plan-note" id="plan-note" role="alert"></p>
+        <button class="btn primary big" type="submit" data-icon="calendar">Schedule it</button>
+      </form>
+      <div class="plan-made" id="plan-made" hidden>
+        <label class="field"><span class="field-label">Room link</span><input id="plan-link" readonly spellcheck="false" /></label>
+        <p class="invite-status" id="plan-status" role="status"></p>
+        <button class="btn primary big" id="plan-copy" type="button" data-icon="copy">Copy link</button>
+        <div class="invite-send">
+          <a class="btn" id="plan-whatsapp" target="_blank" rel="noopener" data-icon="chat">WhatsApp</a>
+          <a class="btn" id="plan-email" data-icon="mail">Email</a>
+          <a class="btn" id="plan-gcal" target="_blank" rel="noopener" data-icon="calendar">Google Calendar</a>
+          <button class="btn" id="plan-ics" type="button" data-icon="download">Outlook or Apple</button>
         </div>
       </div>
     </dialog>

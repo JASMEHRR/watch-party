@@ -117,3 +117,10 @@ Open, by design (tell me if you want any closed):
 72. done "the audio make an otion to make it crisp"
 73. done "the option to add free note takers"
 74. done "also improve all gaming all visuals and all of it so that pople can use it eari" (easier to use)
+
+75. done "I dont like this that much. Can we revert it back to how it was looking? you can add the buttons, but keep the look the same. Right now it looks very bulky" (the call bar: slim icon buttons again, Share screen and Games stay in it)
+76. done "only when movies can pop up or a screen share pops up. When nobody is in the meet except you, the whole screen should be the only person in the meet, not the fact that you can add movies there" (alone: your camera fills the screen, no Add a movie card until asked)
+77. done "when someone logs in with an email, the name should automatically come from the email, and then they should be allowed to change their name"
+78. done "the host should have an option. If someone has kept special names, the host can just keep their starting from the email, the names saved in the Gmail" (host switch: show account names)
+79. done "scheduling a meeting should also be an option"
+80. done "this is not how full scren was look at others make it that way" (full screen game: the camera column wastes a strip; the game fills the whole screen edge to edge and the cameras float small on top)

@@ -1,7 +1,7 @@
 // An old netbook: 1024x600 (the page gets about 1018x508), and the same one zoomed to 125%. Every choice in every
 // panel has to be reachable: scrolled into view, it is on screen and nothing else sits on top of it.
 // Usage: node tests/small-screen.mjs [siteUrl]
-import { launch, person, waitFor, makeChecker, sleep } from './helpers.mjs';
+import { launch, person, waitFor, makeChecker, sleep, openAdd } from './helpers.mjs';
 
 const siteUrl = process.argv[2] || 'http://localhost:4173/';
 const shots = 'E:/imp/scratch/watch-party/shots';
@@ -48,7 +48,9 @@ const run = async ([width, height]) => {
   await p.waitForSelector('#app:not([hidden])');
   await waitFor(() => p.$eval('#status', (e) => e.textContent.includes('captain')), 30000);
   await p.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
+  await openAdd(p);
   await reach('the Add a movie card', '#empty');
+  await p.click('#add-close');
   await reach('the call bar', '#dock');
   await p.evaluate(() => (document.getElementById('settings').open = true));
   for (const sec of ['layout', 'movie', 'room', 'camera', 'ai', 'look']) {

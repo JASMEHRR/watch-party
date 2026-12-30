@@ -441,3 +441,10 @@
 - Crisp voice is free and off at first, since it uses about three times the data for sound (measured 21 to 69 kbit/s). Undo: `crisp-check`.
 - Free notes are written inside the page by picking lines, so they work with no key. Gemini, Groq and OpenRouter are marked free but need their own free key. Undo: `FREE` in src/ai.ts.
 - Share screen and Games moved out of More on computers, and every button there has its word. Undo: `placeMainButtons` in src/main.ts.
+- Call bar is slim round icons again (no words under them); the new buttons stay, with their names on hover. Undo: the "Words under the buttons" block in src/styles.css.
+- Alone in a room, your own camera fills the screen and nothing asks for a movie; the film button in the bar opens Add a movie. Undo: `callUp()` in src/main.ts.
+- Signing in with Google fills your name from the account, and you can still type your own. Undo: `nameFromAccount()` in src/main.ts.
+- Captain setting "Show Google account names" swaps typed names for account names, for people signed in. It trusts what each browser reports, so it is a convenience, not proof of who someone is. Only the name is shared, never the email. Undo: `account-names` state in src/party.ts.
+- Schedule for later keeps plans only on this device and in the link (`&at=`), with Google Calendar and an .ics file for reminders. No server. Undo: src/schedule.ts.
+- Full screen games fill the whole screen like Meet and Zoom: cameras are a small strip on top you can drag, the game bar floats above the call bar and hides when the mouse rests. Sketch It puts them bottom right, the TV home top left, so the word and clock stay clear. Undo: the full screen block in src/styles.css and `seatFloat()` in src/main.ts.
+- tests/pro.mjs fails on the live site too (it predates needing Google sign-in to unlock Pro). Left for now; not caused by this change.

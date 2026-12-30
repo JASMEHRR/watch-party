@@ -47,6 +47,7 @@ export interface Profile {
   marks?: number[]; // moments they marked, in seconds into the movie
   marksFor?: string; // the movie those moments belong to
   rec?: boolean; // recording the room on their device
+  acct?: boolean; // the name shown is the one on their Google account
   alone?: number; // they took the wheel because nobody seemed to be here, and when (ms)
   tv?: boolean; // a TV showing the movie (joined with Send to TV), run with a remote
   /** The movie is not playing for them: it won't load, has no picture or sound, or is stuck getting data. */
@@ -227,6 +228,8 @@ export class Party {
   readonly admitted: SharedState<string[]>;
   /** Being let in counts for one visit: coming back means waiting again. */
   readonly waitEach: SharedState<boolean>;
+  /** The captain wants everyone who is signed in to go by the name on their Google account. */
+  readonly accountNames: SharedState<boolean>;
   /** Captain-only commands such as muting someone's mic. */
   readonly hostCmd: MessageAction<{ type: 'mute' | 'lower-hand' }>;
   /** Emoji reactions that float up over the movie. */
@@ -280,6 +283,7 @@ export class Party {
     this.waitingRoom = this.room.makeState<boolean>('waiting-room', false);
     this.admitted = this.room.makeState<string[]>('admitted', [], { maxBytes: 16384 });
     this.waitEach = this.room.makeState<boolean>('wait-each', false);
+    this.accountNames = this.room.makeState<boolean>('account-names', false);
     this.hostCmd = this.room.makeAction<{ type: 'mute' | 'lower-hand' }>('host-cmd');
     this.react = this.room.makeAction<{ emoji: string }>('react');
     this.shot = this.room.makeAction<{ how: string }>('shot');

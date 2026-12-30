@@ -182,8 +182,9 @@ export async function openPeople(page) {
   await page.waitForFunction(() => getComputedStyle(document.getElementById('people-panel')).visibility === 'visible');
 }
 
-/** With someone else in the room the cameras fill the main screen; this opens the card to add a movie over them. */
+/** The cameras fill the main screen while nothing plays; this opens the card to add a movie over them. */
 export async function openAdd(page) {
-  await page.waitForSelector('#link-input:visible, #call-add:visible', { timeout: 15000 });
-  if (await page.isVisible('#call-add')) await page.click('#call-add');
+  await page.waitForFunction(() => !document.getElementById('empty').hidden || !document.getElementById('call-add').hidden, null, { timeout: 15000 });
+  // On a phone the button sits under More; its own click works from there too
+  if (!(await page.isVisible('#add-card'))) await page.$eval('#call-add', (b) => b.click());
 }
