@@ -625,8 +625,14 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
   void applyDenoise();
 
   // Already connected while looking in from the invite page: carry on with that connection.
-  const early = peekParty?.roomId === roomId ? peekParty : null;
-  if (peekParty && !early) void peekParty.leave().catch(() => undefined);
+  // If the look is still waiting for the relay list, wait for it too and take its connection: opening a second one
+  // here would put this browser in the room twice
+  const coming = peekBirth;
+  peekBirth = null;
+  const born = coming ? await coming.party.catch(() => null) : null;
+  const early = born?.roomId === roomId ? born : peekParty?.roomId === roomId ? peekParty : null;
+  if (born && born !== early) void born.leave().catch(() => undefined);
+  if (peekParty && peekParty !== early) void peekParty.leave().catch(() => undefined);
   peekParty = null;
   party = early ?? new Party(roomId, await fetchTurnServers());
   // Before anyone is sent the camera
@@ -2007,6 +2013,8 @@ captainNameInput.addEventListener('change', () => {
 // aboard. Pressing Join then keeps using that same connection (enterRoom takes it over): two connections from
 // one browser to one room confuse the others, and leaving one drops the discovery relays the other uses.
 let peekParty: Party | null = null;
+/** The look's connection while it waits for the relay list, so Join can take it over even then. */
+let peekBirth: { party: Promise<Party> } | null = null;
 let peekStop: (() => void) | null = null;
 interface Peek {
   names: string[];
@@ -2020,8 +2028,15 @@ async function peekRoom(id: string, seen: (p: Peek) => void): Promise<Peek | nul
   let stopped = false;
   peekStop = () => (stopped = true);
   try {
-    const look = new Party(id, await fetchTurnServers());
-    peekParty = look;
+    const birth = { party: fetchTurnServers().then((turn) => new Party(id, turn)) };
+    peekBirth = birth;
+    const look = await birth.party;
+    // Join was pressed meanwhile and took this connection over: it is the room's now, not the look's
+    const adopted = peekBirth !== birth;
+    if (!adopted) {
+      peekBirth = null;
+      peekParty = look;
+    }
     await look.start();
     // Finding the others takes a few seconds (discovery relays, then a direct link). Names show as they come.
     const until = Date.now() + 15000;

@@ -39,7 +39,7 @@ try {
     await join(page, 'Ann', room, { cam: false, mic: false });
     const met = await waitFor(() => page.$eval('#status', (e) => e.textContent.includes('2 aboard')), 40000).catch(() => false);
     const s = Math.round((Date.now() - t0) / 1000);
-    check(`${label}: joins, with the relay on offer`, !!met && (await offered(page)), `${s} s`);
+    check(`${label}: joins, with the relay on offer`, !!met && (await offered(page)), `${s} s; ${await page.$eval('#status', (e) => e.textContent).catch(() => '?')}; ${await page.evaluate(() => window.configs.length).catch(() => '?')} links`);
     return s;
   };
   await visit('first visit, the list takes 5 s');
