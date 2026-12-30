@@ -122,21 +122,53 @@ function defaultRelayUrl(): string | undefined {
   return undefined;
 }
 
+/** The last relay list that worked, kept on this device so a slow answer never leaves someone without the relay. */
+const RELAY_KEY = 'opi-relays';
+/** Logins from some providers run out after 4 hours: a kept list is used for 3. */
+const RELAY_KEEP_MS = 3 * 60 * 60 * 1000;
+function keptRelays(): TurnServerConfig[] | undefined {
+  try {
+    const kept = JSON.parse(localStorage.getItem(RELAY_KEY) ?? 'null') as { at?: number; list?: TurnServerConfig[] } | null;
+    if (!kept || typeof kept.at !== 'number' || Date.now() - kept.at > RELAY_KEEP_MS || !Array.isArray(kept.list) || !kept.list.length) return undefined;
+    return kept.list;
+  } catch {
+    return undefined;
+  }
+}
+function keepRelays(list: TurnServerConfig[]): void {
+  try {
+    localStorage.setItem(RELAY_KEY, JSON.stringify({ at: Date.now(), list }));
+  } catch {
+    // Storage full or off: the list is fetched again next time
+  }
+}
+
+/**
+ * The relay list for a new connection. A list kept from an earlier visit is used if the answer takes longer than
+ * 2.5 seconds (slow mobile data, a cold server); without one the wait is up to 8 seconds, because joining without
+ * the relay means anyone behind a strict network cannot connect at all.
+ */
 export async function fetchTurnServers(): Promise<TurnServerConfig[] | undefined> {
   const url = (import.meta.env.VITE_TURN_CREDENTIALS_URL as string | undefined) || defaultRelayUrl();
   if (!url) return turnConfig();
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 3500);
+  const kept = keptRelays();
+  const ctrl = new AbortController();
+  const fresh = (async (): Promise<TurnServerConfig[] | undefined> => {
     const res = await fetch(url, { signal: ctrl.signal });
-    clearTimeout(timer);
     if (!res.ok) throw new Error(`relay list answered ${res.status}`);
     const list = (await res.json()) as Array<{ urls?: string | string[]; username?: string; credential?: string }>;
-    const relays = list.filter((s) => s.urls && [s.urls].flat().some((u) => u.startsWith('turn')));
-    return relays.length ? (relays as TurnServerConfig[]) : turnConfig();
+    const relays = (Array.isArray(list) ? list : []).filter((s) => s.urls && [s.urls].flat().some((u) => typeof u === 'string' && u.startsWith('turn'))) as TurnServerConfig[];
+    if (relays.length) keepRelays(relays);
+    return relays.length ? relays : undefined;
+  })();
+  const timer = setTimeout(() => ctrl.abort(), kept ? 2500 : 8000);
+  try {
+    return (await fresh) ?? kept ?? turnConfig();
   } catch (err) {
-    console.warn('Relay servers unavailable, using direct connections only:', err);
-    return turnConfig();
+    console.warn(kept ? 'Relay list slow or unavailable, using the one kept from last time:' : 'Relay servers unavailable, using direct connections only:', err);
+    return kept ?? turnConfig();
+  } finally {
+    clearTimeout(timer);
   }
 }
 
