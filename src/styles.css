@@ -9377,7 +9377,7 @@ body.dock-rest .cam-float:not(:hover) .cam-float-bar {
   height: 9px;
   border-radius: 50%;
   background: #ff5d8f;
-  box-shadow: 0 0 8px #ff5d8f;
+  box-shadow: 0 0 0 2px rgba(16, 26, 46, 0.9);
 }
 .side-dot[hidden] {
   display: none;
