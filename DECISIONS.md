@@ -436,3 +436,8 @@
 - Full screen with a game on: the game takes the whole screen with one slim bar, cameras in a narrow column you can hide, F to go in and out (not in Sketch It, where F is paint). Where a browser has no full screen for pages (iPhone), the room fills the page instead.
 - Relay (30 Dec): ExpressTURN free plan (1,000 GB a month) comes first when its three values are in Vercel. Its login is fixed, so visitors can see it; if someone uses up the allowance, change the login or move to Cloudflare. Undo: remove EXPRESSTURN_URL in Vercel and redeploy.
 - Relay only when needed: no switch of our own, the browser already does it. tests/relay.mjs proves it: a room that can go direct sends nothing through the relay, and a call that begins on the relay moves off it in under a second.
+- Logo goes home: in a room it asks first, because home means leaving. Five quick taps still drop the hat. Undo: `goHome` in src/main.ts.
+- The top bar now hides by itself in a call, beside a movie and in a game. It stays when you are alone with nothing on, or while a movie is paused. The game's own bar stays, since it holds Close. Undo: `somethingOn` in src/main.ts.
+- Crisp voice is free and off at first, since it uses about three times the data for sound (measured 21 to 69 kbit/s). Undo: `crisp-check`.
+- Free notes are written inside the page by picking lines, so they work with no key. Gemini, Groq and OpenRouter are marked free but need their own free key. Undo: `FREE` in src/ai.ts.
+- Share screen and Games moved out of More on computers, and every button there has its word. Undo: `placeMainButtons` in src/main.ts.

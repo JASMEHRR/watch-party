@@ -1,5 +1,5 @@
 // The AI part of the notes panel: connect one, let it listen to the call, and have it write the notes (ai.ts, scribe.ts).
-import { AIS, AiError, aiKept, aiKind, askAi, connectAi, loadAi, saveAi, type AiId, type AiLink } from './ai';
+import { AIS, AiError, FREE, aiKept, aiKind, askAi, connectAi, loadAi, saveAi, type AiId, type AiLink } from './ai';
 import type { Notes } from './notes';
 import { canListen, type Scribe } from './scribe';
 
@@ -32,8 +32,8 @@ const LANG_KEY = 'opi-ai-lang';
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 export function wireAiNotes(notes: Notes, scribe: Scribe, toast: (text: string, kind?: 'info' | 'error' | 'ok') => void): () => void {
-  let link: AiLink | null = loadAi();
-  let pick: AiId = link?.id ?? 'muse';
+  let link: AiLink = loadAi() ?? FREE;
+  let pick: AiId = link.id;
   let busy = false;
   const sheet = $<HTMLDialogElement>('ai-sheet');
   const key = $<HTMLInputElement>('ai-key');
@@ -59,6 +59,7 @@ export function wireAiNotes(notes: Notes, scribe: Scribe, toast: (text: string, 
     b.type = 'button';
     b.dataset.ai = a.id;
     b.textContent = a.name;
+    if (a.free && a.id !== 'free') b.append(Object.assign(document.createElement('small'), { textContent: 'free' }));
     b.addEventListener('click', () => {
       pick = a.id;
       key.value = '';
@@ -71,9 +72,15 @@ export function wireAiNotes(notes: Notes, scribe: Scribe, toast: (text: string, 
 
   function drawSheet(): void {
     const kind = aiKind(pick);
-    const linked = link?.id === pick;
+    const free = pick === 'free';
+    const linked = !free && link.id === pick;
     for (const b of chips) b.setAttribute('aria-pressed', String(b.dataset.ai === pick));
-    $('ai-form').hidden = linked;
+    $('ai-free').hidden = !free;
+    $('ai-use-free').hidden = link.id === 'free';
+    $('ai-key-hint').hidden = free;
+    $('ai-more').hidden = free;
+    if (free) void drawBrowserAi();
+    $('ai-form').hidden = linked || free;
     $('ai-linked').hidden = !linked;
     $('ai-linked-line').textContent = `${kind.name} is connected.`;
     $('ai-fine').textContent = kind.fine;
@@ -83,13 +90,36 @@ export function wireAiNotes(notes: Notes, scribe: Scribe, toast: (text: string, 
     get.textContent = `Get a ${kind.name} key`;
     word($('ai-paste'), `Copy notes, open ${kind.name}`);
     if (linked) {
-      model.replaceChildren(...link!.models.map((m) => new Option(m, m)));
-      model.value = link!.model;
+      model.replaceChildren(...link.models.map((m) => new Option(m, m)));
+      model.value = link.model;
     }
     $('ai-forget-heard').hidden = !scribe.said.length;
   }
+  /** Chrome and Edge have an AI of their own on some computers. It is offered, never fetched by itself. */
+  async function drawBrowserAi(): Promise<void> {
+    const ready = await import('./freenotes').then((m) => m.browserAi()).catch(() => 'unavailable' as const);
+    $('ai-browser').hidden = ready !== 'downloadable';
+    if (ready === 'available') $('ai-free-line').textContent = "Works now. Your browser's own AI writes the notes, on this computer. Nothing is sent to an AI company.";
+  }
+  $('ai-browser').addEventListener('click', async () => {
+    const b = $<HTMLButtonElement>('ai-browser');
+    b.disabled = true;
+    says.textContent = 'Getting it. You can keep using the room.';
+    const { fetchBrowserAi } = await import('./freenotes');
+    const ok = await fetchBrowserAi((part) => (says.textContent = `Getting it: ${Math.round(part * 100)}%`));
+    b.disabled = false;
+    says.textContent = ok ? "Ready. Your browser's own AI writes the notes now." : 'Your browser could not get it. The simple writer still works.';
+    drawSheet();
+  });
+  $('ai-use-free').addEventListener('click', () => {
+    link = FREE;
+    saveAi(null);
+    sheet.close();
+    draw();
+    toast('Free notes are on. Any key you had here is gone from this browser.', 'ok');
+  });
   const openSheet = (): void => {
-    pick = link?.id ?? pick;
+    pick = link.id;
     key.value = '';
     says.textContent = '';
     drawSheet();
@@ -120,13 +150,13 @@ export function wireAiNotes(notes: Notes, scribe: Scribe, toast: (text: string, 
     }
   });
   model.addEventListener('change', () => {
-    if (!link) return;
+    if (link.id === 'free') return;
     const kept = aiKept();
     link.model = model.value;
     saveAi(link, kept);
   });
   $('ai-off').addEventListener('click', () => {
-    link = null;
+    link = FREE;
     saveAi(null);
     drawSheet();
     draw();
@@ -155,7 +185,6 @@ export function wireAiNotes(notes: Notes, scribe: Scribe, toast: (text: string, 
 
   async function writeNotes(): Promise<void> {
     if (busy) return;
-    if (!link) return openSheet();
     const using = link;
     const { name } = aiKind(using.id);
     const side = notes.side;
@@ -166,10 +195,10 @@ export function wireAiNotes(notes: Notes, scribe: Scribe, toast: (text: string, 
     draw();
     try {
       const out = await askAi(using, TASK, text);
-      notes.addFromAi(out.replace(/\*\*/g, ''), name, side, from);
-      if (!notes.isOpen) toast(`${name} wrote your notes. They are under More, Notes.`, 'ok');
+      notes.addFromAi(out.replace(/\*\*/g, ''), using.id === 'free' ? 'the free note writer' : name, side, from);
+      if (!notes.isOpen) toast(`${using.id === 'free' ? 'Your notes are written' : `${name} wrote your notes`}. They are under More, Notes.`, 'ok');
     } catch (err) {
-      toast(err instanceof AiError ? err.message : `${name} could not write the notes. Try again.`, 'error');
+      toast(err instanceof AiError ? err.message : `${using.id === 'free' ? 'The note writer' : name} could not write the notes. Try again.`, 'error');
     } finally {
       busy = false;
       draw();
@@ -180,7 +209,7 @@ export function wireAiNotes(notes: Notes, scribe: Scribe, toast: (text: string, 
   listen.addEventListener('click', () => {
     if (scribe.on) {
       scribe.stop();
-      if (link && notes.forAi(scribe.said, notes.side)) void writeNotes();
+      if (notes.forAi(scribe.said, notes.side)) void writeNotes();
       return;
     }
     if (!canListen()) return toast('Listening needs Chrome or Edge on a computer. You can still type notes and let the AI tidy them.');
@@ -188,9 +217,8 @@ export function wireAiNotes(notes: Notes, scribe: Scribe, toast: (text: string, 
   });
 
   function draw(): void {
-    word($('notes-ai'), link ? aiKind(link.id).name : 'Connect AI');
-    $('notes-ai').title = link ? `${aiKind(link.id).name} writes your notes. Change it here` : 'Connect Muse, Gemini, Claude or ChatGPT to write your notes';
-    write.hidden = !link;
+    word($('notes-ai'), aiKind(link.id).name);
+    $('notes-ai').title = `${aiKind(link.id).name} ${link.id === 'free' ? 'write' : 'writes'} up what was said. Pick another writer here`;
     write.disabled = busy;
     word(write, busy ? 'Writing…' : 'Write notes');
     listen.setAttribute('aria-pressed', String(scribe.on));

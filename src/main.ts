@@ -17,11 +17,11 @@ import { isScene, paintThumb, Scenery, type SceneId } from './scenery';
 import { HandFigure } from './handfigure';
 import { BreathMeter, FogMirror } from './fogmirror';
 import { FIGURE_SOUND_STYLES, FigureSound, isFigureSoundStyle, type FigureSoundStyle } from './figuresound';
-import { camLimit, limitCameras } from './camquality';
+import { camLimit, limitCameras, limitVoices } from './camquality';
 import { startTour, tourOpen, type TourStop } from './tour';
 import { BACKDROPS, dress, keepBackdrop, keepOwnPicture, ownPicture, savedBackdrop } from './backdrop';
 import { COMBO, EFFECTS, FREE_FX, fxTier, HAND_SIGNS, HandWatch, isFxId, isFxQuality, isHandSign, isTrailStyle, setFxQuality, Teleporter, type FxId, type FxTier, type HandSign, type TrailStyle } from './fx';
-import { canDenoise, denoiseTrack, type Denoised } from './denoise';
+import { canDenoise, cleanTrack, type Denoised } from './denoise';
 import { SearchOff, filmLink, searchFilms, searchYouTube, type Found } from './browse';
 import { FaceWatcher, type WatchState } from './facewatch';
 import { GuardWatch, SleepWatch, type FaceReading } from './watchers';
@@ -157,6 +157,8 @@ const autoPipCheck = $<HTMLInputElement>('autopip-check');
 const calmCheck = $<HTMLInputElement>('calm-check');
 const hdCheck = $<HTMLInputElement>('hd-check');
 const denoiseCheck = $<HTMLInputElement>('denoise-check');
+const crispCheck = $<HTMLInputElement>('crisp-check');
+crispCheck.checked = localStorage.getItem('opi-crisp') === 'on';
 const denoiseAllCheck = $<HTMLInputElement>('denoise-all-check');
 const everyoneAddsCheck = $<HTMLInputElement>('everyone-adds-check');
 const pauseTroubleCheck = $<HTMLInputElement>('pause-trouble-check');
@@ -314,7 +316,7 @@ const roomReady = new Promise<void>((resolve) => (markReady = resolve));
 let myName = '';
 let localStream: MediaStream | null = null;
 /** The AI-cleaned mic and the raw one feeding it, while noise removal is on. */
-let denoised: { raw: MediaStreamTrack; clean: Denoised } | null = null;
+let denoised: { raw: MediaStreamTrack; clean: Denoised; kind: string } | null = null;
 let denoiseBusy = false;
 let camOn = true;
 let micOn = true;
@@ -3147,7 +3149,8 @@ async function startShare(prefer: ShareKind = 'any'): Promise<void> {
     shareController = Ctl ? new Ctl() : null;
     const opts = {
       video: { frameRate: 30 },
-      audio: true,
+      // The sound of a film or a song as it is: the cleaning meant for voices would thin it out
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       selfBrowserSurface: 'exclude',
       surfaceSwitching: 'include',
       ...(prefer === 'tab' ? { preferCurrentTab: false, video: { frameRate: 30, displaySurface: 'browser' } } : {}),
@@ -4929,13 +4932,40 @@ function dropHat(userId: string | null): void {
   else if (userId) toast(`${nameOf(userId)} found the straw hat.`, 'info');
 }
 
+/** The logo: to the front page, and out of a room only after asking. */
+function goHome(): void {
+  logoTaps = [];
+  if (!app.hidden) return $<HTMLDialogElement>('home-sheet').showModal();
+  $('tour-btn').click();
+}
+$('home-stay').addEventListener('click', () => $<HTMLDialogElement>('home-sheet').close());
+$('home-go').addEventListener('click', () => {
+  $<HTMLButtonElement>('home-go').disabled = true;
+  void leaveRoom();
+});
+for (const b of document.querySelectorAll<HTMLElement>('.brand')) {
+  if (b.closest('#landing')) continue;
+  b.tabIndex = 0;
+  b.setAttribute('role', 'link');
+  b.title = 'Home';
+  b.setAttribute('aria-label', 'OnePieceIt, home');
+  b.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') goHome();
+  });
+}
 // Tap the logo five times quickly
 let logoTaps: number[] = [];
+let logoWait = 0;
 document.addEventListener('click', (e) => {
   if (!(e.target as HTMLElement).closest('.brand')) return;
   const now = Date.now();
   logoTaps = [...logoTaps.filter((t) => now - t < 2500), now];
-  if (logoTaps.length < 5) return;
+  window.clearTimeout(logoWait);
+  if (logoTaps.length < 5) {
+    // One press goes home; five quick ones drop the hat
+    if (!(e.target as HTMLElement).closest('.landing, #landing')) logoWait = window.setTimeout(goHome, logoTaps.length > 1 ? 700 : 260);
+    return;
+  }
   logoTaps = [];
   const inRoom = !!party?.selfId && !app.hidden;
   dropHat(inRoom ? party.selfId : null);
@@ -5643,6 +5673,7 @@ function showGame(game: string | null): void {
   $('games-title').textContent = playing ? GAME_NAMES[game] : 'Games';
   if (playing || gamesFrame.hasAttribute('src')) loadGame(gamesFrame, playing ? game : null);
   $('games-score').hidden = playing;
+  $('games-kinds').hidden = playing;
   if (!playing && gamesSheet.open) renderScores();
 }
 /** Your score with each person, over the list of games. Loaded the first time the panel opens. */
@@ -5664,6 +5695,14 @@ gamesSheet.addEventListener('close', () => showGame(null));
 $('games-back').addEventListener('click', () => showGame(null));
 gamesSheet.querySelectorAll<HTMLButtonElement>('.game-card').forEach((b) => b.addEventListener('click', () => playGame(b.dataset.game!)));
 $('games-btn').addEventListener('click', () => openGames());
+$('add-games-btn').addEventListener('click', () => openGames());
+$('games-kinds').addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLButtonElement>('button');
+  if (!b) return;
+  const kind = b.dataset.kind!;
+  for (const x of $('games-kinds').children) x.setAttribute('aria-pressed', String(x === b));
+  for (const c of gamesSheet.querySelectorAll<HTMLElement>('.game-card')) c.hidden = !!kind && !c.dataset.kinds!.split(' ').includes(kind);
+});
 $('lobby-games-btn').addEventListener('click', () => openGames());
 $('stage-game-list').addEventListener('click', () => openGames());
 $('stage-game-close').addEventListener('click', closeStageGame);
@@ -6044,6 +6083,17 @@ function placeRoundButtons(): void {
   if (phoneBar.matches) $('more-menu').before(...fabs);
   else $('dock').parentElement?.append(...fabs);
 }
+/** Share and Games are what people look for most: on a computer they stand in the bar, on a phone under More. */
+const wideBar = window.matchMedia('(min-width: 901px)');
+function placeMainButtons(): void {
+  if (wideBar.matches) $('more-menu').before($('share-btn'), $('games-btn'));
+  else {
+    $('popout-btn').before($('share-btn'));
+    $('tv-btn').before($('games-btn'));
+  }
+}
+wideBar.addEventListener('change', placeMainButtons);
+placeMainButtons();
 phoneBar.addEventListener('change', placeRoundButtons);
 placeRoundButtons();
 $('more-pop').addEventListener('click', (e) => {
@@ -6122,19 +6172,38 @@ denoiseCheck.addEventListener('change', () => {
   void applyDenoise();
 });
 
-// ---------- AI noise removal (Pro): the cleaned mic replaces the raw one in the call ----------
+crispCheck.addEventListener('change', () => {
+  localStorage.setItem('opi-crisp', crispCheck.checked ? 'on' : 'off');
+  if (party?.selfId) toast(crispCheck.checked ? 'Crisp voice is on. The others hear you clearer.' : 'Crisp voice is off.', 'ok');
+  void applyDenoise();
+  fitCameras();
+});
+
+// ---------- AI noise removal (Pro) and Crisp voice: the treated mic replaces the raw one in the call ----------
+/** What should be done to the mic now: noise, crisp, both or nothing. */
+const micKind = (): string => (canDenoise() ? [roomProOn && denoiseCheck.checked ? 'noise' : '', crispCheck.checked ? 'crisp' : ''].filter(Boolean).join(' ') : '');
+let micFailed = '';
 async function applyDenoise(): Promise<void> {
   if (denoiseBusy || !localStream) return;
-  const want = roomProOn && denoiseCheck.checked && canDenoise();
-  if (want === !!denoised) return;
+  const want = micKind();
+  if (want === (denoised?.kind ?? '')) return;
   denoiseBusy = true;
   try {
+    if (denoised) {
+      const { raw, clean } = denoised;
+      denoised = null;
+      raw.enabled = clean.track.enabled;
+      if (party) await party.room.replaceTrack(clean.track, raw).catch(() => undefined);
+      localStream.removeTrack(clean.track);
+      localStream.addTrack(raw);
+      clean.stop();
+    }
     if (want) {
       const raw = localStream.getAudioTracks().find((t) => t.readyState === 'live');
       if (!raw) return;
-      const clean = await denoiseTrack(raw);
+      const clean = await cleanTrack(raw, { noise: want.includes('noise'), crisp: want.includes('crisp') });
       // Something may have changed while it loaded (left the room, switched off).
-      if (!localStream || !localStream.getAudioTracks().includes(raw) || !(roomProOn && denoiseCheck.checked)) {
+      if (!localStream || !localStream.getAudioTracks().includes(raw) || micKind() !== want) {
         clean.stop();
         return;
       }
@@ -6151,22 +6220,18 @@ async function applyDenoise(): Promise<void> {
       if (party) await party.room.replaceTrack(raw, clean.track).catch(() => undefined);
       localStream.removeTrack(raw);
       localStream.addTrack(clean.track);
-      denoised = { raw, clean };
-    } else if (denoised) {
-      const { raw, clean } = denoised;
-      denoised = null;
-      raw.enabled = clean.track.enabled;
-      if (party) await party.room.replaceTrack(clean.track, raw).catch(() => undefined);
-      localStream.removeTrack(clean.track);
-      localStream.addTrack(raw);
-      clean.stop();
+      denoised = { raw, clean, kind: want };
     }
+    micFailed = '';
   } catch {
-    // The raw mic keeps working; only the cleaning is missing.
-    toast('AI noise removal could not start in this browser. Your mic still works.', 'info');
+    // The raw mic keeps working; only the treatment is missing.
+    micFailed = want;
+    toast(`${want.includes('noise') ? 'AI noise removal' : 'Crisp voice'} could not start in this browser. Your mic still works.`, 'info');
   } finally {
     denoiseBusy = false;
   }
+  // Switched again while it was loading
+  if (localStream && micKind() !== (denoised?.kind ?? '') && micKind() !== micFailed && localStream.getAudioTracks().some((t) => t.readyState === 'live')) void applyDenoise();
   renderTiles();
 }
 
@@ -6174,7 +6239,8 @@ async function applyDenoise(): Promise<void> {
 (window as unknown as { opiMicTrack: () => MediaStreamTrack | null }).opiMicTrack = () => localStream?.getAudioTracks()[0] ?? null;
 // Debug readout for tests: which mic is in the call, and is the raw one still open?
 (window as unknown as { opiMic: () => unknown }).opiMic = () => ({
-  denoised: !!denoised,
+  denoised: !!denoised?.kind.includes('noise'),
+  kind: denoised?.kind ?? '',
   raw: denoised?.raw.readyState ?? null,
   tracks: localStream?.getAudioTracks().map((t) => `${t.readyState}:${t.enabled ? 'on' : 'off'}:${denoised?.clean.track === t ? 'clean' : 'raw'}`) ?? [],
 });
@@ -6402,6 +6468,8 @@ function fitCameras(): void {
   const mine = new Set([liveCamTrack(), teleporter?.output, blankTrack]);
   const links = Object.values(party.room.getPeers()).map((p) => p.connection).filter((c): c is RTCPeerConnection => !!c);
   limitCameras(links, (t) => mine.has(t), camLimit(online.length, hdCamera()));
+  const voices = new Set(localStream?.getAudioTracks());
+  limitVoices(links, (t) => voices.has(t), crispCheck.checked);
 }
 window.setInterval(fitCameras, 2000);
 /** For tests and measuring: what each camera going out is set to, and how much has been sent. */
@@ -6414,6 +6482,18 @@ window.setInterval(fitCameras, 2000);
       for (const r of (await s.getStats()).values()) {
         if (r.type === 'outbound-rtp') out.push({ height: r.frameHeight ?? 0, fps: r.framesPerSecond ?? 0, bytes: r.bytesSent ?? 0, max });
       }
+    }
+  }
+  return out;
+};
+
+/** For tests and measuring: how my voice goes out. */
+(window as unknown as { opiVoices: () => Promise<unknown> }).opiVoices = async () => {
+  const out: Array<{ max: number | undefined; bytes: number }> = [];
+  for (const p of Object.values(party.room.getPeers())) {
+    for (const s of p.connection?.getSenders() ?? []) {
+      if (s.track?.kind !== 'audio') continue;
+      for (const r of (await s.getStats()).values()) if (r.type === 'outbound-rtp') out.push({ max: s.getParameters().encodings?.[0]?.maxBitrate, bytes: r.bytesSent ?? 0 });
     }
   }
   return out;
@@ -10082,7 +10162,8 @@ const chatFabBadge = $('chat-fab-badge');
 function edgesAt(y: number): Edge[] {
   const at: Edge[] = [];
   if (y >= window.innerHeight - 110) at.push('bottom');
-  if (y <= 80) at.push('top');
+  // Beside a movie or a game the bar has its own row, and the game's own buttons sit under it: only the very edge opens it
+  if (y <= (app.dataset.layout === 'big' || app.dataset.layout === 'meet' || !document.body.classList.contains('top-rest') ? 80 : 14)) at.push('top');
   return at;
 }
 
@@ -10099,7 +10180,13 @@ function canRest(edge: Edge): boolean {
   );
   if (openMenu) return false;
   if (edge === 'bottom') return !chatInput.value.trim();
-  return cinemaPlaying() || app.dataset.layout === 'meet';
+  return cinemaPlaying() || app.dataset.layout === 'meet' || somethingOn();
+}
+/** People, a playing movie, a game, a shared screen or music: then the top bar may go too. Alone in an empty room it stays. */
+function somethingOn(): boolean {
+  if (!party?.selfId) return false;
+  if (party.movie.get() && media.paused && !gameUp()) return false; // a pause brings everything back
+  return !!party.movie.get() || !!gameUp() || shareTakesStage() || party.online().size > 1;
 }
 
 /** Whether something in this edge's bars is in use: the pointer on it, or keyboard focus in it. */
@@ -10125,6 +10212,7 @@ function applyRest(): void {
   b.toggle('side-rest', b.contains('dock-rest') && cinemaPlaying() && app.classList.contains('crew-open'));
   // The cursor hides only over a playing movie, not over a call.
   b.toggle('idle', b.contains('dock-rest') && b.contains('top-rest') && app.dataset.layout === 'big');
+  b.toggle('no-cursor', b.contains('idle') && cinemaPlaying());
 }
 
 // The bars' real heights, so their grid rows can slide shut and open smoothly as they hide and return.

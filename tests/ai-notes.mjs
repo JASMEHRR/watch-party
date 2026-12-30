@@ -15,9 +15,9 @@ try {
   await mei.click('#notes-btn');
 
   // Connecting
-  check('it starts with Connect AI and no Write notes', (await text(mei, '#notes-ai')).trim() === 'Connect AI' && !(await mei.isVisible('#notes-write')));
+  check('it starts with the free writer, ready to use', (await text(mei, '#notes-ai')).trim() === 'Free notes' && (await mei.isVisible('#notes-write')));
   await mei.click('#notes-ai');
-  check('Muse is picked first', (await mei.getAttribute('#ai-pick [data-ai="muse"]', 'aria-pressed')) === 'true');
+  check('the free one is picked first and asks for no key', (await mei.getAttribute('#ai-pick [data-ai="free"]', 'aria-pressed')) === 'true' && !(await mei.isVisible('#ai-key')));
   await mei.screenshot({ path: `${shots}/ai-sheet.png` });
   await connect(mei, 'muse', 'short');
   check('half a key is refused without asking anyone', /whole key/.test(await text(mei, '#ai-says')) && asked.length === 0);
@@ -50,7 +50,7 @@ try {
 
   // The other three, and trouble
   await mei.click('#notes-panel [data-side="mine"]');
-  for (const [id, name, host, model] of [['gemini', 'Gemini', 'generativelanguage.googleapis.com', 'gemini-3.8-flash'], ['claude', 'Claude', 'api.anthropic.com', 'claude-opus-5-6'], ['chatgpt', 'ChatGPT', 'api.openai.com', 'gpt-5.4-mini']]) {
+  for (const [id, name, host, model] of [['gemini', 'Gemini', 'generativelanguage.googleapis.com', 'gemini-3.8-flash'], ['claude', 'Claude', 'api.anthropic.com', 'claude-opus-5-6'], ['chatgpt', 'ChatGPT', 'api.openai.com', 'gpt-5.4-mini'], ['groq', 'Groq', 'api.groq.com', 'openai/gpt-oss-120b'], ['openrouter', 'OpenRouter', 'openrouter.ai', 'google/gemma-4-31b-it:free']]) {
     await connect(mei, id, KEY);
     await until(async () => !(await mei.isVisible('#ai-sheet')));
     answer.reply = `Notes by ${name}.`;
@@ -72,10 +72,11 @@ try {
   await mei.click('#ai-pick [data-ai="muse"]');
   await mei.click('#ai-paste');
   check('without a key: copied, and Muse opens', await until(async () => /my secret plan/.test(await mei.evaluate(() => navigator.clipboard.readText())) && (await mei.evaluate(() => window.opened[0])) === 'https://www.meta.ai/'));
-  await mei.click('#ai-pick [data-ai="chatgpt"]');
+  await mei.click('#ai-pick [data-ai="openrouter"]');
   await mei.screenshot({ path: `${shots}/ai-linked.png` });
   await mei.click('#ai-off');
-  check('Disconnect removes the key', !(await mei.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).includes(KEY) && (await text(mei, '#notes-ai')).trim() === 'Connect AI');
+  check('Disconnect removes the key', !(await mei.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).includes(KEY) && (await text(mei, '#notes-ai')).trim() === 'Free notes');
+  await mei.click('#ai-pick [data-ai="muse"]').catch(() => mei.click('#notes-ai').then(() => mei.click('#ai-pick [data-ai="muse"]')));
   await mei.uncheck('#ai-keep');
   await connect(mei, 'muse', KEY);
   await until(async () => !(await mei.isVisible('#ai-sheet')));

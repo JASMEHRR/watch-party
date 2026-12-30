@@ -3209,8 +3209,7 @@ input[type='checkbox'][role='switch']:checked::before {
     opacity 0.35s var(--ease),
     transform 0.35s var(--ease);
 }
-body.top-rest .app[data-layout='big'] .topbar,
-body.top-rest .app[data-layout='meet'] .topbar {
+body.top-rest .app[data-layout] .topbar {
   opacity: 0;
   transform: translateY(-16px);
   pointer-events: none;
@@ -3220,7 +3219,7 @@ body.side-rest .app[data-layout='big'] .side {
   transform: translateX(16px);
   pointer-events: none;
 }
-body.idle {
+body.no-cursor {
   cursor: none;
 }
 body.calm .app .topbar,
@@ -5369,16 +5368,16 @@ body.calm .hat-drop {
     grid-template-rows: var(--top-h, 58px) minmax(0, 1fr) 0px;
     transition: grid-template-rows 0.36s var(--m-out, ease);
   }
-  body.top-rest .app[data-layout='meet'] {
+  body.top-rest .app[data-layout]:not([data-layout='big']) {
     grid-template-rows: 0px minmax(0, 1fr) var(--dock-h, 64px);
   }
-  body.top-rest.dock-rest .app[data-layout='meet'] {
+  body.top-rest.dock-rest .app[data-layout]:not([data-layout='big']) {
     grid-template-rows: 0px minmax(0, 1fr) 0px;
   }
   body.calm .app[data-layout] {
     transition: none;
   }
-  body.top-rest .app[data-layout='meet'] .topbar {
+  body.top-rest .app[data-layout]:not([data-layout='big']) .topbar {
     align-self: start;
   }
   body.dock-rest .app[data-layout]:not([data-layout='big']) .dock {
@@ -7440,10 +7439,6 @@ body[data-theme='map'] .hero h1 {
 }
 
 /* ---------- TV home: the real Glass Home in a frame (tvhome.ts, public/glass) ---------- */
-#add-home-btn {
-  justify-self: start;
-  margin: 0 auto 4px 0;
-}
 .stage-game > iframe[hidden] {
   display: none;
 }
@@ -8607,7 +8602,7 @@ body.idle .call-stage[data-count='1'] .call-big .call-name {
 }
 .ai-pick {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
   gap: 6px;
 }
 .ai-pick button {
@@ -9008,4 +9003,129 @@ body.room-full .app.gaming .stage-game {
   #stage-game-full .full-word {
     display: none;
   }
+}
+
+/* ---------- Everything that is not the picture goes when nobody touches anything ---------- */
+.cam-float-bar {
+  transition: opacity 0.3s ease;
+}
+body.dock-rest .cam-float:not(:hover) .cam-float-bar {
+  opacity: 0;
+}
+/* The logo goes home */
+.brand[role='link'] {
+  cursor: pointer;
+}
+@media (min-width: 761px) {
+  .home-sheet {
+    width: 420px;
+  }
+}
+
+/* ---------- Words under the buttons on a computer ---------- */
+@media (min-width: 901px) {
+  .dock .dock-group > .btn.icon,
+  .dock .dock-group > details > summary.btn.icon {
+    display: grid;
+    grid-template-rows: 22px auto;
+    place-items: center;
+    align-content: center;
+    gap: 3px;
+    width: auto;
+    min-width: 58px;
+    height: 54px;
+    min-height: 54px;
+    padding: 0 8px;
+    border-radius: 18px;
+  }
+  .dock .dock-group > .btn.icon[hidden] {
+    display: none;
+  }
+  .dock .dock-group > .btn.icon::after,
+  .dock .dock-group > details > summary.btn.icon::after {
+    content: attr(data-word);
+    position: static;
+    inset: auto;
+    width: auto;
+    height: auto;
+    background: none;
+    font: 600 11.5px/1.1 var(--font);
+    color: rgba(255, 255, 255, 0.92);
+    white-space: nowrap;
+  }
+  .dock {
+    border-radius: 26px;
+  }
+}
+.add-ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.add-ways .btn {
+  margin: 0;
+}
+
+/* ---------- Finding a game ---------- */
+.games-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.games-kinds[hidden],
+.game-card[hidden] {
+  display: none;
+}
+.games-kinds button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font: 600 14px/1 var(--font);
+  cursor: pointer;
+}
+.games-kinds button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.games-kinds button[aria-pressed='true'] {
+  border-color: rgba(255, 217, 138, 0.8);
+  background: rgba(255, 217, 138, 0.18);
+  color: #ffe2a0;
+}
+.game-card {
+  position: relative;
+}
+.game-tag {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(8, 16, 28, 0.72);
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+}
+.ai-free {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.ai-free[hidden] {
+  display: none;
+}
+.ai-free p {
+  margin: 0;
+  line-height: 1.5;
+}
+.ai-pick small {
+  margin-left: 6px;
+  color: #a9f0c4;
+  font-size: 11px;
 }

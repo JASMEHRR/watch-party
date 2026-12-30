@@ -112,3 +112,8 @@ Open, by design (tell me if you want any closed):
 67. done "the game ist oo fast also" (Land Grab: slower boats for everyone)
 68. done "i added it to the site" (ExpressTURN relay: used by the site, tests/relay.mjs proves it)
 69. done "can u add a way where it onyl uses when it detects that this can cant happen without the relay"
+70. done "the logo should takee u to the home the scre"
+71. done "ALSO halfo f the things dont auto hide"
+72. done "the audio make an otion to make it crisp"
+73. done "the option to add free note takers"
+74. done "also improve all gaming all visuals and all of it so that pople can use it eari" (easier to use)

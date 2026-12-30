@@ -20,6 +20,30 @@ export function camLimit(others: number, hd: boolean): CamLimit {
 
 const applied = new WeakMap<RTCRtpSender, string>();
 
+/** How much sound may use, in bit/s: a normal call voice is about 32 kbit/s, which rounds off the clear edges of words. */
+const CRISP = 96_000;
+const SHARED = 128_000;
+/** A crisp voice, and the sound of a shared screen, go out in better quality. */
+export function limitVoices(connections: Iterable<RTCPeerConnection>, isVoice: (t: MediaStreamTrack) => boolean, crisp: boolean): void {
+  for (const pc of connections) {
+    if (pc.connectionState === 'closed') continue;
+    for (const sender of pc.getSenders()) {
+      const track = sender.track;
+      if (!track || track.kind !== 'audio') continue;
+      const max = isVoice(track) ? (crisp ? CRISP : 0) : SHARED;
+      if ((applied.get(sender) ?? '0') === String(max)) continue;
+      const p = sender.getParameters();
+      if (!p.encodings?.length) continue;
+      for (const e of p.encodings) {
+        if (max) e.maxBitrate = max;
+        else delete e.maxBitrate;
+      }
+      applied.set(sender, String(max));
+      sender.setParameters(p).catch(() => applied.delete(sender));
+    }
+  }
+}
+
 /** Sets the limit on every connection that sends one of these camera tracks. Asks the browser only when it changes. */
 export function limitCameras(connections: Iterable<RTCPeerConnection>, isCamera: (t: MediaStreamTrack) => boolean, limit: CamLimit): void {
   for (const pc of connections) {

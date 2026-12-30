@@ -18,7 +18,7 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 export const answer = { reply: 'They talked about Friday.\n- Snacks are needed\nTo do:\n- Kai brings **popcorn**', status: 200 };
 const json = (route, body, code = 200) => route.fulfill({ status: code, headers: cors, contentType: 'application/json', body: JSON.stringify(body) });
 export async function fakeAis(page) {
-  await page.context().route(/api\.meta\.ai|api\.openai\.com|generativelanguage\.googleapis\.com|api\.anthropic\.com/, async (route) => {
+  await page.context().route(/api\.meta\.ai|api\.openai\.com|generativelanguage\.googleapis\.com|api\.anthropic\.com|api\.groq\.com|openrouter\.ai/, async (route) => {
     const r = route.request();
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'Access-Control-Allow-Headers': r.headers()['access-control-request-headers'] ?? '*' } });
     const u = new URL(r.url());
@@ -29,6 +29,8 @@ export async function fakeAis(page) {
     if (r.method() === 'GET') {
       if (u.host.includes('google')) return json(route, { models: ['gemini-3.6-flash', 'gemini-embedding-1', 'gemini-3.8-flash', 'gemini-3.1-pro'].map((m) => ({ name: `models/${m}` })) });
       if (u.host.includes('anthropic')) return json(route, { data: [{ type: 'model', id: 'claude-sonnet-5-6' }, { type: 'model', id: 'claude-opus-5-6' }], has_more: false });
+      if (u.host.includes('groq')) return json(route, { data: ['whisper-large-v3', 'llama-3.3-70b-versatile', 'openai/gpt-oss-120b'].map((id) => ({ id })) });
+      if (u.host.includes('openrouter')) return json(route, { data: ['openai/gpt-5', 'google/gemma-4-31b-it:free', 'google/gemma-4-31b-it'].map((id) => ({ id })) });
       if (u.host.includes('openai')) return json(route, { data: ['gpt-4o', 'gpt-5', 'gpt-5.4-mini', 'whisper-1'].map((id) => ({ id })) });
       return json(route, { data: ['muse-image-2.0', 'muse-spark-1.1', 'muse-spark-1.3', 'muse-spark-1.3-contributor', 'muse-ember-1.1'].map((id) => ({ id })) });
     }

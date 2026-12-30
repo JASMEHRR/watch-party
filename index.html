@@ -337,6 +337,7 @@
               <label class="switch-line" title="More choices, and pictures, under the Effects button"><span>Blur my background</span><input type="checkbox" role="switch" id="blur-check" /></label>
               <label class="switch-line" title="For a dark room: lifts your picture only as much as it needs"><span>Brighten me in the dark</span><input type="checkbox" role="switch" id="bright-check" /></label>
               <label class="switch-line"><span>HD camera (720p) <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="hd-check" /></label>
+              <label class="switch-line" title="Clearer words: less rumble, more bite, an even loudness and better quality for the people listening"><span>Crisp voice</span><input type="checkbox" role="switch" id="crisp-check" /></label>
               <label class="switch-line" title="Takes fans, traffic, typing and other background noise out of your mic"><span>AI noise removal <span class="pro-tag">Pro</span></span><input type="checkbox" role="switch" id="denoise-check" /></label>
               <p class="hint" id="denoise-all-note" hidden>The captain turned this on for everyone.</p>
               </section>
@@ -453,7 +454,10 @@
               <p class="eyebrow">Tonight's movie</p>
               <h2 id="add-title">Add a movie</h2>
               <p id="add-lead">It plays from here and streams to everyone.</p>
-              <button class="btn" id="add-home-btn" type="button" data-icon="home">Open the TV home</button>
+              <div class="add-ways">
+                <button class="btn" id="add-home-btn" type="button" data-icon="home">Open the TV home</button>
+                <button class="btn" id="add-games-btn" type="button" data-icon="game">Play a game</button>
+              </div>
               <div class="add-options">
                 <label class="option">
                   <input type="file" id="file-input" accept="video/*,audio/*,.mkv,.mov,.m4v,.mp3,.m4a,.flac,.opus" hidden />
@@ -563,8 +567,8 @@
           <button type="button" data-side="all" aria-pressed="false">Everyone <span class="n"></span></button>
         </div>
         <div class="notes-ai" role="group" aria-label="AI notes">
-          <button type="button" id="notes-ai" data-icon="sparkles"><span>Connect AI</span></button>
-          <button type="button" id="notes-write" data-icon="edit" title="The AI writes notes from this list and from what it heard" hidden><span>Write notes</span></button>
+          <button type="button" id="notes-ai" data-icon="sparkles"><span>Free notes</span></button>
+          <button type="button" id="notes-write" data-icon="edit" title="Writes notes from this list and from what it heard"><span>Write notes</span></button>
           <button type="button" id="notes-listen" data-icon="mic" aria-pressed="false" title="Write down what is said, for the AI. Everyone is asked first"><span>Listen</span></button>
         </div>
         <p class="notes-heard" id="notes-heard" role="status" hidden></p>
@@ -657,14 +661,14 @@
       </section>
       <nav class="dock glass" id="dock" aria-label="Call controls">
         <div class="dock-group">
-          <button class="btn icon" id="mic-btn" type="button" aria-label="Mic"></button>
-          <button class="btn icon" id="cam-btn" type="button" aria-label="Camera"></button>
+          <button class="btn icon" id="mic-btn" type="button" data-word="Mic" aria-label="Mic"></button>
+          <button class="btn icon" id="cam-btn" type="button" data-word="Camera" aria-label="Camera"></button>
           <details class="react-menu" id="react-menu">
-            <summary class="btn icon" data-icon="smile" aria-label="Send a reaction" title="Send a reaction"></summary>
+            <summary class="btn icon" data-word="React" data-icon="smile" aria-label="Send a reaction" title="Send a reaction"></summary>
             <div class="react-pop" id="react-pop"></div>
           </details>
           <details class="react-menu fx-menu" id="fx-menu">
-            <summary class="btn icon" data-icon="sparkles" aria-label="Camera effects" title="Camera effects"></summary>
+            <summary class="btn icon" data-word="Effects" data-icon="sparkles" aria-label="Camera effects" title="Camera effects"></summary>
             <div class="fx-pop" id="fx-pop">
               <section class="fx-sec">
                 <h3 class="fx-title">Behind you</h3>
@@ -721,7 +725,7 @@
             </div>
           </details>
           <details class="react-menu more-menu" id="more-menu">
-            <summary class="btn icon" data-icon="more" aria-label="More: share screen, pop out, raise hand, record" title="More: share screen, pop out, raise hand, record"></summary>
+            <summary class="btn icon" data-word="More" data-icon="more" aria-label="More: pop out, raise hand, record, notes" title="More: pop out, raise hand, record, notes"></summary>
             <div class="react-pop more-pop" id="more-pop">
               <button class="btn icon phone-only" type="button" data-press="react-menu" data-word="React" data-icon="smile" aria-label="Send a reaction"></button>
               <button class="btn icon phone-only" type="button" data-press="fx-menu" data-word="Effects" data-icon="sparkles" aria-label="Camera effects"></button>
@@ -746,8 +750,8 @@
         </div>
         <div class="dock-group dock-movie" id="dock-movie" hidden>
           <span class="dock-sep" aria-hidden="true"></span>
-          <button class="btn icon" id="movie-menu-btn" type="button" data-icon="film" aria-label="Movie options" title="Movie options" aria-expanded="false" aria-controls="moviebar"></button>
-          <button class="btn icon" id="fullscreen-btn" type="button" data-icon="maximize" aria-label="Full screen" title="Full screen"></button>
+          <button class="btn icon" id="movie-menu-btn" type="button" data-word="Movie" data-icon="film" aria-label="Movie options" title="Movie options" aria-expanded="false" aria-controls="moviebar"></button>
+          <button class="btn icon" id="fullscreen-btn" type="button" data-word="Full screen" data-icon="maximize" aria-label="Full screen" title="Full screen"></button>
             <div class="moviebar glass" id="moviebar" role="dialog" aria-label="Movie options" hidden>
               <div class="movie-info">
                 <div class="movie-name" id="movie-name"></div>
@@ -890,10 +894,15 @@
     <dialog class="sheet ai-sheet" id="ai-sheet" aria-labelledby="ai-title">
       <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close"></button></form>
       <div class="sheet-head">
-        <h2 id="ai-title">AI for your notes</h2>
-        <p class="sheet-lead">It turns what you typed, and what it heard if you press Listen, into short notes.</p>
+        <h2 id="ai-title">Who writes your notes</h2>
+        <p class="sheet-lead">It turns what you typed, and what it heard if you press Listen, into short notes. The free one works with no key.</p>
       </div>
       <div class="ai-pick" id="ai-pick" role="group" aria-label="Which AI"></div>
+      <div class="ai-free" id="ai-free">
+        <p id="ai-free-line">Works now: no key, no account, no limit. It picks out the main points, what was decided and who does what, on this computer. A real AI writes smoother notes.</p>
+        <button class="btn primary" type="button" id="ai-use-free">Use free notes</button>
+        <button class="btn" type="button" id="ai-browser" title="Free, but a big download, and it needs about 22 GB of free space" hidden>Get your browser's own AI (big download)</button>
+      </div>
       <form class="ai-form" id="ai-form">
         <div class="ai-row">
           <input id="ai-key" type="password" autocomplete="off" spellcheck="false" aria-label="Key" required />
@@ -909,13 +918,13 @@
       </div>
       <p class="ai-says" id="ai-says" role="status"></p>
       <p class="hint" id="ai-fine"></p>
-      <div class="ai-more">
+      <div class="ai-more" id="ai-more">
         <p>No key? Paste them in yourself.</p>
         <button class="btn" type="button" id="ai-paste" data-icon="copy"><span></span></button>
       </div>
       <label class="field-row"><span>Language you speak</span><select class="btn select" id="ai-lang"></select></label>
       <button class="link-btn" type="button" id="ai-forget-heard" hidden>Delete what was heard</button>
-      <p class="hint">Your key stays in this browser and goes only to that company, along with the notes in the open list and what was heard. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></p>
+      <p class="hint" id="ai-key-hint">Your key stays in this browser and goes only to that company, along with the notes in the open list and what was heard. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></p>
     </dialog>
 
     <dialog class="sheet tv-sheet" id="tv-sheet" aria-labelledby="tv-sheet-title">
@@ -1033,6 +1042,12 @@
         <div class="vote-foot"><button class="btn ghost" id="vote-close" type="button">Cancel</button><button class="btn primary" type="submit">Start the vote</button></div>
       </form>
     </dialog>
+    <!-- The logo inside a room: home means leaving, so it asks -->
+    <dialog class="sheet home-sheet" id="home-sheet" aria-labelledby="home-sheet-title">
+      <h2 id="home-sheet-title">Go to the home screen?</h2>
+      <p class="sheet-lead">You leave this room. You can come back with the same link.</p>
+      <div class="vote-foot"><button class="btn ghost" id="home-stay" type="button">Stay here</button><button class="btn primary" id="home-go" type="button" data-icon="home">Go home</button></div>
+    </dialog>
     <dialog class="sheet games-sheet" id="games-sheet" aria-labelledby="games-title">
       <form method="dialog" class="sheet-x-form"><button class="btn icon ghost" type="submit" data-icon="x" aria-label="Close games"></button></form>
       <div class="sheet-head games-head">
@@ -1041,64 +1056,77 @@
       </div>
       <div class="toasts game-toasts" id="games-toasts" aria-live="polite"></div>
       <section class="games-score" id="games-score" aria-label="Score"></section>
+      <div class="games-kinds" id="games-kinds" role="group" aria-label="Show"><button type="button" data-kind="" aria-pressed="true">All</button><button type="button" data-kind="friends" aria-pressed="false">With friends</button><button type="button" data-kind="alone" aria-pressed="false">On your own</button><button type="button" data-kind="quick" aria-pressed="false">Quick</button><button type="button" data-kind="learn" aria-pressed="false">Learn</button></div>
       <div class="games-list" id="games-list">
-        <button class="game-card" type="button" data-game="play.html">
+        <button class="game-card" type="button" data-game="play.html" data-kinds="friends alone">
           <img src="./games/pinch-shot.webp" alt="" width="480" height="270" loading="lazy" />
+          <em class="game-tag">1 or the whole room</em>
           <b>Pinch Shot</b>
           <span>Slingshot with your hand or mouse. Race the room.</span>
         </button>
-        <button class="game-card" type="button" data-game="pool.html">
+        <button class="game-card" type="button" data-game="pool.html" data-kinds="friends alone">
           <img src="./games/eight-ball.webp" alt="" width="480" height="270" loading="lazy" />
+          <em class="game-tag">2 players</em>
           <b>Eight Ball</b>
           <span>Pool against someone here or the computer.</span>
         </button>
-        <button class="game-card" type="button" data-game="sketch.html">
+        <button class="game-card" type="button" data-game="sketch.html" data-kinds="friends">
           <img src="./games/sketch.webp" alt="" width="480" height="270" loading="lazy" />
+          <em class="game-tag">3 or more is best</em>
           <b>Sketch It</b>
           <span>One draws, everyone else guesses. Best with the whole room.</span>
         </button>
-        <button class="game-card" type="button" data-game="land.html">
+        <button class="game-card" type="button" data-game="land.html" data-kinds="friends alone">
           <img src="./games/land.webp" alt="" width="480" height="270" loading="lazy" />
+          <em class="game-tag">1 to 8 players</em>
           <b>Land Grab</b>
           <span>Sail loops to claim land and cut the others off. Up to eight of you.</span>
         </button>
-        <button class="game-card" type="button" data-game="snakes.html">
+        <button class="game-card" type="button" data-game="snakes.html" data-kinds="friends alone quick">
           <img src="./games/snakes.webp" alt="" width="480" height="270" loading="lazy" />
+          <em class="game-tag">2 players</em>
           <b>Snakes and Ladders</b>
           <span>Roll, climb, and mind the snakes.</span>
         </button>
-        <button class="game-card" type="button" data-game="four.html">
+        <button class="game-card" type="button" data-game="four.html" data-kinds="friends alone quick">
           <img src="./games/four.webp" alt="" width="480" height="270" loading="lazy" />
+          <em class="game-tag">2 players</em>
           <b>Four in a Row</b>
           <span>Drop coins, line up four before they do.</span>
         </button>
-        <button class="game-card" type="button" data-game="memory.html">
+        <button class="game-card" type="button" data-game="memory.html" data-kinds="friends alone quick">
           <img src="./games/memory.webp" alt="" width="480" height="270" loading="lazy" />
+          <em class="game-tag">1 or 2 players</em>
           <b>Memory</b>
           <span>Turn two cards, keep the pairs. Alone or against someone.</span>
         </button>
-        <button class="game-card" type="button" data-game="flip.html">
+        <button class="game-card" type="button" data-game="flip.html" data-kinds="friends alone">
           <img src="./games/flip.webp" alt="" width="480" height="270" loading="lazy" />
+          <em class="game-tag">2 players</em>
           <b>Sun and Moon</b>
           <span>Trap their coins and they turn over to you.</span>
         </button>
-        <button class="game-card" type="button" data-game="boxes.html">
+        <button class="game-card" type="button" data-game="boxes.html" data-kinds="friends alone quick">
           <img src="./games/boxes.webp" alt="" width="480" height="270" loading="lazy" />
+          <em class="game-tag">2 players</em>
           <b>Box It</b>
           <span>Draw lines, close boxes, take the most.</span>
         </button>
-        <button class="game-card" type="button" data-game="race.html">
+        <button class="game-card" type="button" data-game="race.html" data-kinds="friends alone quick">
           <img src="./games/race.webp" alt="" width="480" height="270" loading="lazy" />
+          <em class="game-tag">1 to 8 players</em>
           <b>Lap Dash</b>
           <span>Car racing. Four tracks, up to eight of you at once.</span>
         </button>
-        <button class="game-card" type="button" data-game="chess.html">
+        <button class="game-card" type="button" data-game="chess.html" data-kinds="friends alone learn">
           <img src="./games/chess.webp" alt="" width="480" height="270" loading="lazy" />
+          <em class="game-tag">1 or 2 players</em>
           <b>Chess</b>
           <span>Learn it in small steps, or play someone here.</span>
         </button>
-        <button class="game-card" type="button" data-game="stocks.html">
+        <button class="game-card" type="button" data-game="stocks.html" data-kinds="alone learn">
           <img src="./games/stocks.webp" alt="" width="480" height="270" loading="lazy" />
+          <em class="game-tag">1 player</em>
           <b>Stock School</b>
           <span>How shares work, and a market with pretend money.</span>
         </button>

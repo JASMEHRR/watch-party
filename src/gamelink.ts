@@ -40,6 +40,23 @@ function fullKey(): void {
     full();
   });
 }
+/** The ? on every game's bar, and the H key. */
+function howButton(game: string): void {
+  const show = () => void import('./howto').then((m) => m.showHow(game, document.title.split(/ [-|:·] /)[0])).catch(() => undefined);
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'icon';
+  b.id = 'how';
+  b.title = 'How to play (H)';
+  b.ariaLabel = 'How to play';
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5.4 2.9c-1.2.8-1.9 1.5-1.9 2.8"/><path d="M12 18.6v.1"/></svg>';
+  b.addEventListener('click', show);
+  document.querySelector('.tools')?.prepend(b);
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyH' || e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.('input, textarea, select')) return;
+    show();
+  });
+}
 function fullButton(): void {
   const tools = document.querySelector('.tools');
   if (!tools || !document.fullscreenEnabled) return;
@@ -60,6 +77,7 @@ function fullButton(): void {
 
 export async function connect(game: string, waitMs = 1500): Promise<GameLink | null> {
   fullKey();
+  howButton(game);
   const link = await reach(game, waitMs);
   inRoom = !!link;
   if (!link) fullButton();

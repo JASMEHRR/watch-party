@@ -486,3 +486,8 @@ body:not(.my-draw) .kit {
     width: 32px;
   }
 }
+
+/* The paper behind it is white, so the card is darker here */
+body.sketch .card {
+  background: rgba(14, 30, 40, 0.86);
+}

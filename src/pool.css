@@ -575,3 +575,10 @@
   bottom: 22px;
   z-index: 6;
 }
+
+/* A narrow phone: the names need the room more than this button does */
+@media (max-width: 480px) {
+  #full {
+    display: none;
+  }
+}

@@ -1,5 +1,7 @@
 // The running score of every game between you and each person (and the computer). The games write it, the games panel
 // shows it. Kept on this device only.
+import { cheer } from './cheer';
+
 export type GamePage = 'play.html' | 'pool.html' | 'four.html' | 'memory.html' | 'race.html' | 'land.html' | 'chess.html' | 'sketch.html' | 'snakes.html' | 'flip.html' | 'boxes.html';
 /** Won, lost, drawn. */
 export type Score = [number, number, number];
@@ -60,6 +62,7 @@ function keep(all: Rival[]): void {
 }
 /** One finished game: 1 I won, -1 they won, 0 a draw. With undo, that game is taken back. */
 export function record(game: GamePage, id: string, name: string, result: 1 | -1 | 0, undo = false): void {
+  if (result === 1 && !undo) cheer();
   const all = rivals();
   let r = all.find((x) => x.id === id);
   if (!r) {
