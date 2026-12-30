@@ -16,7 +16,7 @@ try {
   process.exit(1);
 }
 const deck = (await import(pathToFileURL(src).href)).default;
-const kinds = new Set(['cards', 'dice', 'wheel', 'match', 'likely']);
+const kinds = new Set(['cards', 'dice', 'wheel', 'match', 'likely', 'pact']);
 for (const g of deck.games ?? []) if (!g.id || !kinds.has(g.type) || !g.title) throw new Error(`bad game ${JSON.stringify(g).slice(0, 80)}`);
 const salt = crypto.getRandomValues(new Uint8Array(16));
 const iv = crypto.getRandomValues(new Uint8Array(12));

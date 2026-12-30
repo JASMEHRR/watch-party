@@ -1,7 +1,7 @@
 // A deck dice game: whoever has the turn rolls the dice, and everyone sees the same roll. Some decks let you roll one
 // die again by tapping it.
 import { $, knock, load, save } from './gamekit';
-import { farButtons, heatButtons, isSeen, onFar, pick, unseen, sitDown, turnLine, type Base, type DeckGame, type Table } from './deck-table';
+import { farButtons, fits, heatButtons, isSeen, sheetOut, onFar, pick, unseen, sitDown, turnLine, type Base, type DeckGame, type Table } from './deck-table';
 
 interface Dice extends Base {
   heat: string;
@@ -66,9 +66,11 @@ export function run(game: DeckGame & { far?: Partial<DeckGame> }, link: Paramete
   });
   onFar(g, { faces: [] });
   /** Each die gives a face not seen yet at this table. */
-  const face = (seen: string[], k: number): { i: number; seen: string[] } => unseen(seen, `${g.table.heat}:${g.table.far}:d${k}`, dice(g.table)[k]?.length ?? 0);
+  let out = sheetOut();
+  const face = (seen: string[], k: number): { i: number; seen: string[] } => unseen(seen, `${g.table.heat}:${g.table.far}:d${k}`, dice(g.table)[k]?.length ?? 0, (i) => fits(dice(g.table)[k]?.[i], out));
   $('roll').addEventListener('click', () => {
     if (!g.mine()) return;
+    out = sheetOut();
     let seen = g.table.seen;
     const faces = dice(g.table).map((_, k) => {
       const f = face(seen, k);

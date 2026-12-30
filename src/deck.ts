@@ -39,8 +39,13 @@ function build(game: DeckGame): void {
     t.append(...top(game), el('div', { class: 'wheel-box' }, el('canvas', { class: 'wheel', id: 'wheel', width: '640', height: '640', 'aria-hidden': 'true' }), el('span', { class: 'pin', 'aria-hidden': 'true' })), el('article', { class: 'deal', id: 'deal', 'aria-live': 'polite' }, el('small', { id: 'deal-kind' }), el('p', { id: 'deal-text' })), button('Spin', { class: 'go', id: 'spin' }), button('Done, next turn', { class: 'skip', id: 'next', hidden: '' }));
   else if (game.type === 'match') {
     t.classList.add('list');
-    t.append(...top(game), el('p', { class: 'said', id: 'match-note' }), el('div', { class: 'sets', id: 'sets', role: 'group', 'aria-label': 'Which list' }), el('ol', { class: 'asks', id: 'asks' }), el('section', { class: 'matches', id: 'matches', hidden: '', 'aria-live': 'polite' }), el('div', { class: 'match-foot' }, el('span', { id: 'progress' }), button('Show our matches', { class: 'go', id: 'reveal' })));
+    t.append(...(game.tags ? [] : top(game)), el('p', { class: 'said', id: 'match-note' }), el('div', { class: 'sets', id: 'sets', role: 'group', 'aria-label': 'Which list' }), el('ol', { class: 'asks', id: 'asks' }), el('section', { class: 'matches', id: 'matches', hidden: '', 'aria-live': 'polite' }), el('div', { class: 'match-foot' }, el('span', { id: 'progress' }), button('Show our matches', { class: 'go', id: 'reveal' })));
+    if (game.tags) t.append(button(game.words?.forget ?? '', { class: 'skip', id: 'forget' }));
   } else if (game.type === 'likely') t.append(...top(game), deal(), button('Draw a question', { class: 'go', id: 'draw' }));
+  else if (game.type === 'pact') {
+    t.classList.add('pact');
+    t.append(top(game)[0], el('div', { id: 'pact' }));
+  }
 }
 
 soundButton();
@@ -62,7 +67,7 @@ void connect(`deck.html#${id}`).then(async (link) => {
   $('card').hidden = true;
   $('table').hidden = false;
   const far = load<boolean>('deck-far', true) !== false;
-  const m = await (game.type === 'cards' ? import('./deck-cards') : game.type === 'dice' ? import('./deck-dice') : game.type === 'wheel' ? import('./deck-wheel') : game.type === 'match' ? import('./deck-match') : import('./deck-likely'));
+  const m = await (game.type === 'cards' ? import('./deck-cards') : game.type === 'dice' ? import('./deck-dice') : game.type === 'wheel' ? import('./deck-wheel') : game.type === 'match' ? import('./deck-match') : game.type === 'pact' ? import('./deck-pact') : import('./deck-likely'));
   m.run(game, link, far);
   link.onDeck((d) => {
     if (d) return;

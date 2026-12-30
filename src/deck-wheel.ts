@@ -1,7 +1,7 @@
 // A deck wheel: whoever has the turn spins, and everyone sees it turn and stop on the same slice.
 import { $, knock, load, save } from './gamekit';
 import { lookNow, onLook } from './deck-look';
-import { farButtons, heatButtons, onFar, heatName, isSeen, unseen, sitDown, turnLine, type Base, type DeckGame, type Table } from './deck-table';
+import { farButtons, fits, heatButtons, onFar, heatName, isSeen, sheetOut, unseen, sitDown, turnLine, type Base, type DeckGame, type Table } from './deck-table';
 
 interface Wheel extends Base {
   heat: string;
@@ -122,7 +122,9 @@ export function run(game: DeckGame & { far?: Partial<DeckGame> }, link: Paramete
   onFar(g, { at: -1 });
   $('spin').addEventListener('click', () => {
     if (!g.mine()) return;
-    const { i, seen } = unseen(g.table.seen, `${g.table.heat}:${g.table.far}`, slices(g.table).length);
+    const list = slices(g.table);
+    const out = sheetOut();
+    const { i, seen } = unseen(g.table.seen, `${g.table.heat}:${g.table.far}`, list.length, (k) => fits(list[k], out));
     g.share({ at: i, seen, spins: g.table.spins + 1 });
   });
   $('next').addEventListener('click', () => g.mine() && g.share({ turn: g.next(), at: -1 }));

@@ -556,7 +556,7 @@
         </section>
 
         <section class="panel chat-panel">
-          <div class="panel-head"><h3 class="eyebrow">Chat</h3></div>
+          <div class="panel-head"><h3 class="eyebrow">Chat</h3><button type="button" class="side-open" id="side-open" hidden><span class="side-dot" id="side-dot" hidden></span><span id="side-open-text"></span></button></div>
           <ol class="messages" id="messages" aria-live="polite"></ol>
           <form class="chat-form" id="chat-form">
             <input id="chat-input" maxlength="500" autocomplete="off" placeholder="Say something…" />
@@ -626,6 +626,11 @@
       </div>
       <div class="count-big" id="count-big" aria-live="assertive" hidden></div>
 
+      <section class="side-chat" id="side-chat" hidden aria-labelledby="side-title">
+        <header><h3 id="side-title"></h3><button type="button" class="side-close" id="side-close" aria-label="Close">×</button></header>
+        <ol class="side-msgs" id="side-msgs" aria-live="polite"></ol>
+        <form class="side-form" id="side-form"><input id="side-input" maxlength="500" autocomplete="off" aria-labelledby="side-title" /><button type="submit" class="btn primary" id="side-send"></button></form>
+      </section>
       <div class="edge-hint edge-bottom" aria-hidden="true"></div>
       <button class="chat-fab" id="chat-fab" type="button" aria-label="Open chat" aria-expanded="false" title="Chat">
         <span class="chat-fab-ring" aria-hidden="true"></span>

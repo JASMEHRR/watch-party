@@ -104,12 +104,23 @@ try {
     await ben.screenshot({ path: `${shots}/deck-${id}.png` });
   }
 
+  // The side chat: only after the code, sealed, never in the room's own chat
+  for (const p of [cap, ben]) await p.evaluate(() => document.getElementById('games-sheet')?.close?.());
+  check('the side chat button shows for both', (await cap.locator('#side-open').count()) === 1 && !(await cap.evaluate(() => document.getElementById('side-open').hidden)) && !(await ben.evaluate(() => document.getElementById('side-open').hidden)));
+  await ben.evaluate(() => document.getElementById('side-open').click());
+  await ben.fill('#side-input', 'just between us 42');
+  await ben.press('#side-input', 'Enter');
+  const came = await waitFor(() => cap.evaluate(() => document.getElementById('side-msgs').textContent.includes('just between us 42')), 10000).catch(() => false);
+  check('a side message reaches the other', !!came);
+  check('and is not in the room chat', !(await cap.evaluate(() => document.body.querySelector('#messages, #mini-msgs')?.textContent.includes('just between us 42'))) && !(await cap.evaluate(() => [...document.querySelectorAll('#messages, #mini-msgs')].some((e) => e.textContent.includes('between us')))));
+  check('an unread dot shows until it is opened', !(await cap.evaluate(() => document.getElementById('side-dot').hidden)));
   await cap.evaluate(() => document.getElementById('games-btn').click());
   await sleep(300);
   await cap.click('#deck-off');
   const gone = await waitFor(async () => !ben.frames().some((x) => x.url().includes('deck.html')), 15000).catch(() => false);
   check('hiding it again takes it off the big screen', !!gone);
   check('and off the list', (await decks(cap)) === 0 && (await decks(ben)) === 0);
+  check('the side chat goes with it, and its messages', await ben.evaluate(() => document.getElementById('side-open').hidden && document.getElementById('side-chat').hidden && !document.getElementById('side-msgs').childElementCount));
 } catch (e) {
   check('the test ran to the end', false, e.message.split('\n')[0]);
 } finally {

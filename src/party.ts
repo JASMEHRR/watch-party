@@ -232,6 +232,8 @@ export class Party {
   readonly accountNames: SharedState<boolean>;
   /** The key to the room's private deck, once someone typed its code; null while it is put away. */
   readonly deck: SharedState<string | null>;
+  /** Notes sealed with the deck key: only people who opened the deck can read them. */
+  readonly side: MessageAction<{ iv: string; c: string }>;
   /** Captain-only commands such as muting someone's mic. */
   readonly hostCmd: MessageAction<{ type: 'mute' | 'lower-hand' }>;
   /** Emoji reactions that float up over the movie. */
@@ -287,6 +289,7 @@ export class Party {
     this.waitEach = this.room.makeState<boolean>('wait-each', false);
     this.accountNames = this.room.makeState<boolean>('account-names', false);
     this.deck = this.room.makeState<string | null>('deck', null);
+    this.side = this.room.makeAction<{ iv: string; c: string }>('s');
     this.hostCmd = this.room.makeAction<{ type: 'mute' | 'lower-hand' }>('host-cmd');
     this.react = this.room.makeAction<{ emoji: string }>('react');
     this.shot = this.room.makeAction<{ how: string }>('shot');

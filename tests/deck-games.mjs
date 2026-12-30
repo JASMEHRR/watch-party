@@ -93,6 +93,28 @@ try {
       const items = (game.far?.sets ?? game.sets)[0].items;
       const seen = out ? await text(fa, '#matches') : '';
       check(`${game.title}: only what both said yes or maybe to shows`, !!out && seen.includes(items[0]) && !seen.includes(items[1]) && !seen.includes(items[2]));
+      if (game.tags) {
+        const kept = await fa.evaluate(() => Object.keys(localStorage).filter((k) => /deck-agreed/.test(k)).map((k) => localStorage.getItem(k)).join(''));
+        check(`${game.title}: what not both wanted is kept for the other games`, /"no":\[/.test(kept));
+      }
+    } else if (game.type === 'pact') {
+      // Asha leads; Ben checks a task off; Asha says yes and his points go up
+      await fa.locator('#pact .modes button').first().click();
+      const led = await waitFor(async () => /tab|Today/i.test(await text(fb, '#pact')) && (await fa.locator('#pact .pact-tabs').count()) > 0, 8000).catch(() => false);
+      check(`${game.title}: choosing who leads shows on both screens`, !!led);
+      await fa.fill('#pact form.pact-add input', 'Test task');
+      await fa.click('#pact form.pact-add button[type="submit"]');
+      const got = await waitFor(async () => (await text(fb, '#pact')).includes('Test task'), 8000).catch(() => false);
+      check(`${game.title}: a new task shows for the other`, !!got);
+      await fb.locator('#pact li', { hasText: 'Test task' }).locator('input').fill('done it');
+      await fb.locator('#pact li', { hasText: 'Test task' }).locator('button.pact-go').click();
+      await waitFor(async () => (await fa.locator('#pact .pact-ok').count()) > 0, 8000).catch(() => undefined);
+      check(`${game.title}: the lead sees the check-in with its note`, (await text(fa, '#pact')).includes('done it'));
+      await fa.locator('#pact .pact-ok').first().click();
+      const pts = await waitFor(async () => Number(await text(fb, '#pact .pact-score')) > 0, 8000).catch(() => false);
+      check(`${game.title}: a yes earns the points`, !!pts);
+      const kept = await fb.evaluate(() => Object.keys(localStorage).some((k) => /deck-pact/.test(k)));
+      check(`${game.title}: the pact is kept on the device`, kept);
     } else if (game.type === 'likely') {
       await mine.click('#draw');
       await waitFor(async () => (await theirs.locator('#answers button').count()) === 2, 8000).catch(() => undefined);

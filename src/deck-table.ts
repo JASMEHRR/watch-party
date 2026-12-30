@@ -1,6 +1,6 @@
 // What the deck games share. Everyone with the page open sits at one table; turns go round in the same order on every
 // screen. Every change carries a number, and the highest number wins, so two taps at once settle the same everywhere.
-import { $, save } from './gamekit';
+import { $, load, save } from './gamekit';
 import type { GameLink } from './gamelink';
 
 export interface Heat {
@@ -9,7 +9,7 @@ export interface Heat {
 }
 export interface DeckGame {
   id: string;
-  type: 'cards' | 'dice' | 'wheel' | 'match' | 'likely';
+  type: 'cards' | 'dice' | 'wheel' | 'match' | 'likely' | 'pact';
   title: string;
   tag: string;
   text: string;
@@ -28,6 +28,9 @@ export interface DeckGame {
   qs?: Record<string, string[]>;
   /** Cards for people who are not in one room: done on camera or by voice. */
   far?: Partial<DeckGame>;
+  /** A sheet: answers are kept on this device, and what not everyone wanted is left out of the other games. Item to pattern. */
+  tags?: Record<string, string>;
+  words?: Record<string, string>;
 }
 export interface Deck {
   v: number;
@@ -124,8 +127,10 @@ export const pick = (n: number): number => (n > 0 ? crypto.getRandomValues(new U
 /** Cards already shown at this table, kept in the table itself, so nobody sees a repeat until a pile is used up. */
 export const isSeen = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 4000 && v.every((s) => typeof s === 'string' && s.length < 80);
 /** An unseen card of a pile of n, and the seen list with it added. A used-up pile starts again, without the last card. */
-export function unseen(seen: string[], tag: string, n: number): { i: number; seen: string[] } {
-  const all = [...Array(Math.max(0, n)).keys()];
+export function unseen(seen: string[], tag: string, n: number, ok: (i: number) => boolean = () => true): { i: number; seen: string[] } {
+  const every = [...Array(Math.max(0, n)).keys()];
+  const fit = every.filter(ok);
+  const all = fit.length ? fit : every;
   const had = seen.filter((s) => s.startsWith(`${tag}:`));
   let rest = seen;
   let left = all.filter((i) => !had.includes(`${tag}:${i}`));
@@ -138,6 +143,21 @@ export function unseen(seen: string[], tag: string, n: number): { i: number; see
   const i = left[pick(left.length)] ?? 0;
   return { i, seen: [...rest, `${tag}:${i}`] };
 }
+/** What the sheet left out, as patterns: a card that matches one is not dealt. Kept on this device. */
+export function sheetOut(): RegExp[] {
+  const s = load<{ no?: unknown } | null>('deck-agreed', null);
+  if (!s || !Array.isArray(s.no)) return [];
+  return s.no
+    .filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length < 200)
+    .flatMap((x) => {
+      try {
+        return [new RegExp(x, 'i')];
+      } catch {
+        return [];
+      }
+    });
+}
+export const fits = (text: string | undefined, out: RegExp[]): boolean => !out.some((r) => r.test(text ?? ''));
 /** The heat buttons: set from the deck, pressed for the table's heat, only for whoever has the turn. */
 export function heatButtons<T extends Base>(g: Table<T>, heat: string): void {
   for (const b of $('heat').querySelectorAll<HTMLButtonElement>('button')) {
@@ -147,10 +167,10 @@ export function heatButtons<T extends Base>(g: Table<T>, heat: string): void {
 }
 /** The Long distance / Next to me switch: anyone at the table can flip it, and it starts the card or round over. */
 export function farButtons(far: boolean): void {
-  for (const b of $('far').querySelectorAll<HTMLButtonElement>('button')) b.setAttribute('aria-pressed', String((b.dataset.far === '1') === far));
+  for (const b of document.getElementById('far')?.querySelectorAll<HTMLButtonElement>('button') ?? []) b.setAttribute('aria-pressed', String((b.dataset.far === '1') === far));
 }
 export function onFar<T extends Base & { far: boolean }>(g: Table<T>, reset: Partial<T> | (() => Partial<T>)): void {
-  $('far').addEventListener('click', (e) => {
+  document.getElementById('far')?.addEventListener('click', (e) => {
     const v = (e.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset.far;
     if (v === undefined || (v === '1') === g.table.far) return;
     save('deck-far', v === '1');

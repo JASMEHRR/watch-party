@@ -131,10 +131,12 @@ Open, by design (tell me if you want any closed):
 85. done "also i need to ajust cam size when i n full screen" (drag handle on the camera strip in full screen games, size remembered)
 86. done (private item, see the private notes)
 87. done (private item, see the private notes)
-88. todo (private item, see the private notes)
-89. todo (private item, see the private notes)
+88. done (private item, see the private notes)
+89. done (private item, see the private notes)
 90. done "the full screen setting of cam size should hold"
-91. todo (private item, see the private notes)
-92. todo (private item, see the private notes)
-93. todo (private item, see the private notes)
-94. todo (private item, see the private notes)
+91. done (private item, see the private notes)
+92. done (private item, see the private notes)
+93. done (private item, see the private notes)
+94. done (private item, see the private notes)
+95. todo "also the disconnecting a lot has started for some reason"
+96. done (private item, see the private notes)

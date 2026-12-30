@@ -1,6 +1,6 @@
 // A deck list: everyone marks each line, on their own screen. Answers stay on each screen until everyone has pressed
 // Show; then each screen shows only what everyone said yes or maybe to. A no is never shown to anyone.
-import { $, clink, load } from './gamekit';
+import { $, clink, load, save } from './gamekit';
 import { farButtons, onFar, sitDown, type Base, type DeckGame, type Table as Seat } from './deck-table';
 
 interface Table extends Base {
@@ -15,7 +15,9 @@ const NO = 0;
 export function run(game: DeckGame, link: Parameters<typeof sitDown>[0]): void {
   const listFor = (far: boolean) => (far ? game.far?.sets : undefined) ?? game.sets ?? [];
   let MATCH = listFor(load<boolean>('deck-far', true) !== false);
-  let mine: Answers = {};
+  /** A sheet keeps your answers on this device, between visits. */
+  const keep = game.tags ? `deck-sheet-${game.id}` : '';
+  let mine: Answers = keep ? (load<Answers>(keep, {}) ?? {}) : {};
   let set = MATCH[0]?.id ?? '';
   /** What the others sent once they pressed Show, by person, for this round. */
   const theirs = new Map<string, Answers>();
@@ -69,6 +71,7 @@ export function run(game: DeckGame, link: Parameters<typeof sitDown>[0]): void {
           b.disabled = shown;
           b.addEventListener('click', () => {
             mine = { ...mine, [k]: v };
+            if (keep) save(keep, mine);
             clink(0.15, v === YES ? 1.4 : v === MAYBE ? 1.1 : 0.8);
             draw(g);
           });
@@ -103,7 +106,17 @@ export function run(game: DeckGame, link: Parameters<typeof sitDown>[0]): void {
         li.classList.toggle('sure', sure);
         ul.append(li);
       }
-      $('matches').replaceChildren(h, ul, Object.assign(document.createElement('p'), { className: 'said', textContent: 'Anything someone said no to is not shown.' }));
+      const foot = [Object.assign(document.createElement('p'), { className: 'said', textContent: 'Anything someone said no to is not shown.' })];
+      if (game.tags) {
+        // The other games leave out what not everyone wanted. Only patterns are kept, never anyone's answers.
+        const want = new Set(both.map((k) => MATCH.find((x) => x.id === k.split(':')[0])?.items[Number(k.split(':')[1])]));
+        const no = Object.entries(game.tags)
+          .filter(([item]) => MATCH.some((s) => s.items.includes(item)) && !want.has(item))
+          .map(([, r]) => r);
+        save('deck-agreed', { no, at: Date.now() });
+        if (game.words?.saved) foot.push(Object.assign(document.createElement('p'), { className: 'said', textContent: game.words.saved }));
+      }
+      $('matches').replaceChildren(h, ul, ...foot);
     }
   }
     const isAnswers = (v: unknown): v is Answers => !!v && typeof v === 'object' && Object.entries(v).every(([k, x]) => keys.has(k) && (x === YES || x === MAYBE || x === NO));
@@ -117,7 +130,7 @@ export function run(game: DeckGame, link: Parameters<typeof sitDown>[0]): void {
       farButtons(g2.table.far);
       if (!was || was.far !== g2.table.far) useList(g2.table.far);
       if (was && (was.round !== g2.table.round || was.far !== g2.table.far)) {
-        mine = {};
+        if (!keep) mine = {};
         theirs.clear();
         shown = false;
       }
@@ -130,6 +143,14 @@ export function run(game: DeckGame, link: Parameters<typeof sitDown>[0]): void {
     },
   });
   onFar(g, () => ({ round: g.table.round + 1 }));
+  document.getElementById('forget')?.addEventListener('click', () => {
+    if (!confirm(game.words?.['forget-sure'] ?? '')) return;
+    mine = {};
+    if (keep) save(keep, {});
+    save('deck-agreed', null);
+    shown = false;
+    draw(g);
+  });
   $('reveal').addEventListener('click', () => {
     if (shown) return g.share({ round: g.table.round + 1 });
     shown = true;

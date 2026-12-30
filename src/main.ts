@@ -1223,6 +1223,10 @@ function wireRoom(): void {
     if (typeof msg?.text !== 'string' || !msg.text.trim() || !chatTurns.pass(userId)) return;
     addMessage(nameOf(userId), msg.text.slice(0, 500), false);
   });
+  const sideTurns = new Turnstile(40);
+  party.side.onMessage((msg, { userId }) => {
+    if (sideTurns.pass(userId)) hearSide(msg, userId);
+  });
 
   party.piece.onRequest(async ({ movieId, index }) => {
     const m = party.movie.get();
@@ -5900,6 +5904,7 @@ interface DeckNow {
   on: string;
   off: string;
   hide: string;
+  side?: { title: string; open: string; placeholder: string; send: string };
   games: DeckCard[];
 }
 let deckNow: DeckNow | null = null;
@@ -5992,6 +5997,7 @@ function onDeck(): void {
     // A deck game on the big screen goes when the deck is put away
     if (!deckOn() && deckPage(stageGameFrame.getAttribute('src') ?? '')) closeStageGame();
     renderStageGame();
+    sideShow();
   };
   if (typeof key !== 'string' || !key) {
     deckNow = null;
@@ -6009,6 +6015,70 @@ function onDeck(): void {
     })
     .catch(() => undefined);
 }
+// ---------- The side chat: only for people who opened the deck. Sealed with its key, kept nowhere ----------
+let sideUnread = 0;
+function sideShow(): void {
+  const on = deckOn() && !!deckKey;
+  const s = deckNow?.side;
+  $('side-open').hidden = !on;
+  $('side-open-text').textContent = s?.open ?? '';
+  $('side-title').textContent = s?.title ?? '';
+  $<HTMLInputElement>('side-input').placeholder = s?.placeholder ?? '';
+  $('side-send').textContent = s?.send ?? 'Send';
+  if (!on) {
+    $('side-chat').hidden = true;
+    $('side-msgs').replaceChildren();
+    sideUnread = 0;
+  }
+  $('side-dot').hidden = !sideUnread;
+}
+function sideLine(who: string, text: string, mine: boolean): void {
+  const li = document.createElement('li');
+  if (mine) li.className = 'mine';
+  li.append(Object.assign(document.createElement('b'), { textContent: who }), Object.assign(document.createElement('span'), { textContent: text }));
+  const list = $('side-msgs');
+  list.append(li);
+  while (list.children.length > 200) list.firstElementChild?.remove();
+  list.scrollTop = list.scrollHeight;
+  if (!mine && $('side-chat').hidden) {
+    sideUnread++;
+    sideShow();
+  }
+}
+function hearSide(msg: unknown, from: string): void {
+  const key = deckKey;
+  if (!key || !deckOn()) return;
+  void import('./deck-lock')
+    .then((m) => m.openNote(key, msg))
+    .then((text) => {
+      if (text?.trim() && deckKey === key) sideLine(nameOf(from), text.slice(0, 500), false);
+    })
+    .catch(() => undefined);
+}
+$('side-open').addEventListener('click', () => {
+  const box = $('side-chat');
+  box.hidden = !box.hidden;
+  if (box.hidden) return;
+  sideUnread = 0;
+  sideShow();
+  $<HTMLInputElement>('side-input').focus();
+});
+$('side-close').addEventListener('click', () => {
+  $('side-chat').hidden = true;
+});
+$('side-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = $<HTMLInputElement>('side-input');
+  const text = input.value.trim().slice(0, 500);
+  const key = deckKey;
+  if (!text || !key || !deckOn()) return;
+  input.value = '';
+  void import('./deck-lock')
+    .then((m) => m.sealNote(key, text))
+    .then((note) => party.side.send(note))
+    .then(() => sideLine('You', text, true))
+    .catch(() => toast('Message not sent. Check your connection.', 'error'));
+});
 $('lobby-games-btn').addEventListener('click', () => openGames());
 $('stage-game-list').addEventListener('click', () => openGames());
 $('stage-game-close').addEventListener('click', closeStageGame);

@@ -1,7 +1,7 @@
 // A deck card game: whoever has the turn picks a kind of card and a heat, and everyone sees the same card. Some kinds
 // are for everyone to answer, and the answers show on every screen.
 import { $, clink, knock, load, save } from './gamekit';
-import { farButtons, heatButtons, onFar, heatName, isSeen, sitDown, unseen, turnLine, type Base, type DeckGame, type Table } from './deck-table';
+import { farButtons, fits, heatButtons, onFar, heatName, isSeen, sheetOut, sitDown, unseen, turnLine, type Base, type DeckGame, type Table } from './deck-table';
 
 interface Cards extends Base {
   heat: string;
@@ -92,7 +92,8 @@ export function run(game: DeckGame & { far?: Partial<DeckGame> }, link: Paramete
   const draw = (mode: string) => {
     if (!g.mine()) return;
     const cards = deck(g.table, mode);
-    const { i, seen } = unseen(g.table.seen, `${mode}:${g.table.heat}:${g.table.far}`, cards.length);
+    const out = sheetOut();
+    const { i, seen } = unseen(g.table.seen, `${mode}:${g.table.heat}:${g.table.far}`, cards.length, (k) => fits(cards[k], out));
     g.share({ mode, i, said: {}, seen, turn: g.whose() });
     knock(0.35, 900, 0.06);
   };

@@ -44,3 +44,21 @@ export async function openWithKey(key: string): Promise<unknown> {
     return null;
   }
 }
+
+/** A short note sealed with the deck key, for the side chat: only people who opened the deck can read it. */
+export async function sealNote(key: string, text: string): Promise<{ iv: string; c: string }> {
+  const k = await crypto.subtle.importKey('raw', unb64(key) as BufferSource, 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, enc.encode(text)));
+  return { iv: b64(iv), c: b64(c) };
+}
+export async function openNote(key: string, m: unknown): Promise<string | null> {
+  const n = m as { iv?: unknown; c?: unknown } | null;
+  if (!n || typeof n.iv !== 'string' || typeof n.c !== 'string' || n.iv.length > 40 || n.c.length > 4000) return null;
+  try {
+    const k = await crypto.subtle.importKey('raw', unb64(key) as BufferSource, 'AES-GCM', false, ['decrypt']);
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(n.iv) as BufferSource }, k, unb64(n.c) as BufferSource));
+  } catch {
+    return null;
+  }
+}

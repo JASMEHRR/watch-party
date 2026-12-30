@@ -492,3 +492,155 @@ body.deck .deal {
 .deck .dice {
   flex: none;
 }
+
+/* The pact: points on top, tabs, then glass boxes of lists */
+.table.pact {
+  justify-content: flex-start;
+  overflow-y: auto;
+  padding-bottom: 24px;
+}
+#pact {
+  display: grid;
+  gap: 14px;
+  width: min(720px, 100%);
+}
+.pact-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.pact-score {
+  font: 600 2.4rem/1 Georgia, 'Times New Roman', serif;
+}
+.pact-safe {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(127, 227, 196, 0.14);
+  font-size: 0.85rem;
+}
+.pact-tabs {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pact-tabs button,
+.pact-ideas button,
+.pact-go,
+.pact-ok,
+.pact-no,
+.pact-x {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.pact-tabs button[aria-pressed='true'] {
+  border-color: #ff8fb4;
+  background: rgba(255, 110, 160, 0.26);
+}
+.pact-go:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.pact-ok {
+  border-color: #7fe3c4;
+}
+.pact-no {
+  border-color: #ff7a8a;
+}
+.pact-x {
+  min-height: 30px;
+  padding: 0 10px;
+  opacity: 0.7;
+}
+.pact-box {
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.05);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.pact-box h2 {
+  margin: 0 0 10px;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.pact-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pact-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pact-list li > span {
+  flex: 1 1 200px;
+}
+.pact-list input,
+.pact-add input,
+.pact-add select {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.25);
+  color: #fff;
+  font: inherit;
+}
+.pact-list input {
+  flex: 1 1 160px;
+}
+.pact-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.pact-add input {
+  flex: 1;
+  min-width: 0;
+}
+.pact-pts,
+.pact-st,
+.pact-note {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+.pact-st.ok {
+  color: #7fe3c4;
+  opacity: 1;
+}
+.pact-empty {
+  opacity: 0.6;
+}
+.pact-more {
+  margin-top: 10px;
+}
+.pact-more summary {
+  cursor: pointer;
+  opacity: 0.8;
+}
+.pact-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pact-ideas button {
+  min-height: 32px;
+  font-size: 0.85rem;
+}
