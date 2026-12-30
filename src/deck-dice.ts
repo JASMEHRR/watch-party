@@ -1,0 +1,90 @@
+// A deck dice game: whoever has the turn rolls the dice, and everyone sees the same roll. Some decks let you roll one
+// die again by tapping it.
+import { $, knock, load, save } from './gamekit';
+import { farButtons, heatButtons, isSeen, onFar, pick, unseen, sitDown, turnLine, type Base, type DeckGame, type Table } from './deck-table';
+
+interface Dice extends Base {
+  heat: string;
+  far: boolean;
+  faces: number[];
+  rolls: number;
+  /** Faces shown so far, die by die, shared by everyone at the table. */
+  seen: string[];
+}
+export function run(game: DeckGame & { far?: Partial<DeckGame> }, link: Parameters<typeof sitDown>[0], far: boolean): void {
+  const heats = game.heats ?? [];
+  const n = game.faces?.length ?? 3;
+  const isHeat = (h: unknown): h is string => heats.some((x) => x.id === h);
+  const dice = (t: Pick<Dice, 'heat' | 'far'>): string[][] => (t.far ? game.far?.dice?.[t.heat] : undefined) ?? game.dice?.[t.heat] ?? [];
+  let heat = load<string>(`deck-heat-${game.id}`, game.start ?? heats[0]?.id ?? '');
+  if (!isHeat(heat)) heat = heats[0]?.id ?? '';
+  let spinning = 0;
+  const show = (g: Table<Dice>, was: Dice | null) => {
+    const t = g.table;
+    turnLine(g);
+    heatButtons(g, t.heat);
+    farButtons(t.far);
+    const d = dice(t);
+    const rolled = t.faces.length === n;
+    const land = () => {
+      for (let i = 0; i < n; i++) $(`d${i}`).textContent = rolled ? (d[i]?.[t.faces[i]] ?? '?') : '?';
+      const who = g.whose();
+      const say = t.far ? (who === g.me ? 'You do it, on camera.' : `${g.nameOf(who)} does it, on camera.`) : `${who === g.me ? 'You do it to' : `${g.nameOf(who)} does it to`} ${g.players().length > 2 ? 'whoever is next' : who === g.me ? 'them' : 'you'}.`;
+      $('for').textContent = rolled ? (n === 3 ? say : 'Agree on it, then play it.') : '';
+      $('dice').classList.remove('rolling');
+    };
+    const fresh = !!was && was.rolls !== t.rolls && rolled;
+    if (fresh && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.body.classList.contains('calm')) {
+      $('dice').classList.add('rolling');
+      window.clearInterval(spinning);
+      let k = 0;
+      const changed = t.faces.map((f, i) => f !== was.faces[i] || was.faces.length !== n);
+      spinning = window.setInterval(() => {
+        for (let i = 0; i < n; i++) if (changed[i]) $(`d${i}`).textContent = d[i]?.[pick(d[i].length)] ?? '?';
+        knock(0.12, 500 + k * 40, 0.03);
+        if (++k > 9) {
+          window.clearInterval(spinning);
+          land();
+        }
+      }, 70);
+    } else land();
+    $('roll').hidden = !g.mine();
+    $('roll').textContent = rolled ? 'Roll again' : 'Roll';
+    $('next').hidden = !g.mine() || !rolled;
+    for (let i = 0; i < n; i++) $(`d${i}`).parentElement!.classList.toggle('tap', !!game.reroll && rolled && g.mine());
+  };
+  const g = sitDown<Dice>(link, {
+    start: { heat, far, faces: [], rolls: 0, seen: [] },
+    valid: (t) => isSeen(t.seen) && isHeat(t.heat) && typeof t.far === 'boolean' && Array.isArray(t.faces) && (t.faces.length === 0 || (t.faces.length === n && t.faces.every((f, i) => Number.isInteger(f) && f >= 0 && f < (dice(t as unknown as Dice)[i]?.length ?? 0)))) && Number.isInteger(t.rolls),
+    show,
+  });
+  $('heat').addEventListener('click', (e) => {
+    const to = (e.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset.heat;
+    if (!isHeat(to) || !g.mine()) return;
+    save(`deck-heat-${game.id}`, (heat = to));
+    g.share({ heat: to, faces: [] });
+  });
+  onFar(g, { faces: [] });
+  /** Each die gives a face not seen yet at this table. */
+  const face = (seen: string[], k: number): { i: number; seen: string[] } => unseen(seen, `${g.table.heat}:${g.table.far}:d${k}`, dice(g.table)[k]?.length ?? 0);
+  $('roll').addEventListener('click', () => {
+    if (!g.mine()) return;
+    let seen = g.table.seen;
+    const faces = dice(g.table).map((_, k) => {
+      const f = face(seen, k);
+      seen = f.seen;
+      return f.i;
+    });
+    g.share({ faces, seen, rolls: g.table.rolls + 1 });
+  });
+  $('dice').addEventListener('click', (e) => {
+    const die = (e.target as HTMLElement).closest<HTMLElement>('.die');
+    const i = Number(die?.dataset.i);
+    if (!game.reroll || !die || !g.mine() || g.table.faces.length !== n) return;
+    const faces = [...g.table.faces];
+    const f = face(g.table.seen, i);
+    faces[i] = f.i;
+    g.share({ faces, seen: f.seen, rolls: g.table.rolls + 1 });
+  });
+  $('next').addEventListener('click', () => g.mine() && g.share({ turn: g.next(), faces: [] }));
+}

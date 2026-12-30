@@ -1,0 +1,494 @@
+/* The private deck page (shared look: play.css, games.css). A dark table with one big card in the middle. */
+body.deck {
+  background: radial-gradient(120% 90% at 50% 0%, #4a1e3a 0%, #1c0f1f 55%, #0f0a14 100%);
+}
+.deck [hidden] {
+  display: none !important;
+}
+.deck .turn {
+  margin: 0;
+  padding: 7px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 20px;
+  background: rgba(30, 12, 30, 0.6);
+  font-weight: 600;
+}
+.deck .turn:empty {
+  display: none;
+}
+.table {
+  position: fixed;
+  inset: 64px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+.heat,
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.heat button,
+.modes button,
+.answers button,
+.table .skip {
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.heat button[aria-pressed='true'] {
+  border-color: #ff8fb4;
+  background: rgba(255, 110, 160, 0.26);
+}
+.table .far {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(8px);
+}
+.table .far button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.table .far button[aria-pressed='true'] {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+}
+.table .far button[data-far='1'][aria-pressed='true']::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #7fe3c4;
+  box-shadow: 0 0 8px #7fe3c4;
+}
+.heat button:disabled,
+.modes button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.modes button {
+  min-height: 50px;
+  font-weight: 600;
+}
+.deal {
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  width: min(560px, 100%);
+  min-height: min(300px, 42vh);
+  padding: 28px 30px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 28px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04)), rgba(40, 16, 40, 0.7);
+  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.8);
+  text-align: center;
+}
+.deal small {
+  color: #ffb3cd;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.deal p {
+  margin: 0;
+}
+#deal-text {
+  font-size: clamp(20px, 3.4vmin, 28px);
+  font-weight: 650;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.deal.fresh {
+  animation: deal 0.35s ease-out;
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translateY(14px) rotate(-1.5deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deal.fresh {
+    animation: none;
+  }
+}
+body.calm .deal.fresh {
+  animation: none;
+}
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.answers button[aria-pressed='true'] {
+  border-color: #ffd98a;
+  background: rgba(255, 217, 138, 0.22);
+}
+.said {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 14px;
+}
+.said:empty {
+  display: none;
+}
+.table .go {
+  min-width: 200px;
+}
+.table .skip {
+  background: none;
+}
+
+/* ---------- Looks: look 1 is the default above; looks 2 and 3 change the room ---------- */
+.look-name {
+  position: fixed;
+  top: 64px;
+  right: 16px;
+  z-index: 5;
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: rgba(20, 10, 20, 0.7);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+}
+.look-name.show {
+  animation: look-name 1.6s ease-out;
+}
+@keyframes look-name {
+  10%,
+  70% {
+    opacity: 1;
+  }
+}
+body.calm .look-name.show {
+  animation: none;
+  opacity: 1;
+}
+
+/* Look 2: warm light in the dark */
+body.deck[data-look='2'] {
+  background: radial-gradient(90% 70% at 50% 8%, rgba(255, 170, 70, 0.32), transparent 60%), radial-gradient(120% 90% at 50% 100%, #2a1206 0%, #120804 70%);
+}
+body[data-look='2'] .deal,
+body[data-look='2'] .die,
+body[data-look='2'] .asks li {
+  border-color: rgba(255, 196, 120, 0.3);
+  background: linear-gradient(160deg, rgba(255, 210, 150, 0.16), rgba(255, 170, 80, 0.04)), rgba(46, 22, 8, 0.72);
+}
+body[data-look='2'] .deal small,
+body[data-look='2'] .die small {
+  color: #ffc879;
+}
+body[data-look='2'] .heat button[aria-pressed='true'],
+body[data-look='2'] .sets button[aria-pressed='true'] {
+  border-color: #ffc879;
+  background: rgba(255, 180, 90, 0.26);
+}
+
+/* Look 3: black, crimson light, stitching and studs */
+body.deck[data-look='3'] {
+  background:
+    radial-gradient(70% 55% at 50% 0%, rgba(200, 16, 40, 0.34), transparent 62%),
+    radial-gradient(60% 50% at 50% 110%, rgba(120, 0, 20, 0.4), transparent 70%),
+    repeating-radial-gradient(circle at 30% 40%, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px),
+    repeating-radial-gradient(circle at 70% 60%, rgba(0, 0, 0, 0.25) 0 1px, transparent 1px 4px),
+    #0a0607;
+}
+body[data-look='3'] .deal,
+body[data-look='3'] .die,
+body[data-look='3'] .asks li,
+body[data-look='3'] .matches li {
+  position: relative;
+  border: 1px solid rgba(190, 30, 50, 0.55);
+  background:
+    radial-gradient(circle at 14px 14px, #c8ccd4 0 3px, #5a5f68 3.5px, transparent 4.5px),
+    radial-gradient(circle at calc(100% - 14px) 14px, #c8ccd4 0 3px, #5a5f68 3.5px, transparent 4.5px),
+    radial-gradient(circle at 14px calc(100% - 14px), #c8ccd4 0 3px, #5a5f68 3.5px, transparent 4.5px),
+    radial-gradient(circle at calc(100% - 14px) calc(100% - 14px), #c8ccd4 0 3px, #5a5f68 3.5px, transparent 4.5px),
+    linear-gradient(165deg, rgba(60, 22, 26, 0.75), rgba(14, 6, 8, 0.82));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 30px 60px -28px rgba(0, 0, 0, 0.9), 0 0 40px -18px rgba(220, 20, 50, 0.55);
+  outline: 1px dashed rgba(255, 210, 210, 0.22);
+  outline-offset: -9px;
+}
+body[data-look='3'] .asks li,
+body[data-look='3'] .matches li {
+  background: linear-gradient(165deg, rgba(60, 22, 26, 0.7), rgba(14, 6, 8, 0.8));
+  outline-offset: -5px;
+}
+body[data-look='3'] .deal small,
+body[data-look='3'] .die small {
+  color: #ff4d64;
+  letter-spacing: 0.18em;
+}
+body[data-look='3'] #deal-text,
+body[data-look='3'] .die b,
+body[data-look='3'] .card h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+}
+body[data-look='3'] .heat button,
+body[data-look='3'] .modes button,
+body[data-look='3'] .answers button,
+body[data-look='3'] .sets button,
+body[data-look='3'] .ynm button,
+body[data-look='3'] .table .skip {
+  border-color: rgba(200, 205, 215, 0.28);
+  background: linear-gradient(180deg, rgba(40, 40, 46, 0.7), rgba(14, 14, 18, 0.75));
+}
+body[data-look='3'] .heat button[aria-pressed='true'],
+body[data-look='3'] .sets button[aria-pressed='true'],
+body[data-look='3'] .answers button[aria-pressed='true'] {
+  border-color: #ff3b55;
+  background: rgba(190, 20, 45, 0.45);
+  box-shadow: 0 0 18px -6px rgba(255, 40, 70, 0.8);
+}
+body[data-look='3'] .table .go,
+body[data-look='3'] .match-foot .go {
+  border: 1px solid #ff5a6e;
+  background: linear-gradient(180deg, #c3122f, #7c0a1c);
+  color: #fff;
+  box-shadow: 0 10px 26px -10px rgba(220, 20, 50, 0.8);
+}
+body[data-look='3'] .match-foot {
+  background: rgba(14, 6, 8, 0.8);
+}
+body[data-look='3'] .pin {
+  border-top-color: #d6d9df;
+}
+/* Dice, a wheel, a list to mark, and a vote. */
+.dice {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+  gap: 12px;
+  width: min(calc(var(--n, 3) * 214px), 100%);
+}
+@media (max-width: 560px) {
+  .dice[style*='--n:4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.die.tap {
+  cursor: pointer;
+}
+.die.tap:hover {
+  border-color: rgba(255, 255, 255, 0.5);
+}
+.die {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 150px;
+  padding: 16px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 22px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)), rgba(40, 16, 40, 0.7);
+  box-shadow: 0 24px 50px -28px rgba(0, 0, 0, 0.8);
+  text-align: center;
+}
+.die small {
+  color: #ffb3cd;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.die b {
+  font-size: clamp(17px, 2.8vmin, 24px);
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.dice.rolling .die {
+  animation: shake 0.14s linear infinite alternate;
+}
+@keyframes shake {
+  to {
+    transform: rotate(3deg) translateY(-3px);
+  }
+}
+body.calm .dice.rolling .die {
+  animation: none;
+}
+@media (max-width: 560px) {
+  .dice {
+    grid-template-columns: 1fr;
+  }
+  .die {
+    min-height: 74px;
+  }
+}
+.wheel-box {
+  position: relative;
+  width: min(300px, 42vh, 80vw);
+  aspect-ratio: 1;
+}
+.wheel {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.55));
+}
+.pin {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-right: 13px solid transparent;
+  border-left: 13px solid transparent;
+  border-top: 24px solid #fff;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.5));
+  translate: -50% 0;
+}
+body.deck .deal {
+  min-height: 0;
+  padding: 18px 24px;
+}
+/* The list to mark */
+.table.list {
+  justify-content: flex-start;
+  overflow-y: auto;
+  padding-bottom: 20px;
+}
+.sets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.sets button,
+.ynm button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.sets button[aria-pressed='true'] {
+  border-color: #ff8fb4;
+  background: rgba(255, 110, 160, 0.26);
+}
+.asks {
+  display: grid;
+  gap: 8px;
+  width: min(680px, 100%);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.asks li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: rgba(40, 16, 40, 0.55);
+}
+.ynm {
+  display: flex;
+  gap: 6px;
+}
+.ynm button {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.ynm button[data-v='2'][aria-pressed='true'] {
+  border-color: #7be3a1;
+  background: rgba(80, 200, 130, 0.28);
+}
+.ynm button[data-v='1'][aria-pressed='true'] {
+  border-color: #ffd98a;
+  background: rgba(255, 217, 138, 0.24);
+}
+.ynm button[data-v='0'][aria-pressed='true'] {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.16);
+}
+.match-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: rgba(28, 12, 30, 0.75);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.match-foot span {
+  font-size: 14px;
+  opacity: 0.8;
+}
+.matches {
+  width: min(620px, 100%);
+  text-align: center;
+}
+.matches h2 {
+  margin: 0 0 12px;
+}
+.matches ul {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.matches li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid rgba(255, 217, 138, 0.35);
+  border-radius: 16px;
+  background: rgba(255, 217, 138, 0.1);
+  text-align: left;
+}
+.matches li.sure {
+  border-color: rgba(123, 227, 161, 0.5);
+  background: rgba(80, 200, 130, 0.14);
+}
+.matches li small {
+  flex: none;
+  opacity: 0.75;
+}
+.deck .deal,
+.deck .wheel-box,
+.deck .dice {
+  flex: none;
+}

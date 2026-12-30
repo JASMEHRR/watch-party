@@ -1,0 +1,119 @@
+// The private deck in a real room. Nothing about it shows until someone types the code; a wrong code does nothing; the
+// right one lists its games for everyone; a game opens on the big screen for both and plays in step; hiding it again
+// takes it off the big screen. The code is never in this repo: it is read from OPI_DECK_CODE, or from the file named
+// by OPI_DECK_CODE_FILE. Without either this test is skipped.
+// node tests/deck.mjs [site]
+import { readFileSync } from 'node:fs';
+import { launch, person, join, waitFor, makeChecker, sleep } from './helpers.mjs';
+
+const [siteUrl = 'http://localhost:4173/'] = process.argv.slice(2);
+let code = process.env.OPI_DECK_CODE ?? '';
+try {
+  code ||= readFileSync(process.env.OPI_DECK_CODE_FILE ?? 'E:/imp/private/watch-party/code.txt', 'utf8').trim();
+} catch {
+  console.log('No deck code here (OPI_DECK_CODE or OPI_DECK_CODE_FILE). Skipped.');
+  process.exit(0);
+}
+const { check, state } = makeChecker();
+const browser = await launch();
+const shots = 'E:/imp/scratch/watch-party/shots';
+const decks = (p) => p.locator('.game-card.deck').count();
+const frameOf = (p, id) => p.frames().find((x) => x.url().includes(`deck.html#${id}`));
+try {
+  const lone = await browser.newPage();
+  await lone.goto(new URL('deck.html#us', siteUrl).href);
+  await sleep(2500);
+  check('the deck page alone shows nothing', /nothing here/i.test(await lone.innerText('#card')) && !(await lone.isVisible('#table')));
+  await lone.close();
+
+  const cap = await person(browser, 'cap');
+  await join(cap, 'Cap', siteUrl, { cam: false, mic: false });
+  await waitFor(() => cap.$eval('#status', (e) => e.textContent.includes('you are the captain')), 30000);
+  const ben = await person(browser, 'ben');
+  await join(ben, 'Ben', cap.url(), { cam: false, mic: false });
+  await waitFor(() => cap.$eval('#status', (e) => e.textContent.includes('2 ')), 30000);
+  for (const p of [cap, ben]) await p.evaluate(() => document.getElementById('games-btn').click());
+  await sleep(400);
+  check('no deck game or filter shows', (await decks(cap)) === 0 && (await decks(ben)) === 0 && !(await ben.isVisible('#games-kind-deck')) && !/18\+|grown/i.test(await ben.innerText('#games-sheet')));
+  check('only a quiet "Have a code?"', await ben.isVisible('#games-code-open'));
+  await ben.click('#games-code-open');
+  await ben.fill('#games-code-input', code === '1234' ? '4321' : '1234');
+  await ben.press('#games-code-input', 'Enter');
+  await sleep(2500);
+  check('a wrong code opens nothing', (await decks(ben)) === 0 && (await decks(cap)) === 0);
+  ben.once('dialog', (d) => d.accept());
+  await ben.fill('#games-code-input', code);
+  await ben.press('#games-code-input', 'Enter');
+  const on = await waitFor(async () => (await decks(ben)) > 0 && (await decks(cap)) > 0, 20000).catch(() => false);
+  const count = await decks(cap);
+  check('the code lists the deck games for everyone', !!on && count >= 8, `${count}`);
+  check('with its own filter', await ben.isVisible('#games-kind-deck'));
+  await cap.screenshot({ path: `${shots}/deck-list.png` });
+
+  // Cards: far apart is on at the start, the same card shows on both screens
+  await cap.click('.game-card[data-game="deck.html#us"]');
+  const opened = await waitFor(async () => {
+    const f = frameOf(ben, 'us');
+    return f && (await f.isVisible('#table'));
+  }, 20000).catch(() => false);
+  check('a card game opens on the big screen for both', !!opened);
+  for (const p of [cap, ben]) await p.evaluate(() => document.getElementById('games-sheet')?.close?.());
+  await sleep(300);
+  const fc = frameOf(cap, 'us');
+  const fb = frameOf(ben, 'us');
+  await waitFor(async () => (await fc.isVisible('#modes')) && (await fb.isVisible('#modes')), 10000);
+  await sleep(800);
+  check('long distance is on at the start', (await fc.getAttribute('#far [data-far="1"]', 'aria-pressed')) === 'true');
+  await waitFor(async () => /turn/.test(await fc.innerText('#turn')) && /turn/.test(await fb.innerText('#turn')), 10000).catch(() => undefined);
+  const who = (await fc.innerText('#turn')).includes('Your') ? [fc, fb] : [fb, fc];
+  await who[0].click('#modes button[data-mode="dare"]');
+  const same = await waitFor(async () => {
+    const a = (await who[0].innerText('#deal-text')).trim();
+    return a.length > 5 && a === (await who[1].innerText('#deal-text')).trim();
+  }, 10000).catch(() => false);
+  check('the same dare shows on both screens', !!same);
+  await who[1].click('#far [data-far="0"]');
+  const off = await waitFor(async () => (await who[0].getAttribute('#far [data-far="0"]', 'aria-pressed')) === 'true', 10000).catch(() => false);
+  check('either of you can pick Next to me, and both see it', !!off);
+  await ben.screenshot({ path: `${shots}/deck-cards.png` });
+
+  // Dice, then a wheel: rolls and spins land the same on both screens
+  for (const [id, go, out] of [['dice', '#roll', '#d0'], ['wheel', '#spin', '#deal-text']]) {
+    await cap.evaluate(() => document.getElementById('games-btn').click());
+    await sleep(300);
+    await cap.click(`.game-card[data-game="deck.html#${id}"]`);
+    const up = await waitFor(async () => {
+      const f = frameOf(ben, id);
+      return f && (await f.isVisible(go).catch(() => false)) !== undefined && (await f.isVisible('#table'));
+    }, 20000).catch(() => false);
+    const a = frameOf(cap, id);
+    const b = frameOf(ben, id);
+    if (!up || !a || !b) {
+      check(`${id} opens for both`, false);
+      continue;
+    }
+    await sleep(800);
+    const mine = (await a.isVisible(go)) ? a : b;
+    const theirs = mine === a ? b : a;
+    await mine.click(go);
+    const lands = await waitFor(async () => {
+      const x = (await mine.innerText(out)).trim();
+      return x.length > 1 && !/^[?…]$/.test(x) && x === (await theirs.innerText(out)).trim();
+    }, 12000).catch(() => false);
+    check(`${id}: lands the same on both screens`, !!lands);
+    await ben.screenshot({ path: `${shots}/deck-${id}.png` });
+  }
+
+  await cap.evaluate(() => document.getElementById('games-btn').click());
+  await sleep(300);
+  await cap.click('#deck-off');
+  const gone = await waitFor(async () => !ben.frames().some((x) => x.url().includes('deck.html')), 15000).catch(() => false);
+  check('hiding it again takes it off the big screen', !!gone);
+  check('and off the list', (await decks(cap)) === 0 && (await decks(ben)) === 0);
+} catch (e) {
+  check('the test ran to the end', false, e.message.split('\n')[0]);
+} finally {
+  await browser.close();
+}
+console.log(`\n${state.passed} passed, ${state.failed} failed`);
+process.exit(state.failed ? 1 : 0);

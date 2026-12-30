@@ -491,3 +491,70 @@ body:not(.my-draw) .kit {
 body.sketch .card {
   background: rgba(14, 30, 40, 0.86);
 }
+.cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  grid-column: 1 / -1;
+}
+.cats > span {
+  margin-right: 4px;
+  color: #d3dde6;
+  font-size: 13px;
+}
+.cats button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  background: rgba(12, 28, 32, 0.6);
+  color: #f4f4f6;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cats button[aria-pressed='true'] {
+  border-color: #ffd98a;
+  background: rgba(255, 217, 138, 0.2);
+}
+.cats button.adult[aria-pressed='true'] {
+  border-color: #ff8fb4;
+  background: rgba(255, 110, 160, 0.22);
+}
+.cats .drop {
+  min-height: 0;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  opacity: 0.7;
+}
+.own-save {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.own-save input {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 10px;
+  background: rgba(12, 28, 32, 0.6);
+  color: #f4f4f6;
+  font: inherit;
+}
+.own-save button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f4f6;
+  font: inherit;
+  cursor: pointer;
+}

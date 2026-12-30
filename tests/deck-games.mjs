@@ -1,0 +1,125 @@
+// Every game of the private deck, at a made-up table of two (tests/gameroom.mjs). The deck is read from the private
+// source outside this repo (OPI_DECK_SOURCE); without it this test is skipped. Checks that each game opens, plays in
+// step on both screens, that far apart swaps the cards, and that the list game shows only shared answers.
+// node tests/deck-games.mjs [site]
+import { pathToFileURL } from 'node:url';
+import { existsSync } from 'node:fs';
+import { launch, makeChecker, sleep, waitFor } from './helpers.mjs';
+import { gameRoom } from './gameroom.mjs';
+
+const [siteUrl = 'http://localhost:4173/'] = process.argv.slice(2);
+const src = process.env.OPI_DECK_SOURCE ?? 'E:/imp/private/watch-party/deck-source.mjs';
+if (!existsSync(src)) {
+  console.log('No private deck here (OPI_DECK_SOURCE). Skipped.');
+  process.exit(0);
+}
+const deck = JSON.parse(JSON.stringify((await import(pathToFileURL(src).href)).default));
+const { check, state } = makeChecker();
+const browser = await launch();
+const shots = 'E:/imp/scratch/watch-party/shots';
+const text = (f, sel) => f.innerText(sel).then((s) => s.trim());
+try {
+  for (const game of deck.games) {
+    const r = gameRoom(browser, siteUrl, `deck.html#${game.id}`, null, { deck });
+    const a = await r.sit('a', 'Asha');
+    const b = await r.sit('b', 'Ben');
+    const fa = a.f();
+    const fb = b.f();
+    const up = await waitFor(async () => (await fa.isVisible('#table')) && (await fb.isVisible('#table')), 15000).catch(() => false);
+    check(`${game.title}: opens for both`, !!up);
+    if (!up) {
+      await r.close();
+      continue;
+    }
+    await sleep(500);
+    const mine = (await text(fa, '#turn')).startsWith('Your') ? fa : fb;
+    const theirs = mine === fa ? fb : fa;
+    if (game.type === 'cards') {
+      const mode = game.modes.find((m) => m.one) ?? game.modes[0];
+      check(`${game.title}: long distance is on at the start`, (await mine.getAttribute('#far [data-far="1"]', 'aria-pressed')) === 'true');
+      await mine.click(`#modes button[data-mode="${mode.id}"]`);
+      await waitFor(async () => (await text(theirs, '#deal-text')) === (await text(mine, '#deal-text')) && (await text(mine, '#deal-text')).length > 5, 8000).catch(() => undefined);
+      const shown = await text(mine, '#deal-text');
+      const farList = Object.values(game.far?.cards?.[mode.id] ?? {}).flat();
+      check(`${game.title}: the same long distance card on both screens`, shown === (await text(theirs, '#deal-text')) && (!farList.length || farList.includes(shown)));
+      if (game.id === 'us') {
+        // Six cards each from one pile of twelve, turn about: none may come twice
+        const got = [shown];
+        let [p, q] = [mine, theirs];
+        for (let k = 1; k < 12; k++) {
+          if (k === 6) {
+            await p.click('#next');
+            await waitFor(async () => (await text(q, '#turn')).startsWith('Your'), 8000);
+            [p, q] = [q, p];
+            await p.click(`#modes button[data-mode="${mode.id}"]`);
+          } else await p.click('#skip');
+          const was = got.at(-1);
+          await waitFor(async () => (await text(q, '#deal-text')) !== was && (await text(q, '#deal-text')) === (await text(p, '#deal-text')), 8000).catch(() => undefined);
+          got.push(await text(p, '#deal-text'));
+        }
+        check(`${game.title}: no card comes twice, whoever draws`, new Set(got).size === got.length, `${new Set(got).size} of ${got.length}`);
+        await p.click('#next');
+        await waitFor(async () => (await text(mine, '#turn')).startsWith('Your'), 8000).catch(() => undefined);
+      }
+      await theirs.click('#far [data-far="0"]');
+      await waitFor(async () => (await mine.getAttribute('#far [data-far="0"]', 'aria-pressed')) === 'true', 8000).catch(() => undefined);
+      await mine.click(`#modes button[data-mode="${mode.id}"]`);
+      await waitFor(async () => (await text(theirs, '#deal-text')) === (await text(mine, '#deal-text')) && (await text(mine, '#deal-text')).length > 5, 8000).catch(() => undefined);
+      const near = await text(mine, '#deal-text');
+      check(`${game.title}: Next to me deals from the in-person cards`, near === (await text(theirs, '#deal-text')) && Object.values(game.cards[mode.id]).flat().includes(near));
+      await mine.click('#next');
+      const passed = await waitFor(async () => (await text(theirs, '#turn')).startsWith('Your'), 8000).catch(() => false);
+      check(`${game.title}: Done passes the turn`, !!passed);
+    } else if (game.type === 'dice' || game.type === 'wheel') {
+      const go = game.type === 'dice' ? '#roll' : '#spin';
+      const out = game.type === 'dice' ? '#d0' : '#deal-text';
+      await mine.click(go);
+      const lands = await waitFor(async () => {
+        const x = await text(mine, out);
+        return x.length > 1 && !/^[?…]$/.test(x) && x === (await text(theirs, out));
+      }, 10000).catch(() => false);
+      check(`${game.title}: lands the same on both screens`, !!lands);
+    } else if (game.type === 'match') {
+      // Asha: yes to the first two lines, no to the third. Ben: yes to the first, no to the second, maybe to the third.
+      const mark = async (f, picks) => {
+        const rows = f.locator('#asks li');
+        for (let i = 0; i < picks.length; i++) await rows.nth(i).locator('button').nth(picks[i]).click();
+      };
+      await mark(fa, [0, 0, 2]);
+      await mark(fb, [0, 2, 1]);
+      await fa.click('#reveal');
+      await fb.click('#reveal');
+      const out = await waitFor(async () => (await fa.isVisible('#matches')) && (await fb.isVisible('#matches')), 10000).catch(() => false);
+      const items = (game.far?.sets ?? game.sets)[0].items;
+      const seen = out ? await text(fa, '#matches') : '';
+      check(`${game.title}: only what both said yes or maybe to shows`, !!out && seen.includes(items[0]) && !seen.includes(items[1]) && !seen.includes(items[2]));
+    } else if (game.type === 'likely') {
+      await mine.click('#draw');
+      await waitFor(async () => (await theirs.locator('#answers button').count()) === 2, 8000).catch(() => undefined);
+      await fa.locator('#answers button').nth(1).click();
+      await fb.locator('#answers button').nth(1).click();
+      const done = await waitFor(async () => /picked|tie/i.test(await text(fa, '#said')) && /picked|tie/i.test(await text(fb, '#said')), 8000).catch(() => false);
+      check(`${game.title}: both votes count on both screens`, !!done);
+    }
+    await sleep(900);
+    await a.page.screenshot({ path: `${shots}/deck-${game.id}.png` });
+    if ([2, 5].includes(deck.games.indexOf(game))) {
+      for (const n of [2, 3]) {
+        await fa.click('#look');
+        await sleep(500);
+        await a.page.screenshot({ path: `${shots}/deck-${game.id}-look${n}.png` });
+      }
+    }
+    await r.setDeck(null);
+    const gone = await waitFor(async () => !(await fa.isVisible('#table')), 5000).catch(() => false);
+    check(`${game.title}: putting the deck away clears the table`, !!gone);
+    check(`${game.title}: no page errors`, r.errors.length === 0, r.errors.slice(0, 2).join(' | '));
+    await r.close();
+  }
+} catch (e) {
+  check('the test ran to the end', false, e.message.split('\n')[0]);
+} finally {
+  await browser.close();
+}
+console.log(`\n${state.passed} passed, ${state.failed} failed`);
+process.exit(state.failed ? 1 : 0);

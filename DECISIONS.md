@@ -450,3 +450,11 @@
 - tests/pro.mjs fails on the live site too (it predates needing Google sign-in to unlock Pro). Left for now; not caused by this change.
 - Land Grab now looks like the paper.io kind of game: flat squares with a raised edge on a light checked board, a block for each player, a solid trail. Same rules. Undo: src/land-draw.ts.
 - New game Glow Worms (worms.html), a slither.io kind of game with its own name and look: dark honeycomb pond, glowing dots, 10 worms, hold to go fast, 3 minute rounds, longest worm wins. One screen runs it, like Land Grab. Undo: remove worms.* and its card in index.html.
+- Sketch It: word categories (Everyday, Animals, Food, Places, People and jobs, Sport and games, Doing things, India), pick any mix; your own words can be saved as a named category on this device. Undo: src/sketch-words.ts CATEGORIES and the cats block in src/sketch.ts.
+- (private decision, kept in the private notes)
+- Cameras over a full screen game can be resized with a grip (or arrow keys on it), 64 to 360 px a tile, kept in localStorage opi-game-cams-size. Undo: the cam-size block in main.ts and styles.css.
+- (private decision, kept in the private notes)
+- (private decision, kept in the private notes)
+- (private decision, kept in the private notes)
+- Private games: their words live outside this repo and ship as one sealed file, public/d.bin (AES-GCM, key from PBKDF2 of the code). Typing the code opens it; the key is shared in room state so others in the room open it too. One neutral page (deck.html#id) runs them. Seal again with node tools/seal-deck.mjs after changing the private source. Undo: git revert of this commit.
+- Camera size over a full screen game now holds when full screen is left and opened again (seatFloat cleared it with cssText). Undo: the --gcam line in seatFloat, main.ts.

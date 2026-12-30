@@ -65,10 +65,12 @@
         <label>Pick from<select id="set-picks"></select></label>
         <label>Hints<select id="set-hints"></select></label>
         <label>Guessers see<select id="set-hidden"></select></label>
+        <div class="cats" id="cats" role="group" aria-label="Words from"></div>
         <details>
           <summary>Your own words <span id="own-count"></span></summary>
           <textarea id="own-words" rows="3" maxlength="20000" aria-label="Your own words" placeholder="our school, Rohan's car, ..."></textarea>
           <label class="tick"><input type="checkbox" id="own-only" /> Only these words</label>
+          <div class="own-save"><input id="own-name" type="text" maxlength="24" autocomplete="off" aria-label="Category name" placeholder="Name it, e.g. Our trip" /><button type="button" id="own-keep">Save as a category</button></div>
         </details>
       </div>
       <p class="small" id="no-room">To play with friends, open this from a room.</p>

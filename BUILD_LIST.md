@@ -126,5 +126,15 @@ Open, by design (tell me if you want any closed):
 80. done "this is not how full scren was look at others make it that way" (full screen game: the camera column wastes a strip; the game fills the whole screen edge to edge and the cameras float small on top)
 81. done "the game isnt like the old one" (read as: Land Grab should look and feel like the real paper.io kind of game)
 82. done "now do slitther .io" (a slither.io kind of game, own name and look)
-83. todo "in the draw game add custom words categories"
-84. todo (private item, see the private notes)
+83. done "in the draw game add custom words categories"
+84. done (private item, see the private notes)
+85. done "also i need to ajust cam size when i n full screen" (drag handle on the camera strip in full screen games, size remembered)
+86. done (private item, see the private notes)
+87. done (private item, see the private notes)
+88. todo (private item, see the private notes)
+89. todo (private item, see the private notes)
+90. done "the full screen setting of cam size should hold"
+91. todo (private item, see the private notes)
+92. todo (private item, see the private notes)
+93. todo (private item, see the private notes)
+94. todo (private item, see the private notes)

@@ -3,7 +3,7 @@
 import { $, bad, clink, good, knock, load, save, soundButton } from './gamekit';
 import { connect, type GameLink } from './gamelink';
 import { backdrop } from './gamescene';
-import { letters, masked, near, plain, WORDS } from './sketch-words';
+import { CATEGORIES, letters, masked, near, plain, WORDS, type Category } from './sketch-words';
 import { record } from './tally';
 
 backdrop('studio');
@@ -325,7 +325,8 @@ function next(): void {
 /** Words nobody has seen in this game yet. */
 function offer(n: number): string[] {
   const own = ownWords();
-  const all = own.length >= n && $<HTMLInputElement>('own-only').checked ? own : [...new Set([...WORDS, ...own])];
+  const from = [...new Set(cats().filter((c) => picked.has(c.id)).flatMap((c) => c.words))];
+  const all = own.length >= n && $<HTMLInputElement>('own-only').checked ? own : [...new Set([...(from.length >= n ? from : WORDS), ...own])];
   let left = all.filter((w) => !used.has(w));
   if (left.length < n) {
     used = new Set();
@@ -753,6 +754,76 @@ own.addEventListener('input', () => {
 });
 ownNote();
 
+// ---------- Which words: categories, your own saved ones too ----------
+const isList = (v: unknown): v is Category => !!v && typeof (v as Category).id === 'string' && typeof (v as Category).name === 'string' && Array.isArray((v as Category).words) && (v as Category).words.every((w) => typeof w === 'string');
+let lists: Category[] = (load<unknown[]>('sketch-lists', []) ?? []).filter(isList).map((l) => ({ id: l.id, name: l.name, words: l.words })).slice(0, 30);
+const picked = new Set<string>((load<unknown[]>('sketch-cats', ['everyday']) ?? []).filter((x): x is string => typeof x === 'string'));
+/** Extra word lists the room's private deck brings, once the room unlocked it. */
+const deckLists = (): Category[] => {
+  const s = (link?.deck as { sketch?: unknown } | null | undefined)?.sketch;
+  return Array.isArray(s) ? s.filter(isList).map((l) => ({ id: `deck-${l.id}`, name: l.name, words: l.words, deck: true })) : [];
+};
+/** Every category that can be picked here. */
+const cats = (): Category[] => [...CATEGORIES, ...deckLists(), ...lists];
+function catButtons(): void {
+  const box = $('cats');
+  if (!cats().some((x) => picked.has(x.id))) picked.add('everyday');
+  box.replaceChildren(
+    Object.assign(document.createElement('span'), { textContent: 'Words from' }),
+    ...cats().map((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = c.name;
+      b.title = `${c.words.length} words`;
+      b.setAttribute('aria-pressed', String(picked.has(c.id)));
+      b.classList.toggle('adult', !!c.deck);
+      b.addEventListener('click', () => {
+        if (picked.has(c.id)) picked.delete(c.id);
+        else picked.add(c.id);
+        save('sketch-cats', [...picked]);
+        catButtons();
+      });
+      if (lists.includes(c)) {
+        const x = document.createElement('span');
+        x.className = 'drop';
+        x.role = 'button';
+        x.tabIndex = 0;
+        x.textContent = '×';
+        x.title = x.ariaLabel = `Delete ${c.name}`;
+        const drop = (e: Event) => {
+          e.stopPropagation();
+          lists = lists.filter((l) => l !== c);
+          picked.delete(c.id);
+          save('sketch-lists', lists);
+          save('sketch-cats', [...picked]);
+          catButtons();
+        };
+        x.addEventListener('click', drop);
+        x.addEventListener('keydown', (e) => e.key === 'Enter' && drop(e));
+        b.append(x);
+      }
+      return b;
+    }),
+  );
+}
+$('own-keep').addEventListener('click', () => {
+  const name = words($<HTMLInputElement>('own-name').value).slice(0, 24);
+  const list = ownWords();
+  if (!name || list.length < 2) return void $<HTMLInputElement>(name ? 'own-words' : 'own-name').focus();
+  const was = lists.find((l) => plain(l.name) === plain(name));
+  const id = was?.id ?? `own-${Date.now().toString(36)}`;
+  lists = [...lists.filter((l) => l !== was), { id, name, words: list }].slice(-30);
+  picked.add(id);
+  save('sketch-lists', lists);
+  save('sketch-cats', [...picked]);
+  $<HTMLInputElement>('own-name').value = '';
+  own.value = '';
+  save('sketch-own', '');
+  ownNote();
+  catButtons();
+});
+catButtons();
+
 function render(): void {
   const here = !!link && link.mates.length > 0;
   const waiting = !!hosting || !!joined;
@@ -816,6 +887,8 @@ render();
 redraw();
 void connect('sketch.html').then((l) => {
   link = l;
+  catButtons();
+  l?.onDeck(() => catButtons());
   if (l) {
     l.onMessage(hear);
     l.onMates((mates) => {

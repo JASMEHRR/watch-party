@@ -16,6 +16,9 @@ export interface GameLink {
   mates: Mate[];
   /** An invite the person tapped Join on before this game opened. */
   invite: Invite | null;
+  /** The room's private deck, when the room unlocked it; null otherwise. */
+  deck: unknown;
+  onDeck(fn: (deck: unknown) => void): void;
   /** Sends to one person, or to everyone when to is left out. */
   send(d: unknown, to?: string): void;
   onMessage(fn: (d: unknown, from: string) => void): void;
@@ -88,6 +91,7 @@ function reach(game: string, waitMs: number): Promise<GameLink | null> {
   return new Promise((resolve) => {
     const onMsg: ((d: unknown, from: string) => void)[] = [];
     const onMates: ((m: Mate[]) => void)[] = [];
+    const onDeck: ((deck: unknown) => void)[] = [];
     let link: GameLink | null = null;
     const timer = window.setTimeout(() => resolve(null), waitMs);
     addEventListener('message', (e) => {
@@ -102,6 +106,8 @@ function reach(game: string, waitMs: number): Promise<GameLink | null> {
           self: m.self,
           mates,
           invite: inv && typeof inv.from === 'string' ? inv : null,
+          deck: m.deck ?? null,
+          onDeck: (fn) => void onDeck.push(fn),
           send: (d, to) => window.parent.postMessage({ opi: 'game-send', d, to }, location.origin),
           onMessage: (fn) => void onMsg.push(fn),
           onMates: (fn) => void onMates.push(fn),
@@ -110,6 +116,9 @@ function reach(game: string, waitMs: number): Promise<GameLink | null> {
         resolve(link);
       } else if (m?.opi === 'game-msg' && link && typeof m.from === 'string') {
         for (const fn of onMsg) fn(m.d, m.from);
+      } else if (m?.opi === 'game-deck' && link) {
+        link.deck = m.deck ?? null;
+        for (const fn of onDeck) fn(link.deck);
       } else if (m?.opi === 'game-mates' && link && Array.isArray(m.mates)) {
         link.mates = m.mates.filter(isMate);
         for (const fn of onMates) fn(link.mates);

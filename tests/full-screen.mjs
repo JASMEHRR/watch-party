@@ -100,6 +100,31 @@ async function games() {
     const cams = () => a.isVisible('#cam-float');
     check(`${g}: the game fills the whole screen`, await a.evaluate(() => { const r = document.getElementById('stage-game-frame').getBoundingClientRect(); return r.width >= innerWidth - 1 && r.height >= innerHeight - 1; }));
     check(`${g}: the cameras are small and on top`, await a.evaluate(() => { const r = document.getElementById('cam-float').getBoundingClientRect(); return r.width > 150 && r.width < 260 && r.height < 70 && !!document.elementFromPoint(r.x + r.width / 4, r.y + 20)?.closest('#cam-float'); }));
+    if (g === 'pool.html') {
+      const tile = () => a.evaluate(() => document.querySelector('#cam-float .mini').getBoundingClientRect().width);
+      const w0 = await tile();
+      await a.hover('#cam-float');
+      const g0 = await a.locator('#cam-size').boundingBox();
+      await a.mouse.move(g0.x + 13, g0.y + 13);
+      await a.mouse.down();
+      await a.mouse.move(g0.x + 73, g0.y + 53, { steps: 6 });
+      await a.mouse.up();
+      const w1 = await tile();
+      check(`${g}: dragging the grip makes the cameras bigger, and it is kept`, w1 > w0 + 30 && Number(await a.evaluate(() => localStorage.getItem('opi-game-cams-size'))) > 96, `${w0} to ${w1}`);
+      await a.screenshot({ path: `${shots}/fs-big-cams.png` });
+      await a.focus('#cam-size');
+      for (let k = 0; k < 8; k++) await a.keyboard.press('ArrowDown');
+      check(`${g}: and the arrow keys make them smaller`, (await tile()) < w1, String(await tile()));
+      const kept = await tile();
+      await inside.locator('body').press('f');
+      await waitFor(async () => !(await isFull(a)), 3000);
+      await inside.locator('body').press('f');
+      await waitFor(() => isFull(a), 3000);
+      await a.waitForTimeout(500);
+      check(`${g}: the size holds after leaving full screen and coming back`, Math.abs((await tile()) - kept) < 3, `${kept} then ${await tile()}`);
+      await a.evaluate(() => localStorage.removeItem('opi-game-cams-size'));
+      await a.evaluate(() => document.getElementById('cam-float').style.removeProperty('--gcam'));
+    }
     check(`${g}: the bars slide away`, !!(await waitFor(() => a.evaluate(() => document.body.classList.contains('dock-rest') && getComputedStyle(document.querySelector('.stage-game-bar')).opacity === '0'), 7000)));
     await a.screenshot({ path: `${shots}/fs-rest-${g}.png` });
     const was = await a.getAttribute('#mic-btn', 'aria-label');

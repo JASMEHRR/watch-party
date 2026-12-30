@@ -22,7 +22,55 @@ statue, sunrise, surfboard, swan, swing, tablet, tap, tattoo, teacher, tennis, t
 ufo, vase, village, wave, web, wheelchair, whistle, window, wind, windmill, wings, witch, wolf, zombie, auto rickshaw, bangle, chai, coconut tree, curry, elephant ride,
 henna, kabaddi, ludo, marigold, monsoon, mosque, namaste, paneer, rangoli, sari, sitar, tabla, taj mahal, temple, tiffin, turban, bullock cart, cobra, diya, jalebi`
   .split(',')
-  .map((w) => w.trim());
+  .map((w) => w.trim())
+  .filter((w, i, all) => w && all.indexOf(w) === i);
+const list = (s: string): string[] => [...new Set(s.split(',').map((w) => w.trim()).filter(Boolean))];
+export interface Category {
+  id: string;
+  name: string;
+  words: string[];
+  /** From the room's private deck, offered only while it is unlocked. */
+  deck?: boolean;
+}
+/** Words grouped so whoever starts can choose what to draw. Everyday is the long mixed list above. */
+export const CATEGORIES: Category[] = [
+  { id: 'everyday', name: 'Everyday', words: WORDS },
+  {
+    id: 'animals',
+    name: 'Animals',
+    words: list(`ant, bat, bear, bee, butterfly, camel, cat, cheetah, chicken, cobra, cow, crab, crocodile, deer, dog, dolphin, donkey, duck, eagle, elephant, flamingo, fox, frog, giraffe, goat, gorilla, hedgehog, hippo, horse, jellyfish, kangaroo, koala, ladybird, lion, lizard, lobster, monkey, mosquito, octopus, ostrich, owl, panda, parrot, peacock, penguin, pig, polar bear, rabbit, rhino, scorpion, seahorse, shark, sheep, sloth, snail, snake, spider, squirrel, starfish, swan, tiger, tortoise, turtle, walrus, whale, wolf, worm, yak, zebra`),
+  },
+  {
+    id: 'food',
+    name: 'Food',
+    words: list(`apple, avocado, banana, biryani, birthday cake, bread, broccoli, burger, butter chicken, carrot, cheese, cherry, chocolate, coconut, cookie, corn, cupcake, curry, donut, dosa, egg, french fries, garlic, grapes, honey, hot dog, ice cream, idli, jalebi, ketchup, lemon, lollipop, mango, momos, mushroom, noodles, omelette, onion, pancake, paneer, pani puri, pineapple, pizza, popcorn, potato, pretzel, rice, samosa, sandwich, soup, spaghetti, strawberry, sushi, taco, tea, toast, tomato, waffle, watermelon`),
+  },
+  {
+    id: 'places',
+    name: 'Places',
+    words: list(`airport, bakery, bank, beach, bridge, bus stop, castle, cave, cinema, circus, desert, farm, forest, garden, graveyard, gym, hospital, hotel, igloo, island, jungle, kitchen, library, lighthouse, mall, market, moon, mountain, museum, ocean, office, park, playground, prison, pyramid, railway station, river, school, space station, stadium, supermarket, swimming pool, temple, tent, theatre, treehouse, tunnel, university, village, volcano, waterfall, zoo`),
+  },
+  {
+    id: 'people',
+    name: 'People and jobs',
+    words: list(`actor, artist, astronaut, baby, barber, builder, chef, clown, dancer, dentist, detective, doctor, driver, farmer, firefighter, fisherman, gardener, ghost, king, knight, magician, mermaid, ninja, nurse, painter, photographer, pilot, pirate, plumber, police officer, postman, queen, robot, sailor, scientist, singer, soldier, superhero, teacher, tailor, vampire, waiter, witch, wizard, zombie`),
+  },
+  {
+    id: 'sport',
+    name: 'Sport and games',
+    words: list(`archery, badminton, baseball, basketball, bowling, boxing, carrom, chess, cricket, cycling, darts, diving, football, golf, gymnastics, hockey, kabaddi, karate, kite flying, ludo, marathon, pool, rugby, running, skateboarding, skiing, skipping, snakes and ladders, surfing, swimming, table tennis, tennis, tug of war, volleyball, weightlifting, wrestling, yoga`),
+  },
+  {
+    id: 'actions',
+    name: 'Doing things',
+    words: list(`brushing teeth, building a snowman, camping, clapping, climbing, cooking, crying, dancing, digging, dreaming, driving, eating, falling, fishing, flying, hiding, hugging, jumping, juggling, knitting, laughing, painting, planting a tree, reading, running late, sailing, shopping, singing, skydiving, sleeping, sneezing, snoring, swimming, taking a selfie, typing, waking up, walking the dog, washing up, waving, whispering, winking, yawning`),
+  },
+  {
+    id: 'india',
+    name: 'India',
+    words: list(`auto rickshaw, bangle, bindi, bollywood, bullock cart, chai, cricket, dabbawala, diwali, diya, dosa, gateway of india, ganga, henna, holi, jalebi, kabaddi, kite festival, kulfi, lassi, lotus, ludo, mango, marigold, monsoon, namaste, pani puri, peacock, rangoli, rickshaw, samosa, sari, sitar, tabla, taj mahal, tiffin, tiger, turban, vada pav`),
+  },
+];
 /** Guesses count whatever the case, spaces and marks. */
 export const plain = (s: string): string =>
   s

@@ -3,7 +3,8 @@
 import { waitFor } from './helpers.mjs';
 
 /** lag: how many milliseconds a message takes, a new number for each. They still arrive in order. */
-export function gameRoom(browser, siteUrl, page, lag = null) {
+/** deck: the room's private deck once unlocked (null while it is put away). */
+export function gameRoom(browser, siteUrl, page, lag = null, { deck = null } = {}) {
   const due = new Map();
   const people = new Map();
   const errors = [];
@@ -37,7 +38,7 @@ export function gameRoom(browser, siteUrl, page, lag = null) {
     await p.exposeFunction('hello', () => {
       people.set(id, me);
       tell();
-      return p.evaluate((m) => window.into(m), { opi: 'game-ready', self: { id, name }, mates: mates(id), invite: null });
+      return p.evaluate((m) => window.into(m), { opi: 'game-ready', self: { id, name }, mates: mates(id), invite: null, deck });
     });
     await p.exposeFunction('out', async (d, to) => {
       if (lag) {
@@ -64,5 +65,10 @@ export function gameRoom(browser, siteUrl, page, lag = null) {
     for (const p of [...people.values()]) await p.page.context().close();
     people.clear();
   }
-  return { sit, leave, close, errors };
+  /** Turns the hidden games on or off. */
+  async function setDeck(d) {
+    deck = d;
+    for (const p of people.values()) await p.page.evaluate((m) => window.into(m), { opi: 'game-deck', deck: d }).catch(() => undefined);
+  }
+  return { sit, leave, close, setDeck, errors };
 }

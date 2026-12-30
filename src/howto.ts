@@ -67,6 +67,10 @@ const HOW: Record<string, How> = {
 };
 
 let box: HTMLDialogElement | null = null;
+/** A game whose words come from elsewhere hands its how-to in here. */
+export function teach(page: string, how: How): void {
+  HOW[page] = how;
+}
 export function showHow(page: string, title: string): void {
   if (box?.open) return box.close();
   const how = HOW[page];

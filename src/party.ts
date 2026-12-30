@@ -230,6 +230,8 @@ export class Party {
   readonly waitEach: SharedState<boolean>;
   /** The captain wants everyone who is signed in to go by the name on their Google account. */
   readonly accountNames: SharedState<boolean>;
+  /** The key to the room's private deck, once someone typed its code; null while it is put away. */
+  readonly deck: SharedState<string | null>;
   /** Captain-only commands such as muting someone's mic. */
   readonly hostCmd: MessageAction<{ type: 'mute' | 'lower-hand' }>;
   /** Emoji reactions that float up over the movie. */
@@ -284,6 +286,7 @@ export class Party {
     this.admitted = this.room.makeState<string[]>('admitted', [], { maxBytes: 16384 });
     this.waitEach = this.room.makeState<boolean>('wait-each', false);
     this.accountNames = this.room.makeState<boolean>('account-names', false);
+    this.deck = this.room.makeState<string | null>('deck', null);
     this.hostCmd = this.room.makeAction<{ type: 'mute' | 'lower-hand' }>('host-cmd');
     this.react = this.room.makeAction<{ emoji: string }>('react');
     this.shot = this.room.makeAction<{ how: string }>('shot');

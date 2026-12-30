@@ -1106,6 +1106,7 @@ function wireRoom(): void {
   });
   party.waitEach.onChange(() => renderAll());
   hear(party.accountNames, () => onAccountNames());
+  hear(party.deck, () => onDeck());
   party.waitingRoom.onChange(() => {
     renderAll();
     renderPeople();
@@ -3433,6 +3434,8 @@ function seatFloat(again = false): void {
   seatedFor = full;
   camFloat.classList.remove('moved');
   camFloat.style.cssText = '';
+  // cssText also drops the camera size chosen for full screen games: put it back
+  camFloat.style.setProperty('--gcam', `${Math.round(Math.min(360, Math.max(64, Number(localStorage.getItem('opi-game-cams-size')) || 96)))}px`);
   try {
     const read = (k: string): { x: number; y: number } | null => JSON.parse(localStorage.getItem(k) ?? 'null');
     if (full) {
@@ -3540,6 +3543,52 @@ function repaintMovie(): void {
     }
   });
 }
+
+// ---------- Camera size over a full screen game: drag the grip, or arrow keys on it; kept for next time ----------
+const CAM_SIZE = 'opi-game-cams-size';
+const camSize = $<HTMLButtonElement>('cam-size');
+function setCamSize(w: number, keep = true): void {
+  const size = Math.round(Math.min(360, Math.max(64, w)));
+  camFloat.style.setProperty('--gcam', `${size}px`);
+  if (keep) localStorage.setItem(CAM_SIZE, String(size));
+}
+const camWidth = (): number => Number.parseFloat(camFloat.style.getPropertyValue('--gcam')) || 96;
+setCamSize(Number(localStorage.getItem(CAM_SIZE)) || 96, false);
+let sizing: { x: number; y: number; w: number; id: number } | null = null;
+camSize.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  sizing = { x: e.clientX, y: e.clientY, w: camWidth(), id: e.pointerId };
+  try {
+    camSize.setPointerCapture(e.pointerId);
+  } catch {
+    // the pointer is already gone
+  }
+});
+camSize.addEventListener('pointermove', (e) => {
+  if (!sizing || e.pointerId !== sizing.id) return;
+  // Down and to the right grows, as the grip sits at the bottom right; the strip grows out from its middle
+  const centred = !camFloat.classList.contains('moved');
+  setCamSize(sizing.w + ((e.clientX - sizing.x) * (centred ? 2 : 1) + (e.clientY - sizing.y) * (96 / 56)) / Math.max(1, camFloat.querySelectorAll('.mini').length || 1), false);
+});
+const sized = (): void => {
+  if (!sizing) return;
+  sizing = null;
+  setCamSize(camWidth());
+  if (camFloat.classList.contains('moved')) {
+    const s = stage.getBoundingClientRect();
+    const r = camFloat.getBoundingClientRect();
+    placeFloat((r.left - s.left) / s.width, (r.top - s.top) / s.height);
+  }
+};
+camSize.addEventListener('pointerup', sized);
+camSize.addEventListener('pointercancel', sized);
+camSize.addEventListener('keydown', (e) => {
+  const step = { ArrowUp: 16, ArrowRight: 16, ArrowDown: -16, ArrowLeft: -16, '+': 16, '=': 16, '-': -16 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  setCamSize(camWidth() + step);
+});
 
 /** x and y are fractions of the video area, kept inside it. */
 function placeFloat(x: number, y: number): void {
@@ -5661,6 +5710,7 @@ function playWhenReady(game: string): void {
 }
 /** Opens a game. In a room it goes on everyone's big screen; if someone else already has another one on, only on yours. */
 function playGame(game: string): void {
+  if (deckPage(game) && !deckOn()) return;
   if (!inRoomNow()) return app.hidden ? showGame(game) : playWhenReady(game);
   gamesSheet.close();
   gameLayout = 'split';
@@ -5803,6 +5853,7 @@ function showGame(game: string | null): void {
   if (playing || gamesFrame.hasAttribute('src')) loadGame(gamesFrame, playing ? game : null);
   $('games-score').hidden = playing;
   $('games-kinds').hidden = playing;
+  $('games-code').hidden = playing;
   if (!playing && gamesSheet.open) renderScores();
 }
 /** Your score with each person, over the list of games. Loaded the first time the panel opens. */
@@ -5818,6 +5869,7 @@ function openGames(game: string | null = null): void {
   for (const id of ['settings', 'more-menu', 'fx-menu']) $<HTMLDetailsElement>(id).open = false;
   if (game && !app.hidden) return playGame(game);
   if (!gamesSheet.open) gamesSheet.showModal();
+  showCards();
   showGame(game);
 }
 gamesSheet.addEventListener('close', () => showGame(null));
@@ -5830,8 +5882,133 @@ $('games-kinds').addEventListener('click', (e) => {
   if (!b) return;
   const kind = b.dataset.kind!;
   for (const x of $('games-kinds').children) x.setAttribute('aria-pressed', String(x === b));
-  for (const c of gamesSheet.querySelectorAll<HTMLElement>('.game-card')) c.hidden = !!kind && !c.dataset.kinds!.split(' ').includes(kind);
+  gameKind = kind;
+  showCards();
 });
+let gameKind = '';
+/** The room's private deck, once someone typed its code: games whose words are not in this site's code. */
+interface DeckCard {
+  id: string;
+  title: string;
+  tag: string;
+  text: string;
+  colors: [string, string];
+}
+interface DeckNow {
+  filter: string;
+  confirm: string;
+  on: string;
+  off: string;
+  hide: string;
+  games: DeckCard[];
+}
+let deckNow: DeckNow | null = null;
+let deckKey: string | null = null;
+const isDeck = (d: unknown): d is DeckNow => !!d && typeof d === 'object' && Array.isArray((d as DeckNow).games) && (d as DeckNow).games.every((g) => typeof g?.id === 'string' && typeof g.title === 'string');
+const deckPage = (g: string): boolean => g.startsWith('deck.html#');
+const deckOn = (): boolean => inRoomNow() && !!deckNow;
+/** Puts the deck's games in the list (or takes them out), and lets them be played. */
+function deckCards(): void {
+  for (const c of gamesSheet.querySelectorAll('.game-card.deck')) c.remove();
+  for (const k of Object.keys(GAME_NAMES)) if (deckPage(k)) delete GAME_NAMES[k];
+  const d = deckOn() ? deckNow : null;
+  $('games-kind-deck').textContent = d?.filter ?? '';
+  $('deck-off').textContent = d?.hide ?? '';
+  if (!d) return;
+  const list = $('games-list');
+  for (const g of d.games) {
+    const page = `deck.html#${g.id}`;
+    GAME_NAMES[page] = g.title;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'game-card deck';
+    b.dataset.game = page;
+    b.dataset.kinds = 'friends deck';
+    const art = document.createElement('i');
+    art.className = 'deck-art';
+    art.style.setProperty('--a', /^#[0-9a-f]{6}$/i.test(g.colors?.[0] ?? '') ? g.colors[0] : '#b4142e');
+    art.style.setProperty('--b', /^#[0-9a-f]{6}$/i.test(g.colors?.[1] ?? '') ? g.colors[1] : '#120507');
+    art.append(Object.assign(document.createElement('span'), { textContent: g.title }));
+    b.append(art, Object.assign(document.createElement('em'), { className: 'game-tag', textContent: g.tag }), Object.assign(document.createElement('b'), { textContent: g.title }), Object.assign(document.createElement('span'), { textContent: g.text }));
+    b.addEventListener('click', () => playGame(page));
+    list.append(b);
+  }
+}
+function showCards(): void {
+  const on = deckOn();
+  if (!on && gameKind === 'deck') gameKind = '';
+  for (const x of $('games-kinds').children) x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.kind === gameKind));
+  $('games-kind-deck').hidden = !on;
+  for (const c of gamesSheet.querySelectorAll<HTMLElement>('.game-card')) {
+    const kinds = c.dataset.kinds!.split(' ');
+    c.hidden = !!gameKind && !kinds.includes(gameKind);
+  }
+  $('deck-off').hidden = !on;
+  $('games-code-open').hidden = on || !$('games-code-form').hidden;
+}
+function setDeck(key: string | null, say: string): void {
+  party.deck
+    .set(key)
+    .then(() => toast(say, 'ok'))
+    .catch((err) => toast(errorText(err), 'error'));
+}
+$('games-code-open').addEventListener('click', () => {
+  $('games-code-form').hidden = false;
+  $('games-code-open').hidden = true;
+  $<HTMLInputElement>('games-code-input').focus();
+});
+$('games-code-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = $<HTMLInputElement>('games-code-input');
+  const code = input.value.trim();
+  if (!code) return;
+  input.disabled = true;
+  void import('./deck-lock')
+    .then((m) => m.openWithCode(code))
+    .then((got) => {
+      input.value = '';
+      if (!got || !isDeck(got.deck)) return toast('That code does not work.', 'error');
+      if (!inRoomNow()) return toast('This code works inside a room. Start or join one, then type it again.', 'error');
+      if (!confirm(got.deck.confirm)) return;
+      $('games-code-form').hidden = true;
+      deckNow = got.deck;
+      deckKey = got.key;
+      setDeck(got.key, got.deck.on);
+      onDeck();
+    })
+    .catch(() => toast('That code could not be checked here.', 'error'))
+    .finally(() => {
+      input.disabled = false;
+    });
+});
+$('deck-off').addEventListener('click', () => inRoomNow() && setDeck(null, deckNow?.off ?? ''));
+/** The room's deck key changed: open the deck with it, or put it away. */
+function onDeck(): void {
+  const key = inRoomNow() ? party.deck.get() : null;
+  const done = () => {
+    deckCards();
+    showCards();
+    toGame({ opi: 'game-deck', deck: deckOn() ? deckNow : null });
+    // A deck game on the big screen goes when the deck is put away
+    if (!deckOn() && deckPage(stageGameFrame.getAttribute('src') ?? '')) closeStageGame();
+    renderStageGame();
+  };
+  if (typeof key !== 'string' || !key) {
+    deckNow = null;
+    deckKey = null;
+    return done();
+  }
+  if (key === deckKey && deckNow) return done();
+  deckKey = key;
+  void import('./deck-lock')
+    .then((m) => m.openWithKey(key))
+    .then((d) => {
+      if (deckKey !== key) return;
+      deckNow = isDeck(d) ? d : null;
+      done();
+    })
+    .catch(() => undefined);
+}
 $('lobby-games-btn').addEventListener('click', () => openGames());
 $('stage-game-list').addEventListener('click', () => openGames());
 $('stage-game-close').addEventListener('click', closeStageGame);
@@ -5863,7 +6040,7 @@ addEventListener('message', (e) => {
     pendingInvite = null;
     const mates = gameMates();
     matesSent = JSON.stringify(mates);
-    toGame({ opi: 'game-ready', self: { id: party.selfId, name: myName || 'You' }, mates, invite });
+    toGame({ opi: 'game-ready', self: { id: party.selfId, name: myName || 'You' }, mates, invite, deck: deckOn() ? deckNow : null });
   } else if (m?.opi === 'game-full') {
     if (gameFrame() === stageGameFrame) toggleFullscreen();
   } else if (m?.opi === 'game-esc') {

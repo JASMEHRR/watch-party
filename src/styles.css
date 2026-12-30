@@ -6247,6 +6247,24 @@ body .app[data-layout] .dock {
   margin-bottom: 6px;
   background: #0b1220;
 }
+.game-card .deck-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  margin-bottom: 6px;
+  background: radial-gradient(120% 90% at 30% 20%, var(--a) 0%, var(--b) 75%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  font-style: normal;
+}
+.game-card .deck-art span {
+  font: 600 clamp(1.05rem, 2.4vw, 1.5rem) / 1.1 Georgia, 'Times New Roman', serif;
+  color: #fff;
+  text-shadow: 0 2px 14px rgb(0 0 0 / 0.55);
+  padding: 0 12px;
+  text-align: center;
+}
 .game-card b {
   padding: 0 6px;
   font-size: 17px;
@@ -9054,10 +9072,51 @@ body.room-full .app.gaming .stage-game {
   }
   body.room-full .app.gaming .cam-float-tiles .mini {
     flex: none;
-    width: 96px;
-    height: 56px;
+    width: var(--gcam, 96px);
+    height: calc(var(--gcam, 96px) * 0.5833);
     box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.7);
   }
+  body.room-full .app.gaming .stage > .cam-float:not([hidden]) {
+    max-width: 92%;
+    overflow: visible;
+  }
+  /* The grip that sizes the cameras: shows on hover, always there for the keyboard */
+  body.room-full .app.gaming .cam-size {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 50%;
+    background: rgba(12, 22, 38, 0.55);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: #fff;
+    cursor: nwse-resize;
+    opacity: 0;
+    touch-action: none;
+    transition: opacity 0.15s;
+  }
+  body.room-full .app.gaming .cam-float:hover .cam-size,
+  body.room-full .app.gaming .cam-size:focus-visible,
+  body.room-full .app.gaming .cam-size:active {
+    opacity: 1;
+  }
+  body.room-full .app.gaming .cam-size svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+}
+.cam-size {
+  display: none;
 }
 @media (max-width: 900px) {
   body.room-full .app.gaming .stage {
@@ -9242,4 +9301,53 @@ body.dock-rest .cam-float:not(:hover) .cam-float-bar {
     max-width: 30%;
     translate: none;
   }
+}
+/* A quiet "Have a code?" at the foot of the games list */
+.games-code {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+}
+.games-code[hidden],
+.games-code [hidden] {
+  display: none !important;
+}
+.games-code-open {
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  opacity: 0.6;
+  cursor: pointer;
+}
+.games-code-open:hover,
+.games-code-open:focus-visible {
+  opacity: 1;
+}
+.games-code-form {
+  display: flex;
+  gap: 8px;
+}
+.games-code-form input {
+  width: 140px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.07);
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0.2em;
+}
+.games-code-form button {
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
