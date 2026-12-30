@@ -588,8 +588,8 @@ body.deck .deal {
   flex-wrap: wrap;
   gap: 8px;
 }
-.pact-list li > span {
-  flex: 1 1 200px;
+.pact-list li > span:first-child {
+  flex: 1 1 160px;
 }
 .pact-list input,
 .pact-add input,
@@ -643,4 +643,178 @@ body.deck .deal {
 .pact-ideas button {
   min-height: 32px;
   font-size: 0.85rem;
+}
+.pact-who {
+  margin: -6px 0 0;
+  text-align: center;
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+.pact-title {
+  margin: 0;
+  text-align: center;
+}
+.pact-chip {
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 0.82rem;
+}
+.pact-chip.hot {
+  border-color: #ffb36b;
+  color: #ffd2a6;
+}
+.pact-chip.dim {
+  opacity: 0.65;
+}
+.pact-red {
+  min-height: 34px;
+  margin-left: 6px;
+  padding: 0 14px;
+  border: 1px solid #ff5a6e;
+  border-radius: 999px;
+  background: rgba(255, 60, 90, 0.2);
+  color: #fff;
+  font: 600 0.85rem/1 inherit;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.pact-st.no,
+.pact-st.open {
+  color: #ff9aa7;
+  opacity: 1;
+}
+.pact-st.wait {
+  color: #ffd38a;
+  opacity: 1;
+}
+.pact-st.done {
+  color: #7fe3c4;
+  opacity: 1;
+}
+.pact-st.gone {
+  opacity: 0.55;
+}
+.pact-clock {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.pact-time {
+  font: 600 2.2rem/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.pact-strip {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  gap: 4px;
+}
+.pact-day {
+  --fill: 0;
+  display: grid;
+  gap: 2px;
+  padding: 6px 2px;
+  border-radius: 10px;
+  background: linear-gradient(to top, rgba(127, 227, 196, 0.5) calc(var(--fill) * 100%), rgba(255, 255, 255, 0.05) 0);
+  text-align: center;
+  font-size: 0.7rem;
+}
+.pact-day i {
+  font-style: normal;
+  opacity: 0.6;
+}
+.pact-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+.pact-total {
+  display: grid;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.pact-total b {
+  font: 600 1.5rem/1.1 Georgia, 'Times New Roman', serif;
+}
+.pact-total span {
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+.pact-write {
+  display: grid;
+  gap: 8px;
+}
+.pact-write textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.25);
+  color: #fff;
+  font: inherit;
+  resize: vertical;
+}
+.pact-write button {
+  justify-self: end;
+  min-height: 38px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.pact-list li > b {
+  flex: 0 0 100%;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+.pact-entry,
+.pact-reply {
+  flex: 0 0 100%;
+  margin: 0;
+  white-space: pre-wrap;
+}
+.pact-reply {
+  padding-left: 12px;
+  border-left: 2px solid rgba(255, 143, 180, 0.6);
+  opacity: 0.85;
+}
+.pact-stop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: rgba(10, 30, 40, 0.72);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  text-align: center;
+}
+.pact-stop[hidden] {
+  display: none;
+}
+.pact-stop h2 {
+  margin: 0;
+  font: 600 2rem/1.2 Georgia, 'Times New Roman', serif;
+}
+.pact-stop .pact-ok {
+  justify-self: center;
+  min-height: 46px;
+  padding: 0 26px;
+}
+@media (max-width: 560px) {
+  .pact-strip {
+    grid-template-columns: repeat(7, 1fr);
+  }
+  .pact-score {
+    font-size: 1.9rem;
+  }
 }

@@ -646,9 +646,9 @@ async function enterRoom(roomId: string, name: string, wantCam: boolean, wantMic
 
   const createdKey = `wp-created-${roomId}`;
   const madeIt = !!sessionStorage.getItem(createdKey) || !!localStorage.getItem(`wp-made-${roomId}`);
-  // Whoever started the room is its captain, unless they handed it to someone who is still here
-  if (madeIt && !party.hostOnline()) {
-    await party.host.set(party.selfId);
+  // Whoever started the room is its captain: coming back, they take the wheel back from whoever held it meanwhile
+  if (madeIt) {
+    if (!party.isHost()) await party.host.set(party.selfId);
   }
   // The first one aboard an empty room with no captain takes the wheel
   const joinedParty = party;
@@ -2114,8 +2114,32 @@ function renderStatus(): void {
   const hands = [...online].filter((id) => (id === party.selfId ? handUp : party.profiles.get(id)?.hand)).length;
   peopleCount.textContent = hands ? `${seen} ✋${hands}` : String(seen);
   hostBanner.hidden = party.isHost() || party.hostOnline();
+  watchForCaptain();
   hostBanner.querySelector('span')!.textContent = hostId ? 'The captain left.' : 'Nobody is captain yet.';
 }
+
+/**
+ * With the captain gone for a while, the room picks a new one by itself: the one aboard with the lowest id, the same
+ * pick on every screen, so only that one takes the wheel. The room's maker takes it back on rejoining.
+ */
+let captainWait: number | undefined;
+function watchForCaptain(): void {
+  if (!party?.selfId || party.hostOnline() || party.isWaiting(party.selfId)) {
+    window.clearTimeout(captainWait);
+    captainWait = undefined;
+    return;
+  }
+  if (captainWait !== undefined) return;
+  const joined = party;
+  captainWait = window.setTimeout(() => {
+    captainWait = undefined;
+    if (party !== joined || joined.hostOnline()) return;
+    const next = [...aboard()].filter((id) => !joined.isWaiting(id)).sort()[0];
+    if (next === joined.selfId) joined.host.set(joined.selfId).catch(() => undefined);
+    else watchForCaptain();
+  }, CAPTAIN_WAIT_MS);
+}
+const CAPTAIN_WAIT_MS = 10000;
 
 function renderControls(): void {
   if (!party?.selfId) return; // a button pressed while still connecting: drawn once the room is there

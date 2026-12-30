@@ -142,3 +142,4 @@ Open, by design (tell me if you want any closed):
 96. done (private item, see the private notes)
 97. done (private item, see the private notes)
 98. todo (private item, see the private notes)
+99. done "the person who makes the room has the control; if he is not there the people in the room gain control of the room, but when he rejoins control shifts back to him"

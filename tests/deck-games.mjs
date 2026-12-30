@@ -98,23 +98,54 @@ try {
         check(`${game.title}: what not both wanted is kept for the other games`, /"no":\[/.test(kept));
       }
     } else if (game.type === 'pact') {
-      // Asha leads; Ben checks a task off; Asha says yes and his points go up
+      // Asha leads. She adds a daily task, Ben does it with a note, she approves it, and his points go up
+      const tabTo = (f, t) => f.click(`#pact .pact-tabs button[data-tab="${t}"]`);
       await fa.locator('#pact .modes button').first().click();
-      const led = await waitFor(async () => /tab|Today/i.test(await text(fb, '#pact')) && (await fa.locator('#pact .pact-tabs').count()) > 0, 8000).catch(() => false);
+      const led = await waitFor(async () => (await fa.locator('#pact .pact-tabs').count()) > 0 && (await fb.locator('#pact .pact-tabs').count()) > 0, 8000).catch(() => false);
       check(`${game.title}: choosing who leads shows on both screens`, !!led);
+      await tabTo(fa, 'tasks');
       await fa.fill('#pact form.pact-add input', 'Test task');
       await fa.click('#pact form.pact-add button[type="submit"]');
       const got = await waitFor(async () => (await text(fb, '#pact')).includes('Test task'), 8000).catch(() => false);
-      check(`${game.title}: a new task shows for the other`, !!got);
+      check(`${game.title}: a new task shows on the other's Today`, !!got);
       await fb.locator('#pact li', { hasText: 'Test task' }).locator('input').fill('done it');
       await fb.locator('#pact li', { hasText: 'Test task' }).locator('button.pact-go').click();
+      await tabTo(fa, 'today');
       await waitFor(async () => (await fa.locator('#pact .pact-ok').count()) > 0, 8000).catch(() => undefined);
       check(`${game.title}: the lead sees the check-in with its note`, (await text(fa, '#pact')).includes('done it'));
-      await fa.locator('#pact .pact-ok').first().click();
+      await fa.locator('#pact .pact-list .pact-ok').first().click();
       const pts = await waitFor(async () => Number(await text(fb, '#pact .pact-score')) > 0, 8000).catch(() => false);
       check(`${game.title}: a yes earns the points`, !!pts);
-      const kept = await fb.evaluate(() => Object.keys(localStorage).some((k) => /deck-pact/.test(k)));
-      check(`${game.title}: the pact is kept on the device`, kept);
+      // A rule, a confession, something owed picked for it, paid, and approved
+      await tabTo(fa, 'rules');
+      await fa.fill('#pact form.pact-add input', 'Test rule');
+      await fa.click('#pact form.pact-add button[type="submit"]');
+      await tabTo(fb, 'rules');
+      await waitFor(async () => (await text(fb, '#pact')).includes('Test rule'), 8000).catch(() => undefined);
+      await fb.locator('#pact li', { hasText: 'Test rule' }).locator('button.pact-no').click();
+      await tabTo(fa, 'today');
+      const slip = await waitFor(async () => (await fa.locator('#pact .pact-list li .pact-ideas button').count()) > 0, 8000).catch(() => false);
+      check(`${game.title}: a confessed rule waits for the lead`, !!slip);
+      await fa.locator('#pact .pact-list li .pact-ideas button').first().click();
+      await tabTo(fb, 'today');
+      const owes = await waitFor(async () => (await fb.locator('#pact .pact-box').nth(2).locator('button.pact-go').count()) > 0, 8000).catch(() => false);
+      check(`${game.title}: what was picked shows as owed`, !!owes);
+      await fb.locator('#pact .pact-box').nth(2).locator('button.pact-go').first().click();
+      await waitFor(async () => (await fa.locator('#pact .pact-list .pact-ok').count()) > 0, 8000).catch(() => undefined);
+      await fa.locator('#pact .pact-list .pact-ok').first().click();
+      await tabTo(fb, 'stats');
+      const paid = await waitFor(async () => (await fb.evaluate(() => window.opiGame.state().pact.owed.filter((o) => o.st === 'done').length)) === 1, 8000).catch(() => false);
+      check(`${game.title}: paying it is approved and counted`, !!paid);
+      // The red button stops both screens, and either can let it go
+      await fb.click('#pact .pact-red');
+      const red = await waitFor(async () => await fa.isVisible('#pact-stop'), 8000).catch(() => false);
+      check(`${game.title}: red stops the other screen at once`, !!red);
+      await fa.click('#pact-stop .pact-ok');
+      const calm = await waitFor(async () => !(await fb.isVisible('#pact-stop')), 8000).catch(() => false);
+      check(`${game.title}: and is let go on both`, !!calm);
+      const kept = await fb.evaluate(() => (JSON.parse(localStorage.getItem('deck-pact-log') || '{}').ops ?? []).length);
+      check(`${game.title}: everything is kept on the device`, kept > 8, String(kept));
+      await fb.evaluate(() => window.scrollTo(0, 0));
     } else if (game.type === 'likely') {
       await mine.click('#draw');
       await waitFor(async () => (await theirs.locator('#answers button').count()) === 2, 8000).catch(() => undefined);
@@ -125,6 +156,7 @@ try {
     }
     await sleep(900);
     await a.page.screenshot({ path: `${shots}/deck-${game.id}.png` });
+    if (game.type === 'pact') await b.page.screenshot({ path: `${shots}/deck-${game.id}-b.png` });
     if ([2, 5].includes(deck.games.indexOf(game))) {
       for (const n of [2, 3]) {
         await fa.click('#look');

@@ -21,8 +21,9 @@ export function gameRoom(browser, siteUrl, page, lag = null, { deck = null } = {
   const tell = () => {
     for (const p of people.values()) void p.page.evaluate((m) => window.into(m), { opi: 'game-mates', mates: mates(p.id) }).catch(() => undefined);
   };
-  async function sit(id, name, viewport = { width: 1100, height: 700 }) {
-    const p = await (await browser.newContext({ viewport })).newPage();
+  /** ctx: sit again with the storage of an earlier visit (the context of a page that left). */
+  async function sit(id, name, viewport = { width: 1100, height: 700 }, ctx = null) {
+    const p = await (ctx ?? (await browser.newContext({ viewport }))).newPage();
     p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
     const me = {
       id,
