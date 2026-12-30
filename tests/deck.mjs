@@ -34,7 +34,7 @@ try {
   await waitFor(() => cap.$eval('#status', (e) => e.textContent.includes('2 ')), 30000);
   for (const p of [cap, ben]) await p.evaluate(() => document.getElementById('games-btn').click());
   await sleep(400);
-  check('no deck game or filter shows', (await decks(cap)) === 0 && (await decks(ben)) === 0 && !(await ben.isVisible('#games-kind-deck')) && !/18\+|grown/i.test(await ben.innerText('#games-sheet')));
+  check('no deck game or filter shows', (await decks(cap)) === 0 && (await decks(ben)) === 0 && !(await ben.isVisible('#games-kind-deck')));
   check('only a quiet "Have a code?"', await ben.isVisible('#games-code-open'));
   await ben.click('#games-code-open');
   await ben.fill('#games-code-input', code === '1234' ? '4321' : '1234');

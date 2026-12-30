@@ -141,3 +141,4 @@ Open, by design (tell me if you want any closed):
 95. todo "also the disconnecting a lot has started for some reason"
 96. done (private item, see the private notes)
 97. done (private item, see the private notes)
+98. todo (private item, see the private notes)

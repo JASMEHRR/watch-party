@@ -521,7 +521,7 @@ body.sketch .card {
   border-color: #ffd98a;
   background: rgba(255, 217, 138, 0.2);
 }
-.cats button.adult[aria-pressed='true'] {
+.cats button.deck[aria-pressed='true'] {
   border-color: #ff8fb4;
   background: rgba(255, 110, 160, 0.22);
 }

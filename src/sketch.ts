@@ -776,7 +776,7 @@ function catButtons(): void {
       b.textContent = c.name;
       b.title = `${c.words.length} words`;
       b.setAttribute('aria-pressed', String(picked.has(c.id)));
-      b.classList.toggle('adult', !!c.deck);
+      b.classList.toggle('deck', !!c.deck);
       b.addEventListener('click', () => {
         if (picked.has(c.id)) picked.delete(c.id);
         else picked.add(c.id);
