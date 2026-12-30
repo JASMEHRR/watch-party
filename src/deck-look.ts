@@ -4,7 +4,7 @@ import { $, load, save } from './gamekit';
 
 const LOOKS = ['1', '2', '3'];
 const changed: ((t: string) => void)[] = [];
-let look = String(load<string>('deck-look', '1'));
+let look = String(load<string>('deck-look', '3'));
 if (!LOOKS.includes(look)) look = '1';
 let names = ['Look 1', 'Look 2', 'Look 3'];
 

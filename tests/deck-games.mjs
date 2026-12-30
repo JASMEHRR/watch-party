@@ -14,6 +14,9 @@ if (!existsSync(src)) {
   process.exit(0);
 }
 const deck = JSON.parse(JSON.stringify((await import(pathToFileURL(src).href)).default));
+// The sheet and the form come first for people; tests/deck-new.mjs checks those
+delete deck.sheet;
+delete deck.me;
 const { check, state } = makeChecker();
 const browser = await launch();
 const shots = 'E:/imp/scratch/watch-party/shots';

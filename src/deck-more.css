@@ -1,0 +1,515 @@
+/* The deck's newer pieces: Slow and Stop, the form about you, the leading game and the rows game. Glass, never solid. */
+.care {
+  position: fixed;
+  left: 16px;
+  bottom: 14px;
+  z-index: 40;
+  display: flex;
+  gap: 8px;
+}
+.care button,
+.me button,
+.lead button,
+.rows button,
+#boards button {
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid rgba(255, 220, 205, 0.24);
+  border-radius: 999px;
+  background: rgba(30, 8, 14, 0.5);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.care .care-slow {
+  border-color: rgba(255, 205, 120, 0.6);
+  color: #ffdf9e;
+}
+.care .care-stop {
+  min-width: 92px;
+  border-color: rgba(255, 120, 120, 0.8);
+  background: rgba(190, 20, 40, 0.62);
+}
+.care-note {
+  position: fixed;
+  top: 70px;
+  left: 50%;
+  z-index: 39;
+  margin: 0;
+  padding: 10px 20px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(255, 205, 120, 0.6);
+  border-radius: 999px;
+  background: rgba(60, 34, 8, 0.7);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #ffe6b5;
+  font-weight: 600;
+}
+.care-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 24px;
+  overflow: auto;
+  background: rgba(8, 18, 20, 0.86);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  color: #e6f4f1;
+  text-align: center;
+}
+.care-cover h2 {
+  margin: 0;
+  font-size: 30px;
+}
+.care-cover ul {
+  display: grid;
+  gap: 10px;
+  max-width: 44ch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 18px;
+}
+.care-cover .go {
+  min-height: 48px;
+  padding: 0 26px;
+}
+
+.me {
+  position: fixed;
+  inset: 60px 0 0;
+  z-index: 30;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 8px 20px 90px;
+  overflow: auto;
+}
+#card:has(~ .me) ~ .table,
+body:has(.me) .table,
+body:has(.me) .care {
+  visibility: hidden;
+}
+.me h2,
+.lead h2 {
+  margin: 0;
+  font-size: 24px;
+  text-align: center;
+}
+.me .said {
+  margin: 0;
+  text-align: center;
+}
+.me fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.me legend {
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+.me label {
+  position: relative;
+  cursor: pointer;
+}
+.me input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.me label span {
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid rgba(255, 220, 205, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.me input:checked + span {
+  border-color: #ffb08a;
+  background: rgba(200, 40, 60, 0.42);
+}
+.me input:focus-visible + span {
+  outline: 2px solid #ffd2b8;
+  outline-offset: 2px;
+}
+.me .go,
+.lead .go {
+  border-color: rgba(255, 190, 150, 0.6);
+  background: rgba(176, 22, 48, 0.68);
+}
+
+/* In the corner of the card, so a small frame keeps its room; only whoever has the card can rate it */
+.rate {
+  display: flex;
+  gap: 4px;
+  opacity: 0.6;
+}
+.deal {
+  position: relative;
+}
+.deal .rate {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
+}
+.table:has(#next[hidden]) .deal .rate {
+  display: none;
+}
+.table:not(.list) {
+  justify-content: safe center;
+  padding-bottom: 64px;
+  overflow: auto;
+}
+.rate:hover,
+.rate:focus-within {
+  opacity: 1;
+}
+.rate .icon {
+  width: 34px;
+  height: 34px;
+  min-height: 0;
+  padding: 7px;
+}
+.rate .icon svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+.rate .done {
+  color: #ffc98f;
+}
+
+/* The leading game and the rows game scroll as one page, with room for Slow and Stop */
+.table.lead-table {
+  justify-content: safe center;
+  padding-bottom: 72px;
+  overflow: auto;
+}
+.lead {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(760px, 100%);
+}
+.lead .said:empty {
+  display: none;
+}
+.lead-top {
+  display: grid;
+  gap: 8px;
+}
+.lead .heat button,
+#boards button {
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 14px;
+}
+.lead .heat button[aria-pressed='true'],
+#boards button[aria-pressed='true'],
+#quiet[aria-pressed='true'],
+.rows button[aria-pressed='true'] {
+  border-color: #ffb08a;
+  background: rgba(200, 40, 60, 0.42);
+}
+.lead button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.lead .deal {
+  min-height: min(220px, 32vh);
+}
+.running {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.running li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 14px;
+  border: 1px solid rgba(255, 176, 138, 0.42);
+  border-radius: 18px;
+  background: rgba(60, 10, 20, 0.5);
+  font-size: 14px;
+}
+.running li > :last-child:not(button) {
+  padding-right: 8px;
+}
+.running .keep span {
+  max-width: 46ch;
+}
+.running button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+.clock {
+  font-size: 44px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.perks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.perks button {
+  min-height: 38px;
+  font-size: 14px;
+}
+.ear,
+.later {
+  width: 100%;
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 220, 205, 0.18);
+  border-radius: 20px;
+  background: rgba(30, 8, 14, 0.42);
+}
+.ear summary,
+.later summary {
+  min-height: 28px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ear .heat {
+  margin-top: 10px;
+}
+.ear-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+.ear-foot input {
+  flex: 1;
+  accent-color: #e0705a;
+}
+.later ul {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.later li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.later li span {
+  flex: 1;
+}
+/* The dark screen is meant to be fully black: it is the one piece here that is not glass */
+.dark-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  border: 0;
+  background: #000;
+  color: rgba(255, 220, 205, 0.5);
+  font: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.rows {
+  display: grid;
+  gap: 5px;
+  width: min(620px, 100%);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rows li {
+  display: grid;
+  grid-template-columns: 124px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 3px 8px 3px 18px;
+  border: 1px solid rgba(255, 220, 205, 0.16);
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(255, 210, 190, 0.09), rgba(255, 255, 255, 0.02)), rgba(30, 8, 14, 0.5);
+}
+.rows li.kept {
+  border-color: #ffb08a;
+}
+.rows small {
+  color: #ffb9a0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.rows b {
+  font-size: 17px;
+}
+.rows .rate-row {
+  display: flex;
+  justify-content: center;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.row-tools {
+  display: flex;
+  gap: 6px;
+}
+.rows .row-tools button {
+  min-width: 40px;
+  min-height: 34px;
+  padding: 0 11px;
+  font-size: 13px;
+}
+@media (max-width: 560px) {
+  /* Slow and Stop have a strip of their own, with nothing under them */
+  body.deck .table:not(.list) {
+    bottom: 68px;
+    padding-bottom: 8px;
+  }
+  .deck .turn {
+    font-size: 13px;
+  }
+  .deal .rate {
+    position: static;
+  }
+  .rows li {
+    grid-template-columns: 88px 1fr auto;
+    gap: 8px;
+    padding-left: 12px;
+  }
+  .rows b {
+    font-size: 15px;
+  }
+}
+
+.talk {
+  touch-action: none;
+  user-select: none;
+}
+.lead .talk.on {
+  border-color: #ffb08a;
+  background: rgba(200, 40, 60, 0.6);
+}
+.table .modes .go {
+  min-width: 160px;
+}
+
+/* The days page */
+.days-box {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  padding: 14px 18px;
+  border: 1px solid rgba(255, 220, 205, 0.16);
+  border-radius: 20px;
+  background: linear-gradient(160deg, rgba(255, 210, 190, 0.08), rgba(255, 255, 255, 0.02)), rgba(30, 8, 14, 0.46);
+}
+.days-box h3 {
+  margin: 0;
+  color: #ffb9a0;
+  font-size: 15px;
+}
+.days-box p {
+  margin: 0;
+}
+.days-box ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.days-box li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+}
+.days-box li > span {
+  flex: 1 1 220px;
+}
+.days-box li small {
+  display: block;
+  color: rgba(255, 226, 214, 0.66);
+  font-size: 13px;
+}
+.days-box li.shut {
+  opacity: 0.6;
+}
+.days-box .yes {
+  color: #9fe3bf;
+  font-size: 20px;
+}
+.days-box .go {
+  min-width: 84px;
+}
+.days-box .price {
+  min-width: 58px;
+}
+.days-box select,
+.days-box input,
+.days-box textarea {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 220, 205, 0.24);
+  border-radius: 14px;
+  background: rgba(20, 5, 9, 0.7);
+  color: #fff;
+  color-scheme: dark;
+  font: inherit;
+  font-size: 15px;
+}
+.days-box textarea {
+  width: 100%;
+  resize: vertical;
+}
+.days-box audio {
+  height: 40px;
+  max-width: 100%;
+}
+.times {
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+}
+.times label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .times {
+    grid-template-columns: 1fr;
+  }
+}

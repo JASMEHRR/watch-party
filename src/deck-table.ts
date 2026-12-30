@@ -2,6 +2,8 @@
 // screen. Every change carries a number, and the highest number wins, so two taps at once settle the same everywhere.
 import { $, load, save } from './gamekit';
 import type { GameLink } from './gamelink';
+import { dropped, type MeForm } from './deck-me';
+import type { CareWords } from './deck-safe';
 
 export interface Heat {
   id: string;
@@ -9,7 +11,7 @@ export interface Heat {
 }
 export interface DeckGame {
   id: string;
-  type: 'cards' | 'dice' | 'wheel' | 'match' | 'likely' | 'pact';
+  type: 'cards' | 'dice' | 'wheel' | 'match' | 'likely' | 'pact' | 'lead' | 'rows' | 'days';
   title: string;
   tag: string;
   text: string;
@@ -41,6 +43,10 @@ export interface Deck {
   hide: string;
   looks?: string[];
   sketch: { id: string; name: string; words: string[] }[];
+  /** Words for Slow and Stop, the form about you, and the sheet game to fill in before the others open. */
+  care?: CareWords;
+  me?: MeForm;
+  sheet?: { id: string; text: string; go: string };
   games: DeckGame[];
 }
 export interface Base {
@@ -157,7 +163,7 @@ export function sheetOut(): RegExp[] {
       }
     });
 }
-export const fits = (text: string | undefined, out: RegExp[]): boolean => !out.some((r) => r.test(text ?? ''));
+export const fits = (text: string | undefined, out: RegExp[]): boolean => !dropped(text) && !out.some((r) => r.test(text ?? ''));
 /** The heat buttons: set from the deck, pressed for the table's heat, only for whoever has the turn. */
 export function heatButtons<T extends Base>(g: Table<T>, heat: string): void {
   for (const b of $('heat').querySelectorAll<HTMLButtonElement>('button')) {

@@ -2,7 +2,8 @@
 // a race card names its winner, and a card that says how long gets a countdown on every screen.
 // Its own small table rides beside the game's: the highest number wins, the same as the game's own.
 import { $, clink, knock } from './gamekit';
-import { pick, type DeckGame } from './deck-table';
+import { fits, pick, sheetOut, type DeckGame } from './deck-table';
+import { whenStopped } from './deck-safe';
 import type { GameLink } from './gamelink';
 
 interface Stake {
@@ -98,8 +99,10 @@ export function stakes(game: DeckGame & { forfeits?: string[]; far?: Partial<Dec
         if (isRace(card) && here.length > 1) for (const id of here) row.append(btn(`${names(id)} ${w('won', 'won')}`, () => share({ card, res: 'won', who: id, fo: -1, score: add(id, now.pts + 1) }), 'stake-did'));
         else {
           row.append(btn(`${w('did', 'Did it')} +${now.pts}`, () => share({ card, res: 'did', who: now.who, fo: -1, score: add(now.who, now.pts) }), 'stake-did'));
-          const list = forfeits();
-          if (list.length) row.append(btn(w('out', 'Chicken out'), () => share({ card, res: 'out', who: now.who, fo: pick(list.length) }), 'stake-out'));
+          // Only forfeits the sheet allows, on this device's word; with none left the button is not there
+          const out = sheetOut();
+          const list = forfeits().flatMap((f, i) => (fits(f, out) ? [i] : []));
+          if (list.length) row.append(btn(w('out', 'Chicken out'), () => share({ card, res: 'out', who: now.who, fo: list[pick(list.length)] }), 'stake-out'));
         }
         kids.push(row);
       } else {
@@ -135,6 +138,8 @@ export function stakes(game: DeckGame & { forfeits?: string[]; far?: Partial<Dec
     }
   }
   window.setInterval(tick, 250);
+  // Stop ends the countdown and the forfeit too
+  whenStopped(() => share({ clock: null, res: null, fo: -1, card: '' }));
   draw();
   return {
     show(card, who, pts) {

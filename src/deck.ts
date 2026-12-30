@@ -4,8 +4,20 @@ import { $, load, soundButton } from './gamekit';
 import { connect } from './gamelink';
 import { lookButton } from './deck-look';
 import type { Deck, DeckGame } from './deck-table';
+import type { LeadGame } from './deck-lead';
+import type { RowsGame } from './deck-rows';
+import { countTime, type DaysGame } from './deck-days';
+import { askMe, myself, rate, rateBar, swapMe } from './deck-me';
+import { careButtons } from './deck-safe';
 
 const id = location.hash.slice(1);
+// The ` key puts everything of the deck away on this screen at once.
+addEventListener('keydown', (e) => {
+  if (e.code === 'Backquote' && window.parent !== window) {
+    document.body.hidden = true;
+    window.parent.postMessage({ opi: 'game-away' }, location.origin);
+  }
+});
 // Another deck game in the same frame changes only the hash: start again for it
 addEventListener('hashchange', () => location.reload());
 const el = (tag: string, props: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElement => {
@@ -46,7 +58,38 @@ function build(game: DeckGame): void {
   else if (game.type === 'pact') {
     t.classList.add('pact');
     t.append(top(game)[0], el('div', { id: 'pact' }));
+  } else if (game.type === 'lead') {
+    t.classList.add('lead-table');
+    t.append(el('div', { class: 'lead', id: 'lead' }));
+  } else if (game.type === 'days') {
+    t.classList.add('lead-table');
+    t.append(el('div', { class: 'lead days', id: 'days' }));
+  } else if (game.type === 'rows') {
+    const say = (game as RowsGame).say ?? {};
+    t.classList.add('lead-table');
+    t.append(
+      top(game)[0],
+      el('div', { class: 'heat', id: 'boards', role: 'group', 'aria-label': say.boards ?? 'Board' }, ...(game as RowsGame).boards.map((b) => button(b.name, { 'data-board': b.id }))),
+      el('ol', { class: 'rows', id: 'rows', 'aria-live': 'polite' }),
+      el('p', { class: 'said', id: 'rows-more', 'aria-live': 'polite' }),
+      el('div', { class: 'modes' }, button('Roll', { class: 'go', id: 'roll' }), button(say.quiet ?? 'Secret roll', { id: 'quiet' }), button(say.gamble ?? 'Double or nothing', { id: 'gamble' }), button(say.next ?? 'Done, next turn', { id: 'next' })),
+      el('p', { class: 'said', id: 'points' }),
+    );
   }
+  // A like, a dislike, and a skip under every plain card
+  const d = document.getElementById('deal');
+  const said = document.getElementById('deal-text');
+  if (d && said && ['cards', 'wheel', 'likely'].includes(game.type)) {
+    d.append(rateBar(() => said.textContent ?? ''));
+    document.getElementById('skip')?.addEventListener('click', () => rate(said.textContent ?? '', -1), { capture: true });
+  }
+}
+/** A button on the bar. */
+function tool(id: string, label: string, path: string, act: () => void): void {
+  const b = button('', { class: 'icon', id, title: label, 'aria-label': label });
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+  b.addEventListener('click', act);
+  document.querySelector('.tools')?.prepend(b);
 }
 
 soundButton();
@@ -61,15 +104,36 @@ void connect(`deck.html#${id}`).then(async (link) => {
   }
   document.title = game.title;
   $('card-title').textContent = game.title;
-  const how = { ...game.how, steps: [...game.how.steps, 'Long distance (on at the start) gives cards you can do over the call, on camera or by voice. Pick Next to me when you are in one room.'] };
+  const how = { ...game.how, steps: game.type === 'lead' || game.type === 'days' ? game.how.steps : [...game.how.steps, 'Long distance (on at the start) gives cards you can do over the call, on camera or by voice. Pick Next to me when you are in one room.'] };
   void import('./howto').then((m) => m.teach(`deck.html#${id}`, how));
   lookButton(deck!.looks);
+  if (deck!.sheet && game.id !== deck!.sheet.id && !load<unknown>('deck-agreed', null)) {
+    // The sheet comes first: without it a game could bring up something one of you does not want
+    $('card-text').textContent = deck!.sheet.text;
+    const go = button(deck!.sheet.go, { class: 'go', id: 'to-sheet' });
+    go.addEventListener('click', () => window.parent.postMessage({ opi: 'game-open', game: `deck.html#${deck!.sheet!.id}` }, location.origin));
+    $('card').append(go);
+    return;
+  }
+  if (deck!.me) {
+    const f = deck!.me;
+    if (!myself()) {
+      $('card').hidden = true;
+      await askMe(f);
+    }
+    tool('me-edit', f.edit, 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5', () => {
+      if (!document.getElementById('me')) void askMe(f).then(() => location.reload());
+    });
+  }
   build(game);
+  careButtons(link, deck!.care);
   $('card').hidden = true;
   $('table').hidden = false;
   const far = load<boolean>('deck-far', true) !== false;
-  const m = await (game.type === 'cards' ? import('./deck-cards') : game.type === 'dice' ? import('./deck-dice') : game.type === 'wheel' ? import('./deck-wheel') : game.type === 'match' ? import('./deck-match') : game.type === 'pact' ? import('./deck-pact') : import('./deck-likely'));
-  m.run(game, link, far);
+  const m = await (game.type === 'cards' ? import('./deck-cards') : game.type === 'dice' ? import('./deck-dice') : game.type === 'wheel' ? import('./deck-wheel') : game.type === 'match' ? import('./deck-match') : game.type === 'pact' ? import('./deck-pact') : game.type === 'lead' ? import('./deck-lead') : game.type === 'rows' ? import('./deck-rows') : game.type === 'days' ? import('./deck-days') : import('./deck-likely'));
+  m.run(game as LeadGame & RowsGame & DaysGame, link, far);
+  swapMe(link);
+  countTime(link);
   link.onDeck((d) => {
     if (d) return;
     $('table').hidden = true;

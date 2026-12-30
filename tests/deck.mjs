@@ -44,9 +44,28 @@ try {
   ben.once('dialog', (d) => d.accept());
   await ben.fill('#games-code-input', code);
   await ben.press('#games-code-input', 'Enter');
-  const on = await waitFor(async () => (await decks(ben)) > 0 && (await decks(cap)) > 0, 20000).catch(() => false);
+  await waitFor(async () => (await decks(ben)) > 0, 20000).catch(() => false);
+  await sleep(1500);
+  check('the code opens it only for the one who typed it', (await decks(ben)) > 0 && (await decks(cap)) === 0);
+  check('the room changes its look only there', (await ben.evaluate(() => document.body.hasAttribute('data-mood'))) && !(await cap.evaluate(() => document.body.hasAttribute('data-mood'))));
+  check('nothing about it is in the tab title or kept as a code', await ben.evaluate((c) => !Object.keys(localStorage).some((k) => localStorage.getItem(k) === c) && /One ?Piece|Watch/i.test(document.title), code));
+  const type = async (p) => {
+    p.setDefaultTimeout(8000);
+    p.once('dialog', (d) => d.accept());
+    await p.click('#games-code-open');
+    await p.fill('#games-code-input', code);
+    await p.press('#games-code-input', 'Enter');
+    return waitFor(async () => (await decks(p)) > 0, 20000).catch(() => false);
+  };
+  const on = await type(cap);
   const count = await decks(cap);
-  check('the code lists the deck games for everyone', !!on && count >= 8, `${count}`);
+  check('the other one types it too', !!on && count >= 8, `${count}`);
+  // The sheet and the form are done already, for the games below
+  for (const p of [cap, ben])
+    await p.evaluate(() => {
+      localStorage.setItem('deck-agreed', JSON.stringify({ no: [], at: 1 }));
+      localStorage.setItem('deck-me', JSON.stringify({ who: 'x', side: 'both', up: '', down: '', have: [] }));
+    });
   check('with its own filter', await ben.isVisible('#games-kind-deck'));
   await cap.screenshot({ path: `${shots}/deck-list.png` });
 
@@ -121,6 +140,26 @@ try {
   check('hiding it again takes it off the big screen', !!gone);
   check('and off the list', (await decks(cap)) === 0 && (await decks(ben)) === 0);
   check('the side chat goes with it, and its messages', await ben.evaluate(() => document.getElementById('side-open').hidden && document.getElementById('side-chat').hidden && !document.getElementById('side-msgs').childElementCount));
+  // The hide key, then the captain's switch
+  await ben.evaluate(() => document.getElementById('games-btn').click());
+  await type(cap);
+  await type(ben);
+  await ben.click('#games-kind-deck');
+  await sleep(300);
+  await ben.screenshot({ path: `${shots}/deck-list-ben.png` });
+  await ben.evaluate(() => document.getElementById('games-sheet').close());
+  await ben.evaluate(() => document.activeElement?.blur());
+  await ben.keyboard.press('Backquote');
+  check('one key puts it all away, on both screens', !!(await waitFor(async () => (await decks(ben)) === 0 && (await decks(cap)) === 0, 8000).catch(() => false)) && !(await ben.evaluate(() => document.body.hasAttribute('data-mood'))));
+  await ben.evaluate(() => document.getElementById('games-btn').click());
+  await type(cap);
+  await type(ben);
+  check('only the captain has the switch', (await cap.isVisible('#deck-block')) && !(await ben.isVisible('#deck-block')));
+  await cap.click('#deck-block');
+  const blocked = await waitFor(async () => (await decks(ben)) === 0 && (await decks(cap)) === 0 && !(await ben.isVisible('#games-code-open')), 10000).catch(() => false);
+  check('codes off for the call: gone for everyone, and no way to type one', !!blocked && !(await ben.isVisible('#games-code-form')));
+  await cap.click('#deck-block');
+  check('the captain can allow them again', !!(await waitFor(() => ben.isVisible('#games-code-open'), 8000).catch(() => false)));
 } catch (e) {
   check('the test ran to the end', false, e.message.split('\n')[0]);
 } finally {

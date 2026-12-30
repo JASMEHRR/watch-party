@@ -36,15 +36,6 @@ export async function openWithCode(code: string): Promise<{ deck: unknown; key: 
     return null;
   }
 }
-/** Opens the deck with a key someone in the room shared. */
-export async function openWithKey(key: string): Promise<unknown> {
-  try {
-    return await open(unb64(key));
-  } catch {
-    return null;
-  }
-}
-
 /** A short note sealed with the deck key, for the side chat: only people who opened the deck can read it. */
 export async function sealNote(key: string, text: string): Promise<{ iv: string; c: string }> {
   const k = await crypto.subtle.importKey('raw', unb64(key) as BufferSource, 'AES-GCM', false, ['encrypt']);

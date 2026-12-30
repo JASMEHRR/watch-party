@@ -5928,6 +5928,7 @@ interface DeckNow {
   on: string;
   off: string;
   hide: string;
+  waiting?: string;
   side?: { title: string; open: string; placeholder: string; send: string };
   games: DeckCard[];
 }
@@ -5973,14 +5974,50 @@ function showCards(): void {
     c.hidden = !!gameKind && !kinds.includes(gameKind);
   }
   $('deck-off').hidden = !on;
-  $('games-code-open').hidden = on || !$('games-code-form').hidden;
+  const shut = deckShut();
+  if (shut) $('games-code-form').hidden = true;
+  $('games-code-open').hidden = on || shut || !$('games-code-form').hidden;
+  // Only the captain sees this one, and only once they opened the deck themselves, or to lift it again
+  const block = $('deck-block');
+  block.hidden = !inRoomNow() || !party.isHost() || !(on || shut);
+  block.textContent = shut ? 'Allow codes in this call again' : 'Turn codes off for this whole call';
+  document.body.toggleAttribute('data-mood', on);
 }
-function setDeck(key: string | null, say: string): void {
+/** The room's word on the deck: 'off' while the captain has codes turned off, or a number that is new each time someone puts it away for everyone. Never the key: each person types the code. */
+const deckShut = (): boolean => inRoomNow() && party.deck.get() === 'off';
+let awaySeen: string | null = null;
+function closeDeck(): void {
+  const say = deckNow?.off ?? '';
+  deckNow = null;
+  deckKey = null;
+  if (say) toast(say, 'ok');
+  deckChanged();
+}
+/** Puts the deck away here at once, then on every other screen. */
+function putDeckAway(): void {
+  if (!deckNow) return;
+  const s = party.stageGame.get();
+  if (s && deckPage(s.g)) party.stageGame.set(null).catch(() => undefined);
+  closeDeck();
+  awaySeen = String(Date.now());
+  party.deck.set(awaySeen).catch(() => undefined);
+}
+addEventListener('keydown', (e) => {
+  if (e.code !== 'Backquote' || e.repeat || !deckNow || (e.target as Element).closest?.('input, textarea, select')) return;
+  e.preventDefault();
+  putDeckAway();
+});
+$('deck-block').addEventListener('click', () => {
+  if (!inRoomNow() || !party.isHost()) return;
+  const shut = !deckShut();
   party.deck
-    .set(key)
-    .then(() => toast(say, 'ok'))
+    .set(shut ? 'off' : null)
+    .then(() => {
+      onDeck();
+      toast(shut ? 'Codes are off for this call.' : 'Codes work again in this call.', 'ok');
+    })
     .catch((err) => toast(errorText(err), 'error'));
-}
+});
 $('games-code-open').addEventListener('click', () => {
   $('games-code-form').hidden = false;
   $('games-code-open').hidden = true;
@@ -5998,46 +6035,38 @@ $('games-code-form').addEventListener('submit', (e) => {
       input.value = '';
       if (!got || !isDeck(got.deck)) return toast('That code does not work.', 'error');
       if (!inRoomNow()) return toast('This code works inside a room. Start or join one, then type it again.', 'error');
+      if (deckShut()) return toast('Codes are turned off for this call.', 'error');
       if (!confirm(got.deck.confirm)) return;
       $('games-code-form').hidden = true;
       deckNow = got.deck;
       deckKey = got.key;
-      setDeck(got.key, got.deck.on);
-      onDeck();
+      awaySeen = party.deck.get();
+      toast(got.deck.on, 'ok');
+      void import('./deck-days').then((m) => m.waiting() && deckNow?.waiting && toast(deckNow.waiting, 'ok', 9000)).catch(() => undefined);
+      deckChanged();
     })
     .catch(() => toast('That code could not be checked here.', 'error'))
     .finally(() => {
       input.disabled = false;
     });
 });
-$('deck-off').addEventListener('click', () => inRoomNow() && setDeck(null, deckNow?.off ?? ''));
-/** The room's deck key changed: open the deck with it, or put it away. */
+$('deck-off').addEventListener('click', putDeckAway);
+/** The room's word changed: someone put the deck away for everyone, or the captain turned codes off. */
 function onDeck(): void {
-  const key = inRoomNow() ? party.deck.get() : null;
-  const done = () => {
-    deckCards();
-    showCards();
-    toGame({ opi: 'game-deck', deck: deckOn() ? deckNow : null });
-    // A deck game on the big screen goes when the deck is put away
-    if (!deckOn() && deckPage(stageGameFrame.getAttribute('src') ?? '')) closeStageGame();
-    renderStageGame();
-    sideShow();
-  };
-  if (typeof key !== 'string' || !key) {
-    deckNow = null;
-    deckKey = null;
-    return done();
-  }
-  if (key === deckKey && deckNow) return done();
-  deckKey = key;
-  void import('./deck-lock')
-    .then((m) => m.openWithKey(key))
-    .then((d) => {
-      if (deckKey !== key) return;
-      deckNow = isDeck(d) ? d : null;
-      done();
-    })
-    .catch(() => undefined);
+  const now = inRoomNow() ? party.deck.get() : null;
+  if (deckNow && (!inRoomNow() || now === 'off' || (now && now !== awaySeen))) closeDeck();
+  awaySeen = now;
+  showCards();
+}
+/** Shows what the deck brings on this screen, or takes it all away. */
+function deckChanged(): void {
+  deckCards();
+  showCards();
+  toGame({ opi: 'game-deck', deck: deckOn() ? deckNow : null });
+  // A deck game on the big screen goes when the deck is put away
+  if (!deckOn() && deckPage(stageGameFrame.getAttribute('src') ?? '')) closeStageGame();
+  renderStageGame();
+  sideShow();
 }
 // ---------- The side chat: only for people who opened the deck. Sealed with its key, kept nowhere ----------
 let sideUnread = 0;
@@ -6139,6 +6168,10 @@ addEventListener('message', (e) => {
     if (gameFrame() === stageGameFrame) toggleFullscreen();
   } else if (m?.opi === 'game-esc') {
     if (gamesSheet.open) gamesSheet.close(); // on the big screen Escape must not take the game off everyone's screen
+  } else if (m?.opi === 'game-away') {
+    putDeckAway();
+  } else if (m?.opi === 'game-open' && isGame(m.game) && deckPage(m.game)) {
+    playGame(m.game);
   } else if (m?.opi === 'game-send' && gameHello && inRoomNow()) {
     const to = typeof m.to === 'string' ? party.peerIdsOf(m.to) : null;
     if (to && !to.length) return;
