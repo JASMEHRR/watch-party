@@ -539,6 +539,8 @@ export class Downloader {
         }
         // Try again shortly, maybe from someone else.
         window.setTimeout(() => this.pump(), 500);
+        // and from the same person once they may be asked again: with one holder, nothing else would wake this up
+        window.setTimeout(() => this.pump(), RETRY_AFTER_MS + 100);
       })
       .finally(() => {
         this.inflight.delete(index);
