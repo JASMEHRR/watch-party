@@ -37,6 +37,13 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(403, { 'Content-Type': 'text/plain' }).end('This helper only works with the watch party site.');
     return;
   }
+  // Players send no Origin, so those pass. Anything else without one is a page opened at this address, which could
+  // otherwise read whatever this PC can reach.
+  const dest = req.headers['sec-fetch-dest'];
+  if (!origin && dest && dest !== 'video' && dest !== 'audio') {
+    res.writeHead(403, { 'Content-Type': 'text/plain' }).end('This helper only works with the watch party site.');
+    return;
+  }
   if (req.method === 'OPTIONS') {
     res.writeHead(204, cors).end();
     return;
@@ -67,7 +74,7 @@ const server = http.createServer(async (req, res) => {
     const headers = {};
     if (req.headers.range) headers.Range = req.headers.range;
     const upstream = await fetch(target, { method: req.method, headers, signal: abort.signal, redirect: 'follow' });
-    const out = { ...cors, 'Cache-Control': 'no-store' };
+    const out = { ...cors, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'" };
     for (const h of PASS_HEADERS) {
       const v = upstream.headers.get(h);
       if (v) out[h] = v;
