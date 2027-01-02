@@ -95,5 +95,44 @@ check('the browser way of checking accepts a real receipt', okWeb);
 const badWeb = await crypto.webcrypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, Buffer.from(sig, 'base64url'), new TextEncoder().encode(changed.split('.')[0]));
 check('the browser way of checking rejects a changed one', !badWeb);
 
+// Receipts from paid orders, with a stand-in Razorpay. A payment gives its days once, counted from when it was made.
+const DAY_MS = 86_400_000;
+const secs = (ms) => Math.floor(ms / 1000);
+const near = (a, b) => Math.abs(a - b) < 5000;
+const shop = {}; // order id to { plan, payment }
+const sell = (id, plan, at, extra = {}) => { shop[id] = { plan, payment: { id: id.replace('order', 'pay'), status: 'captured', amount: pay.PLANS[plan].paise, amount_refunded: 0, created_at: secs(at), ...extra } }; };
+globalThis.fetch = async (url) => {
+  const path = String(url).split('/v1/')[1];
+  const [kind, id, more] = path.split('/');
+  const o = kind === 'orders' ? shop[id] : Object.values(shop).find((x) => x.payment.id === id);
+  if (!o) return new Response('{}', { status: 404 });
+  if (kind === 'payments') return Response.json(o.payment);
+  return Response.json(more ? { items: [o.payment] } : { id, amount: pay.PLANS[o.plan].paise, currency: 'INR', notes: { uid: 'u1', plan: o.plan } });
+};
+const me = { uid: 'u1', email: null };
+const t0 = Date.now();
+sell('order_fresh1', 'month', t0);
+let got = await pay.receiptFor('order_fresh1', me, null);
+check('a new month lasts 30 days', near(got.until, t0 + 30 * DAY_MS));
+sell('order_old111', 'month', t0 - 45 * DAY_MS);
+got = await pay.receiptFor('order_old111', me, null);
+check('an old order sent again without its receipt gives no new days', got.until <= t0, `${Math.round((got.until - t0) / DAY_MS)} days left`);
+sell('order_first1', 'month', t0 - 10 * DAY_MS);
+const first = await pay.receiptFor('order_first1', me, null);
+const second = await pay.receiptFor('order_fresh1', me, first.receipt);
+check('buying early adds on to what is left', near(second.until, t0 + 50 * DAY_MS), `${Math.round((second.until - t0) / DAY_MS)} days`);
+got = await pay.receiptFor('order_old111', me, second.receipt);
+check('an old order on top of a new one gives no new days', near(got.until, second.until), `${Math.round((got.until - t0) / DAY_MS)} days`);
+got = await pay.receiptFor('order_first1', me, second.receipt);
+check('the same order twice counts once', got.until === second.until);
+const legacy = pay.signReceipt({ uid: 'u1', until: t0 + 20 * DAY_MS, pays: [{ id: 'pay_first1', plan: 'month' }] });
+got = await pay.receiptFor('order_fresh1', me, legacy);
+check('a receipt from before payment dates were kept still adds up', near(got.until, t0 + 50 * DAY_MS), `${Math.round((got.until - t0) / DAY_MS)} days`);
+shop.order_fresh1.payment.amount_refunded = 5000;
+const less = await pay.recheckReceipt(second.receipt);
+check('a refund takes its days back', less.changed && near(less.until, first.until));
+const again = await pay.receiptFor('order_fresh1', me, less.receipt).catch((e) => e);
+check('a part refunded order cannot be used again', again instanceof Error, again.until ? `${Math.round((again.until - t0) / DAY_MS)} days` : '');
+
 console.log(`\n${state.passed}/${state.passed + state.failed} passed`);
 process.exit(state.failed ? 1 : 0);

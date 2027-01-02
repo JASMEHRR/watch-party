@@ -110,6 +110,14 @@ function signingKey() {
   return crypto.createPrivateKey({ key: Buffer.from(keys().signing, 'base64'), format: 'der', type: 'pkcs8' });
 }
 
+/**
+ * When Pro ends for these payments ({ id, plan, at: seconds }): each gives its days once, from the day it was paid or
+ * from the end of what was left then. So an old order sent in again can never give new days.
+ */
+function endOf(pays) {
+  return [...pays].sort((a, b) => a.at - b.at).reduce((until, p) => Math.max(p.at * 1000, until) + (PLANS[p.plan]?.days ?? 0) * DAY, 0);
+}
+
 /** Signs { uid, until, pays } into a receipt the page can check with the public key. */
 export function signReceipt(data, key = signingKey()) {
   const body = b64url(JSON.stringify({ uid: data.uid, until: data.until, pays: data.pays }));
@@ -147,6 +155,7 @@ export async function receiptFor(orderId, who, prevReceipt) {
   const items = Array.isArray(list?.items) ? list.items : [];
   let payment = items.find((p) => p.status === 'captured') || items.find((p) => p.status === 'authorized');
   if (!payment) throw Object.assign(new Error('No payment has gone through for this order yet.'), { code: 409 });
+  if (payment.amount_refunded > 0) throw Object.assign(new Error('This payment was refunded.'), { code: 409 });
   if (payment.amount !== plan.paise) throw Object.assign(new Error('The amount paid does not match the plan.'), { code: 400 });
   // Only money actually collected counts. An approved but uncollected payment is collected here; left alone,
   // Razorpay would hand it back after a few days while Pro stayed on.
@@ -161,24 +170,26 @@ export async function receiptFor(orderId, who, prevReceipt) {
   const prev = readReceipt(prevReceipt);
   const base = prev && prev.uid === who.uid ? prev : { uid: who.uid, until: 0, pays: [] };
   if (base.pays.some((p) => p.id === payment.id)) return { receipt: signReceipt(base), until: base.until };
-  // A second purchase adds on to what is left.
-  const until = Math.max(Date.now(), base.until) + plan.days * DAY;
-  const next = { uid: who.uid, until, pays: [...base.pays, { id: payment.id, plan: planName }].slice(-50) };
-  return { receipt: signReceipt(next), until };
+  // Receipts made before 2027-01-02 do not say when each payment was made: ask Razorpay.
+  const before = await Promise.all(
+    base.pays.map(async (p) => (p.at ? p : { ...p, at: (await razorpay(`payments/${encodeURIComponent(p.id)}`)).created_at })),
+  );
+  // The newest 30: Firestore keeps receipts under 3000 characters (firestore.rules)
+  const pays = [...before, { id: payment.id, plan: planName, at: payment.created_at }].sort((a, b) => a.at - b.at).slice(-30);
+  const until = endOf(pays);
+  return { receipt: signReceipt({ uid: who.uid, until, pays }), until };
 }
 
 /** Takes refunded payments out of a receipt, with their days. Returns { receipt, until, changed }. */
 export async function recheckReceipt(receipt) {
   const d = readReceipt(receipt);
   if (!d) throw Object.assign(new Error('That receipt is not valid.'), { code: 400 });
-  let until = d.until;
   const pays = [];
   for (const p of d.pays) {
     const pay = await razorpay(`payments/${encodeURIComponent(p.id)}`);
-    if (pay.status === 'refunded' || pay.amount_refunded > 0) until -= (PLANS[p.plan]?.days ?? 0) * DAY;
-    else pays.push(p);
+    if (pay.status !== 'refunded' && !(pay.amount_refunded > 0)) pays.push({ ...p, at: pay.created_at });
   }
   if (pays.length === d.pays.length) return { receipt, until: d.until, changed: false };
-  const next = { uid: d.uid, until: Math.max(0, until), pays };
+  const next = { uid: d.uid, until: endOf(pays), pays };
   return { receipt: signReceipt(next), until: next.until, changed: true };
 }
