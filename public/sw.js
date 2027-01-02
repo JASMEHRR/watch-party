@@ -2,7 +2,7 @@
 // The player asks for /stream/<movieId>/<name>; this worker asks the page for
 // the bytes, and the page waits until those pieces have arrived from friends.
 
-const VERSION = 3;
+const VERSION = 4;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -12,6 +12,12 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   const at = url.pathname.indexOf('/stream/');
   if (at === -1) return;
+  // The bytes and their type come from someone else in the room: only a player may have them, never a page or frame,
+  // or a web page sent as a "movie" would run as part of this site.
+  if (event.request.mode === 'navigate' || ['document', 'iframe', 'frame', 'embed', 'object', 'script', 'worker'].includes(event.request.destination)) {
+    event.respondWith(new Response('This address only works inside the room.', { status: 403, headers: { 'Content-Type': 'text/plain' } }));
+    return;
+  }
   const movieId = url.pathname.slice(at + 8).split('/')[0];
   event.respondWith(serve(event, movieId));
 });
@@ -82,7 +88,9 @@ async function serve(event, movieId) {
   );
 
   const headers = {
-    'Content-Type': mime,
+    'Content-Type': /^(video|audio)\/[\w.+-]+$/i.test(mime) ? mime : 'application/octet-stream',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "sandbox; default-src 'none'",
     'Content-Length': String(end - start + 1),
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'no-store',
