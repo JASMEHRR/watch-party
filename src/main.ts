@@ -754,6 +754,11 @@ function askForMissingCameras(): void {
 }
 
 // ---------- Notes (notes.ts) ----------
+/** Who gets what the room writes: undefined for everyone, or only those let in while someone still waits. */
+function insiders(): string[] | undefined {
+  if (!party.waiting().length) return undefined;
+  return [...party.online()].filter((id) => id !== party.selfId).flatMap((id) => party.peerIdsOf(id));
+}
 let notes: Notes | null = null;
 let scribe: Scribe | null = null;
 let noteTold: Element | null = null;
@@ -773,8 +778,7 @@ function wireNotes(): void {
       return true;
     },
     send: (msg: NoteMsg, to) => {
-      // Someone still in the waiting room gets nothing of what the room writes
-      const target = to ?? (party.waiting().length ? [...party.online()].filter((id) => id !== party.selfId).flatMap((id) => party.peerIdsOf(id)) : undefined);
+      const target = to ?? insiders();
       party.notes.send(msg, target ? { target } : undefined).catch(() => undefined);
     },
     toast,
@@ -1226,6 +1230,7 @@ function wireRoom(): void {
 
   const chatTurns = new Turnstile(40); // in half a minute, from one person: nobody types that fast
   party.chat.onMessage((msg, { userId }) => {
+    if (!party.online().has(userId)) return; // one of us is still in the waiting room
     if (typeof msg?.text !== 'string' || !msg.text.trim() || !chatTurns.pass(userId)) return;
     addMessage(nameOf(userId), msg.text.slice(0, 500), false);
   });
@@ -4114,7 +4119,9 @@ function sendChat(raw: string): void {
   const text = raw.trim().slice(0, 500);
   if (!text || !party) return;
   addMessage(myName, text, true);
-  party.chat.send({ text, ts: Date.now() }).catch(() => toast('Message not sent. Check your connection.', 'error'));
+  const target = insiders();
+  if (target && !target.length) return; // only people who still wait are here
+  party.chat.send({ text, ts: Date.now() }, target ? { target } : undefined).catch(() => toast('Message not sent. Check your connection.', 'error'));
 }
 
 function appendMessage(li: HTMLLIElement): void {
