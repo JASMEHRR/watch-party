@@ -13,7 +13,7 @@ Free peer to peer watch party: synced movies, video call, chat, games. Plain Typ
 - Tests are separate browser scripts, there is no `npm test`. Run `npm run build && npm run preview`, then only the one that fits: `node tests/<name>.mjs` (shared code in `tests/helpers.mjs`).
 
 ## Gotchas
-- A push to `main` updates only the GitHub Pages copy. The Vercel site needs its own deploy, see "Also deployed to Vercel" in `DECISIONS.md`.
+- A push to `main` goes live on both Vercel (about 40 seconds) and the GitHub Pages copy. Pushing another branch only makes a Vercel preview. `firestore.rules` deploy separately.
 - `private/` holds real Pro codes. Never commit, print or copy them.
 - People in a room can be on different versions: keep old message shapes working.
 
