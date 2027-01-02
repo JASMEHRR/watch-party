@@ -97,21 +97,21 @@ function parseTotal(contentRange: string | null): number | null {
 const HELPER = 'http://127.0.0.1:8787';
 
 const HELPER_NEEDED =
-  "Your browser couldn't read that link: the program behind it doesn't let websites read it. " +
-  'Fix: on this PC, double-click "Start link helper.bat" in the watch-party folder, keep that window open, ' +
-  'then click Use link again (click Allow if Chrome asks about local network access). Or pick the file instead.';
+  "Your browser couldn't read that link. First check that the app behind it is open, and that this site may reach apps on your PC: " +
+  'click the icon left of the address bar, open Site settings, set Local network access (or Apps on device) to Allow, then click Use link again. ' +
+  'Still stuck? Double-click "Start link helper.bat" in the watch-party folder, keep that window open and try again. Or pick the file instead.';
 
 const LOCAL_BLOCKED =
   'Chrome is blocking this site from reaching apps on your PC. Click the icon left of the address bar, open Site settings, ' +
-  'set Local network access to Allow, then click Use link again. Or pick the file instead.';
+  'set Local network access (or Apps on device) to Allow, then click Use link again. Or pick the file instead.';
 
 /** True when the browser has been told not to let this site reach apps on this PC or network. */
 async function localAccessBlocked(): Promise<boolean> {
-  // Chrome renamed this permission while rolling it out; the first name the browser knows wins.
+  // Chrome renamed this permission, then split it in two, so any of the names being refused is a no.
   for (const name of ['local-network-access', 'local-network', 'loopback-network']) {
     try {
       const status = await navigator.permissions.query({ name: name as PermissionName });
-      return status.state === 'denied';
+      if (status.state === 'denied') return true;
     } catch {
       // this browser doesn't know that name
     }
