@@ -6,6 +6,32 @@ import { accountNow, accountToken, signIn } from './account';
 import { currentReceipt, useReceipt } from './pro';
 
 const PENDING_KEY = 'opi-pending-order';
+/** A slow UPI payment can arrive long after checkout closed, so an unconfirmed order is asked about for this long. */
+const PENDING_MS = 3 * 86_400_000;
+interface PendingOrder {
+  id: string;
+  at: number;
+}
+function pendingOrders(): PendingOrder[] {
+  try {
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) return [];
+    if (raw.startsWith('order_')) return [{ id: raw, at: Date.now() }]; // how it was kept before
+    const list = JSON.parse(raw) as PendingOrder[];
+    return Array.isArray(list) ? list.filter((o) => typeof o?.id === 'string' && Date.now() - o.at < PENDING_MS) : [];
+  } catch {
+    return [];
+  }
+}
+function keepOrders(list: PendingOrder[]): void {
+  try {
+    if (list.length) localStorage.setItem(PENDING_KEY, JSON.stringify(list.slice(-3)));
+    else localStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Without storage a closed tab is not picked up later; the payment still works.
+  }
+}
+const forgetOrder = (id: string): void => keepOrders(pendingOrders().filter((o) => o.id !== id));
 
 export type Plan = 'month' | 'year';
 
@@ -56,7 +82,7 @@ async function post<T>(path: string, token: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   const j = (await r.json().catch(() => ({}))) as T & { error?: string };
-  if (!r.ok) throw new Error(j.error || `The server answered ${r.status}.`);
+  if (!r.ok) throw Object.assign(new Error(j.error || `The server answered ${r.status}.`), { status: r.status });
   return j;
 }
 
@@ -73,11 +99,7 @@ export async function buy(plan: Plan): Promise<number | null> {
     loadCheckout(),
   ]);
   if (!window.Razorpay) throw new Error('Razorpay did not load. Try again.');
-  try {
-    localStorage.setItem(PENDING_KEY, order.orderId);
-  } catch {
-    // Without storage a closed tab is not picked up later; the payment still works.
-  }
+  keepOrders([...pendingOrders(), { id: order.orderId, at: Date.now() }]);
   return new Promise<number | null>((resolve, reject) => {
     const rzp = new window.Razorpay!({
       key: order.keyId,
@@ -110,37 +132,26 @@ async function confirm(orderId: string): Promise<number> {
   if (!token) throw new Error('Sign in with Google first.');
   const done = await post<{ receipt: string; until: number }>('/api/razorpay-verify', token, { orderId, receipt: currentReceipt() });
   await useReceipt(done.receipt);
-  try {
-    if (localStorage.getItem(PENDING_KEY) === orderId) localStorage.removeItem(PENDING_KEY);
-  } catch {
-    // Nothing to clear.
-  }
+  forgetOrder(orderId);
   return done.until;
 }
 
 /**
- * A payment started on this device whose tab closed before it was confirmed: confirms it now (on load and after
- * signing in). Orders that were never paid are dropped. Returns the new end date when Pro was switched on.
+ * Payments started on this device that were never confirmed (the tab closed, or the money came later): asks about them
+ * on load and after signing in. Returns the new end date when Pro was switched on.
  */
 export async function recoverPayment(): Promise<number | null> {
-  let orderId: string | null = null;
-  try {
-    orderId = localStorage.getItem(PENDING_KEY);
-  } catch {
-    return null;
-  }
-  if (!orderId || !accountNow() || !(await paymentsLive())) return null;
-  try {
-    return await confirm(orderId);
-  } catch (err) {
-    // Not paid (closed checkout) or from another account: forget it. Offline: try again next time.
-    if (!/internet|Failed to fetch|NetworkError|answered 5|Try again/i.test((err as Error).message)) {
-      try {
-        localStorage.removeItem(PENDING_KEY);
-      } catch {
-        // Nothing to clear.
-      }
+  const orders = pendingOrders();
+  if (!orders.length || !accountNow() || !(await paymentsLive())) return null;
+  keepOrders(orders);
+  let until: number | null = null;
+  for (const { id } of orders) {
+    try {
+      until = await confirm(id);
+    } catch (err) {
+      // Only an order that can never work is forgotten. Not paid yet, another account signed in, offline: ask again next time.
+      if ((err as { status?: number }).status === 400) forgetOrder(id);
     }
-    return null;
   }
+  return until;
 }
